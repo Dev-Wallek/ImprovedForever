@@ -1572,7 +1572,8 @@ local CHECKS = {
         local saved, bids = {}, {}
         for _, n in ipairs(names) do saved[n] = AH[n] end
         local savedInfo, savedMoney = CI.GetItemInfo, rawget(_G, "GetMoney")
-        AH.IsThrottledMessageSystemReady = function() return true end
+        local ready = true
+        AH.IsThrottledMessageSystemReady = function() return ready end
         AH.GetItemKeyInfo = function() return { isCommodity = false, itemName = "Test", quality = 1 } end
         AH.HasFullItemSearchResults = function() return true end
         AH.GetNumItemSearchResults = function() return 2 end
@@ -1592,6 +1593,8 @@ local CHECKS = {
             assert(D and #D.listings == 2, "the item's listings not in")
             DT.Press("RIGHT")
             assert(D.count == 2, "the amount alike not set: " .. tostring(D.count))
+            -- (a live refresh's search under way: the buy goes all the same)
+            ready = false
             DT.Press("A")
             assert(D.holdStart and D.tap, "under a vendor's pay a press not a tap")
             DT.Release("A")
