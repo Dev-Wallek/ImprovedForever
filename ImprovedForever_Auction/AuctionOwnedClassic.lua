@@ -2,7 +2,8 @@
 -- player's own auctions, each with what it asks, how long it has left and
 -- whether it is still the lowest (Auction.lua's prices: "Undercut" when
 -- someone asks less), sold ones first (their money waits in the mail).
--- The D-pad picks; Square held cancels: a "Hold to Cancel" bar fills while
+-- The D-pad picks; Square (none to cancel picked) or Triangle asks for the
+-- list again; Square held cancels: a "Hold to Cancel" bar fills while
 -- held (the row says what cancelling costs; the deposit is lost), and once full letting go
 -- cancels (the server wants a hardware event: the release is one).
 -- Triangle looks again; the picked one's tooltip beside the window.
@@ -262,6 +263,8 @@ function OW.Hints()
     local parts = {}
     if a and a.status ~= SOLD then
         parts[#parts + 1] = Glyph("X") .. " Hold to Cancel"
+    else
+        parts[#parts + 1] = Glyph("X") .. " Refresh"
     end
     parts[#parts + 1] = Glyph("DPAD_UD") .. " Move"
     parts[#parts + 1] = Glyph("Y") .. " Refresh"
@@ -310,7 +313,14 @@ function OW.Press(name, fast)
         OW.message = nil
         OW.Query()
     elseif name == "X" then
-        CancelStart()
+        -- (none to cancel picked: the page asked again)
+        local a = auctions[sel]
+        if a and a.status ~= SOLD then
+            CancelStart()
+        else
+            OW.message = nil
+            OW.Query()
+        end
     else
         return name ~= "B"
     end

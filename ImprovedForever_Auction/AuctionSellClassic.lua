@@ -871,6 +871,7 @@ function ST.Hints()
     end
     parts[#parts + 1] = Glyph("DPAD_UD") .. " Item"
     parts[#parts + 1] = Glyph("LT") .. " " .. Glyph("RT") .. " Section"
+    parts[#parts + 1] = Glyph("X") .. " Refresh"
     parts[#parts + 1] = Glyph("B") .. " Close"
     return table.concat(parts, "   ")
 end
@@ -914,6 +915,12 @@ function ST.Press(name, fast)
         MoveSection(name == "RT" and 1 or -1)
         ST.Pick()
         return true
+    elseif name == "X" then
+        -- (the page again: the bags read, the picked one's listings asked for)
+        ST.Refresh()
+        if P and P.entry.auction then P.tried = false end
+        BY.Render()
+        return true
     end
     local e = P and P.entry
     if not e or not e.auction then return name ~= "B" end
@@ -955,7 +962,7 @@ end
 -- The mouse's buttons in the window's bottom band: none (the hold box
 -- posts, the suggestions are a dropdown)
 function ST.MouseHints()
-    return {}
+    return { { "Refresh", function() BY.Press("X") end } }
 end
 
 -- A suggestion picked from the mouse's list: as Triangle landing on it
