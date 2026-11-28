@@ -250,6 +250,9 @@ SOUNDKIT = setmetatable({}, { __index = function() return 1 end })
 ITEM_QUALITY_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, hex = "|cffffffff" } end })
 RAID_CLASS_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, colorStr = "ffffffff" } end })
 SlashCmdList = {}
+-- (the item tooltips' post calls, for the checks to run)
+local tooltipPostCalls = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) tooltipPostCalls[#tooltipPostCalls + 1] = fn end }
 Enum = Stub()
 Settings = Stub()
 C_Timer = { After = function() end, NewTicker = function() return Stub() end, NewTimer = function() return Stub() end }
@@ -1361,6 +1364,33 @@ local CHECKS = {
         assert(text:find("|cff9d917a", 1, true) and text:find(" 4d|r", 1, true), "old not dimmed: " .. text)
         assert(not text:find("CopperIcon", 1, true) and text:find("4 |TInterface\\MoneyFrame\\UI-GoldIcon", 1, true),
             "copper beside gold, or not times 2: " .. text)
+    end },
+    -- (a merchant's ware: its button has no bag, which the game errors on;
+    -- the Wiki's page names every house's price)
+    { name = "auction prices without a bag", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local A = IF and IF.Auction
+        if not A then return end
+        local getInfo, house = C_Container.GetContainerItemInfo, A.house
+        local getOwner, addDouble = rawget(GameTooltip, "GetOwner"), rawget(GameTooltip, "AddDoubleLine")
+        local lines = {}
+        C_Container.GetContainerItemInfo = function(bag) if type(bag) ~= "number" then error("bad bag") end end
+        GameTooltip.GetOwner = function() return { GetBagID = function() return nil end, GetID = function() return 3 end } end
+        GameTooltip.AddDoubleLine = function(_, left) lines[#lines + 1] = left end
+        A.Store("H").items[999001] = { [A.Today()] = "150:150:5" }
+        A.Store("A").items[999001] = { [A.Today()] = "300:300:5" }
+        A.house = "H"
+        for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
+        local page = IF.Wiki and IF.Wiki.Page("item", 999001)
+        local notes = page and table.concat(page:notes(), " ")
+        C_Container.GetContainerItemInfo, A.house = getInfo, house
+        GameTooltip.GetOwner, GameTooltip.AddDoubleLine = getOwner, addDouble
+        A.Store("H").items[999001], A.Store("A").items[999001] = nil, nil
+        assert(lines[1] == "Auction: usually", "no price on a merchant's ware: " .. tostring(lines[1]))
+        if page then
+            local h, a = notes:find("Horde house", 1, true), notes:find("Alliance house", 1, true)
+            assert(h and a and h < a, "the Wiki's worth not each house's, the open one first: " .. notes)
+        end
     end },
     -- (the player's own auctions: posted, sold (Sold, fewer left, gone early), expired, cancelled)
     { name = "auction own sales", fn = function()

@@ -309,12 +309,15 @@ local function Said(p)
             or (Plural(#inside, "item", "items") .. ", " .. Names(names) .. " among them")) .. ".")
     end
 
-    -- Its worth
+    -- Its worth: each house's usual price (else its latest), the house open last first
     local A = Auction()
-    local usual = A and A.MarketPrice and A.MarketPrice(p.id, A.Settings().chartDays)
+    local houses = {}
+    for _, h in ipairs(A and A.AcrossHouses and A.AcrossHouses(p.id) or {}) do
+        houses[#houses + 1] = Name(Coins(h.usual or h.now)) .. " at the " .. A.HOUSE_NAMES[h.house] .. " house"
+    end
     local sell = select(11, LB.ItemInfo(p.id))
-    if usual then
-        table.insert(said.worth, "At the auction house it usually fetches " .. Name(Coins(usual))
+    if #houses > 0 then
+        table.insert(said.worth, "It usually fetches " .. Names(houses)
             .. (sell and sell > 0 and ("; a merchant pays " .. Name(Coins(sell))) or "") .. ".")
     elseif sell and sell > 0 then
         table.insert(said.worth, "A merchant would pay " .. Name(Coins(sell)) .. " for it.")
