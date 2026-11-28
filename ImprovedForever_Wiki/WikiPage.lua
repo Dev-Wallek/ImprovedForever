@@ -309,11 +309,13 @@ local function Said(p)
             or (Plural(#inside, "item", "items") .. ", " .. Names(names) .. " among them")) .. ".")
     end
 
-    -- Its worth: each house's usual price (else its latest), the house open last first
+    -- Its worth: each house's usual price, the house open last first
     local A = Auction()
     local houses = {}
     for _, h in ipairs(A and A.AcrossHouses and A.AcrossHouses(p.id) or {}) do
-        houses[#houses + 1] = Name(Coins(h.usual or h.now)) .. " at the " .. A.HOUSE_NAMES[h.house] .. " house"
+        if h.usual then
+            houses[#houses + 1] = Name(Coins(h.usual)) .. " at the " .. A.HOUSE_NAMES[h.house] .. " house"
+        end
     end
     local sell = select(11, LB.ItemInfo(p.id))
     if #houses > 0 then
