@@ -14,7 +14,9 @@
 -- price chart (AuctionChart.lua), one price (suggested, Auction.lua), the
 -- receipt (duration, deposit, profit).
 -- The D-pad: up / down picks (L2 / R2 by section), left / right the price
--- (held: faster); L1 / R1 the duration; Triangle the suggestions; Cross
+-- (held: faster); L1 / R1 the duration; Triangle the suggestions; Select
+-- searches the bags by name (the box over the list); Square reads the page
+-- again; Cross
 -- held posts: a "Hold to Sell" bar under the receipt fills while it is
 -- held, and once full letting go posts (posting wants a hardware event: the
 -- release is one; a timer isn't). A price the server warns about: asked in
@@ -107,6 +109,15 @@ local function Scan()
                 end
             end
         end
+    end
+    -- (the search's: those whose name holds what's typed)
+    local typed = ST.search and ST.search ~= "" and ST.search:lower()
+    if typed then
+        local found = {}
+        for _, e in ipairs(list) do
+            if (e.name or ""):lower():find(typed, 1, true) then found[#found + 1] = e end
+        end
+        list = found
     end
     for _, e in ipairs(list) do e.section, e.why = Classify(e) end
     -- By section, then the most worth first
@@ -398,7 +409,21 @@ function ST.Build(parent)
     end)
     f.empty = K.ChatText(listBox, 13, KC.grey)
     f.empty:SetPoint("CENTER")
-    f.empty:SetText("Nothing in the bags to sell")
+    -- The search, over the list: what's typed narrows it by name (Select)
+    local ok, box = pcall(K.NewFrame, "EditBox", "ImprovedForeverAuctionSellSearch", f, "SearchBoxTemplate")
+    if not ok then box = K.NewFrame("EditBox", "ImprovedForeverAuctionSellSearch", f, "InputBoxTemplate") end
+    box:SetSize(listW - 8, 20)
+    box:SetPoint("BOTTOMLEFT", listBox, "TOPLEFT", 6, 4)
+    box:SetAutoFocus(false)
+    box:HookScript("OnTextChanged", function(self)
+        local text = strtrim(self:GetText() or "")
+        if text == (ST.search or "") then return end
+        ST.search = text
+        ST.Refresh()
+        BY.Render()
+    end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    f.search = box
 
     -- Right: the picked item
     left = BY.Panel(f, 0.4)
@@ -705,6 +730,7 @@ local function RenderList()
     end
     top = math.max(1, math.min(top, math.max(1, #lines - shown + 1)))
     f.empty:SetShown(#lines == 0)
+    f.empty:SetText((ST.search or "") ~= "" and "Nothing in the bags by that name" or "Nothing in the bags to sell")
     local fr, fg, fb = BY.FocusColor()
     for i, r in ipairs(rows) do
         local index = top + i - 1
@@ -877,6 +903,7 @@ function ST.Hints()
     end
     parts[#parts + 1] = Glyph("DPAD_UD") .. " Item"
     parts[#parts + 1] = Glyph("LT") .. " " .. Glyph("RT") .. " Section"
+    parts[#parts + 1] = Glyph("BACK") .. " Search"
     parts[#parts + 1] = Glyph("X") .. " Refresh"
     parts[#parts + 1] = Glyph("B") .. " Close"
     return table.concat(parts, "   ")
@@ -920,6 +947,9 @@ function ST.Press(name, fast)
     elseif name == "LT" or name == "RT" then
         MoveSection(name == "RT" and 1 or -1)
         ST.Pick()
+        return true
+    elseif name == "BACK" then
+        BY.TypeInto(f.search, ST.search)
         return true
     elseif name == "X" then
         -- (the page again: the bags read, the picked one's listings asked for)

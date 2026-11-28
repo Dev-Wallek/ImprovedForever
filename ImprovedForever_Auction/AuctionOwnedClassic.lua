@@ -2,8 +2,8 @@
 -- player's own auctions, each with what it asks, how long it has left and
 -- whether it is still the lowest (Auction.lua's prices: "Undercut" when
 -- someone asks less), sold ones first (their money waits in the mail).
--- The D-pad picks; Square (none to cancel picked) or Triangle asks for the
--- list again; Square held cancels: a "Hold to Cancel" bar fills while
+-- The D-pad picks; Square (a tap) asks for the list again; Square held
+-- cancels: a "Hold to Cancel" bar fills while
 -- held (the row says what cancelling costs; the deposit is lost), and once full letting go
 -- cancels (the server wants a hardware event: the release is one).
 -- The picked one's tooltip beside the window.
@@ -261,20 +261,21 @@ end
 function OW.Hints()
     local a = auctions[sel]
     local parts = {}
-    if a and a.status ~= SOLD then
-        parts[#parts + 1] = Glyph("X") .. " Hold to Cancel"
-    else
-        parts[#parts + 1] = Glyph("X") .. " Refresh"
-    end
+    parts[#parts + 1] = Glyph("X") .. ((a and a.status ~= SOLD) and " Refresh, hold to Cancel" or " Refresh")
     parts[#parts + 1] = Glyph("DPAD_UD") .. " Move"
-    parts[#parts + 1] = Glyph("Y") .. " Refresh"
     parts[#parts + 1] = Glyph("B") .. " Close"
     return table.concat(parts, "   ")
 end
 
+local function Refresh()
+    OW.message = nil
+    OW.Query()
+    BY.Render()
+end
+
 -- The mouse's buttons in the legend's place (the hold box cancels)
 function OW.MouseHints()
-    return { { "Refresh", function() BY.Press("Y") end } }
+    return { { "Refresh", Refresh } }
 end
 
 -- Square held: the hold starts on the picked auction (one that can be)
@@ -289,7 +290,9 @@ local function CancelStart()
     OW.message = nil
 end
 
--- Square let go (a hardware event): full, cancelled; short of it, nothing
+-- Square let go (a hardware event): full, cancelled; a tap, the page
+-- asked again; between, nothing
+local TAP = 0.25
 function OW.Release(name)
     if name ~= "X" or not holding then return end
     local h = holding
@@ -298,6 +301,8 @@ function OW.Release(name)
         OW.message = "Cancelling..."
         AH.CancelAuction(h.id)
         BY.HoldDone()
+    elseif GetTime() - h.start < TAP then
+        return Refresh()
     end
     BY.Render()
 end
@@ -309,17 +314,14 @@ function OW.Press(name, fast)
         freeTop = false
         sel = math.max(1, math.min(#auctions, sel + (name == "UP" and -1 or 1) * (fast and 5 or 1)))
         OW.message = nil
-    elseif name == "Y" then
-        OW.message = nil
-        OW.Query()
     elseif name == "X" then
-        -- (none to cancel picked: the page asked again)
+        -- (none to cancel picked: the page asked again at once; else on a
+        -- tap's release, a hold cancels)
         local a = auctions[sel]
         if a and a.status ~= SOLD then
             CancelStart()
         else
-            OW.message = nil
-            OW.Query()
+            return Refresh()
         end
     else
         return name ~= "B"
