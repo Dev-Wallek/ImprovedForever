@@ -58,9 +58,11 @@ local ITEMS = {
     Item({
         key = "buyTap", group = "auction", label = "Buy with one press",
         tip = "In the auction window's item screen a press of Cross buys, no hold (also in its filters, L3)."
-            .. " Off: hold Cross until the bar is full. A commodity dearer than its listings said is never bought.",
+            .. " Off: hold Cross until the bar is full, but a press still buys what costs less than a vendor pays."
+            .. " A commodity dearer than its listings said is never bought.",
         mouseTip = "In the auction window's item screen a click of Buy buys, no hold (also in its Filters)."
-            .. " Off: hold it until the bar is full. A commodity dearer than its listings said is never bought.",
+            .. " Off: hold it until the bar is full, but a click still buys what costs less than a vendor pays."
+            .. " A commodity dearer than its listings said is never bought.",
     }, OnOff(function() return S().buyTap end, function(on) S().buyTap = on end, "Buy with one press")),
     Item({
         key = "scan", group = "scan", label = "Scan on open",

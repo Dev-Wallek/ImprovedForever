@@ -19,7 +19,8 @@
 -- the unit (commodities) a quantity and its cost, for the rest its
 -- auctions one by one (left / right, Shift + click: how many alike, at
 -- the same price and stack, each a press). Cross goes into it (Cross held buys: a "Hold to
--- Buy" bar, full, letting go buys; with "Buy with one press" a tap buys;
+-- Buy" bar, full, letting go buys; with "Buy with one press", or at under
+-- a vendor's pay for each unit, a tap buys;
 -- a commodity dearer than its listings said is never bought; the
 -- categories' buttons still change them). In "Below vendor price" Cross
 -- on a row (a click) buys its cheapest one while under a vendor's pay, and
@@ -1728,7 +1729,7 @@ local function BatchRows()
 end
 
 -- A tap buys, no hold: the setting "Buy with one press", a batch's next
--- one, or in "Below vendor price" at under what a vendor pays
+-- one, or anywhere at under what a vendor pays (each unit of it)
 local function BelowVendorShown()
     local ours = detail:GetParent() == buyPage and OursShown()
     return ours and ours.list == A.BelowVendor or false
@@ -1739,7 +1740,7 @@ local function TapBuys()
     if not D then return false end
     -- (a batch's next ones: its first was held)
     if S().buyTap or D.batch then return true end
-    return BelowVendorShown() and UnderVendor() or false
+    return UnderVendor()
 end
 
 -- Cross held: the hold starts (a commodity's price asked of the server
