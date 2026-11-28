@@ -2525,13 +2525,14 @@ function BY.Render()
             .. " Category   " .. Glyph("B") .. " Back"
     else
         text = Glyph("A") .. (BelowVendorShown() and " Buy one   " or " Open   ") .. Glyph("DPAD") .. " Move   " .. Glyph("LS") .. " Filters   "
-            .. Glyph("BACK") .. " Search   " .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("B") .. " Close"
+            .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("B") .. " Close"
     end
     local mouseList
     if filterBox:IsShown() then
         mouseList = { { "Done", function() BY.Press("LS") end } }
     else
         mouseList = { { "Filters", function() BY.Press("LS") end },
+            { "Refresh", function() BY.Press("X") end },
             { scanLabel, function() BY.ToggleScan() end } }
     end
     SetHints(text, mouseList)
@@ -2696,6 +2697,10 @@ function BY.Press(name, fast)
         return BY.Render()
     elseif name == "BACK" then
         return BY.Search()
+    elseif name == "X" then
+        -- (the list asked for again; one of ours: the whole house browsed again)
+        BY.swept = false
+        return BY.Query(true)
     elseif name == "LS" then
         if not Selectable(ENTRIES[BY.filterRow]) then
             BY.filterRow = 0
