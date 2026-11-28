@@ -56,6 +56,13 @@ local ITEMS = {
             .. " Cancel) and Tasks. Off: the game's own window; the scan and the prices keep working as set below.",
     }, OnOff(function() return S().buy end, function(on) S().buy = on end, "Auction window")),
     Item({
+        key = "buyTap", group = "auction", label = "Buy with one press",
+        tip = "In the auction window's item screen a press of Cross buys, no hold (also in its filters, L3)."
+            .. " Off: hold Cross until the bar is full. A commodity dearer than its listings said is never bought.",
+        mouseTip = "In the auction window's item screen a click of Buy buys, no hold (also in its Filters)."
+            .. " Off: hold it until the bar is full. A commodity dearer than its listings said is never bought.",
+    }, OnOff(function() return S().buyTap end, function(on) S().buyTap = on end, "Buy with one press")),
+    Item({
         key = "scan", group = "scan", label = "Scan on open",
         tip = "Reads every auction as the auction house opens, and keeps each item's lowest and now price"
             .. " for the day. The server allows one full scan in 15 minutes; it takes a few seconds.",

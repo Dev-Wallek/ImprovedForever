@@ -1164,14 +1164,15 @@ local CHECKS = {
             "a day lost or the older scan won")
         assert(H.myPrices[1] == 10 and H.myPrices[3] == 7 and H.scannedAt == 20 and H.bargains == nil, "merge")
         assert(R.houses.N.items[9][1] == "n" and R.lastHouse == "N" and R.items == nil, "another house touched")
-        -- (an unnamed realm's sales and own counts add up, its newer image stays)
+        -- (an unnamed realm's sales add up, its own counts the larger of the
+        -- two (both saw the same auctions), its newer image stays)
         realms[""] = { houses = { N = { items = {}, sold = { [9] = { [1] = 2 } }, watched = { [1] = 60 },
             own = { [9] = "1:1:0:0" }, image = { at = 9, owners = {}, items = {} } } } }
         R.houses.N.sold, R.houses.N.own, R.houses.N.image = { [9] = { [1] = 3 } }, { [9] = "2:0:1:1" },
             { at = 5, owners = {}, items = {} }
         assert(A.Adopt(realms, "R"), "adopted")
         local N = R.houses.N
-        assert(N.sold[9][1] == 5 and N.watched[1] == 60 and N.own[9] == "3:1:1:1" and N.image.at == 9,
+        assert(N.sold[9][1] == 5 and N.watched[1] == 60 and N.own[9] == "2:1:1:1:0" and N.image.at == 9,
             "sales or own counts lost")
         assert(db.replicateAt == 30, "the scan limit not the account's")
         -- (the realm in use, as kept before the houses)
@@ -1199,8 +1200,25 @@ local CHECKS = {
         AH.HasFullCommoditySearchResults = function() return true end
         AH.GetNumCommoditySearchResults = function() return 0 end
         A.Store().image = { at = 1, owners = {}, items = {} }
+        -- (empty: answered only once no more came for a moment, the search's poller)
+        local poller
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnUpdate
+            for i = 1, 60 do
+                local name = fn and debug.getupvalue(fn, i)
+                if not name then break end
+                if name == "WatchTick" then poller = fn end
+            end
+        end
+        local getTime, now = GetTime, GetTime()
+        GetTime = function() return now end
         A.Search(-9, true, nil, function(l) got = l end)
         fire("COMMODITY_SEARCH_RESULTS_UPDATED", -9)
+        local early = got
+        now = now + 1
+        poller()
+        GetTime = getTime
+        assert(early == false, "an empty answer taken at once (more may come)")
         AH.HasFullCommoditySearchResults, AH.GetNumCommoditySearchResults = full, num
         AH.IsThrottledMessageSystemReady = ready
         A.Store().image = nil
@@ -1376,7 +1394,8 @@ local CHECKS = {
             fire("OWNED_AUCTIONS_UPDATED")
         end
         local function Auction(id, qty, left, status)
-            return { auctionID = id, itemKey = { itemID = -2 }, quantity = qty, timeLeftSeconds = left, status = status }
+            return { auctionID = id, itemKey = { itemID = -2 }, quantity = qty, timeLeftSeconds = left, status = status,
+                buyoutAmount = qty * 100 }
         end
         local ok, err = pcall(function()
             fire("AUCTION_HOUSE_SHOW")
@@ -1395,6 +1414,20 @@ local CHECKS = {
                 "own: " .. table.concat({ tostring(posted), tostring(sold), tostring(expired), tostring(cancelled) }, " "))
             List(T + 2400, { Auction(1, 3, 4800) })
             assert(select(2, A.Own(-2)) == 4, "a Sold one gone counted twice")
+            -- (a part sold shown as a Sold auction of its own: counted once, never posted)
+            List(T + 2500, { Auction(1, 2, 4700), Auction(7, 1, nil, Enum.AuctionStatus.Sold) })
+            posted, sold = A.Own(-2)
+            assert(posted == 10 and sold == 5, "a part sold: " .. posted .. " posted, " .. sold .. " sold")
+            -- (the list a moment empty, then back: nothing posted or sold again)
+            List(T + 2510, {})
+            List(T + 2520, { Auction(1, 2, 4680) })
+            local last
+            posted, sold, _, _, last = A.Own(-2)
+            assert(posted == 10 and sold == 5 and last == 100, "gone and back: " .. posted .. " posted, " .. sold
+                .. " sold, last " .. tostring(last))
+            local units, copper = 0, 0
+            for _, d in pairs(A.OwnSoldDays(-2)) do units, copper = units + d[1], copper + d[2] end
+            assert(units == 5 and copper == 500, "sold for: " .. units .. " for " .. copper)
         end)
         time, AH.GetOwnedAuctions = clock, saved
         fire("AUCTION_HOUSE_CLOSED")
@@ -1430,6 +1463,45 @@ local CHECKS = {
         A.Store().image, A.Store().items[-9] = nil, nil
         assert(type(got) == "table" and #got == 1 and got[1].unit == 80, "a bought auction offered again")
         assert(#below == 1 and below[1].minPrice == 80, "the gear search's prices not kept, or a bought one in them")
+    end },
+    -- (searches: one of the same item joins, another's ends it unanswered; bids
+    -- only are not "none listed"; every view reads the last listings; the
+    -- Buy list's lowest kept)
+    { name = "auction search shared", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local AH = C_AuctionHouse
+        local saved = { AH.HasFullCommoditySearchResults, AH.GetNumCommoditySearchResults,
+            AH.GetCommoditySearchResultInfo, AH.IsThrottledMessageSystemReady }
+        local rows = { { unitPrice = 50, quantity = 3, auctionID = 1 }, { unitPrice = 0, quantity = 1, auctionID = 2 } }
+        AH.IsThrottledMessageSystemReady = function() return true end
+        AH.HasFullCommoditySearchResults = function() return true end
+        AH.GetNumCommoditySearchResults = function() return #rows end
+        AH.GetCommoditySearchResultInfo = function(_, i) return rows[i] end
+        local ok, err = pcall(function()
+            local a, b, c = false, false, false
+            A.Search(-8, true, nil, function(l) a = l end)
+            A.Search(-8, true, nil, function(l) b = l end)
+            fire("COMMODITY_SEARCH_RESULTS_UPDATED", -8)
+            assert(type(a) == "table" and b == a and #a == 1 and a.bidOnly == 1, "a joined search not answered")
+            assert(A.Listed(-8)[1].unit == 50, "the listings not kept for the other views")
+            local offers = A.OffersText(A.Listed(-8))
+            assert(offers:find("1 offer, 3 up", 1, true) and offers:find("1 with bids only", 1, true), offers)
+            rows = { { unitPrice = 0, quantity = 1, auctionID = 2 } }
+            A.Search(-8, true, nil, function() end)
+            fire("COMMODITY_SEARCH_RESULTS_UPDATED", -8)
+            assert(not A.NoneListed(-8), "bids only taken as none listed")
+            A.Search(-6, true, nil, function(l) c = l end)
+            A.Search(-5, true, nil, function() end)
+            assert(c == nil, "a replaced search left hanging")
+            A.RecordBrowse({ { itemKey = { itemID = -4 }, minPrice = 70, totalQuantity = 2 } })
+            assert(select(2, A.Latest(-4)) == 70, "the Buy list's lowest not kept")
+        end)
+        AH.HasFullCommoditySearchResults, AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo,
+            AH.IsThrottledMessageSystemReady = unpack(saved)
+        fire("AUCTION_HOUSE_CLOSED")
+        for id = -8, -4 do A.Store().items[id] = nil end
+        if not ok then error(err, 0) end
     end },
     -- (the Destroy panel's press unbound: only the press goes, the panel stays on)
     { name = "destroy press unbound", fn = function()

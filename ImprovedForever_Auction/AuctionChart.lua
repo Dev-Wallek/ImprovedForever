@@ -1,8 +1,10 @@
 -- A price chart (the Sell tab's, the Buy window's): an item's "now" a day
 -- (the cheapest's average, Auction.lua's A.Market) over the chart's days
 -- (a line), its usual price (a thin line across), each day's lowest (dots),
--- the lowest now (a bright dot on today) and a price of the panel's own
--- (a dashed line: the price asked, the price to pay). Auction.lua's data.
+-- the lowest now (a bright dot on today), what it sold for a day (a
+-- thick bright line: the scans' sales, A.SoldDays; the player's own as
+-- big dots, A.OwnSoldDays) and a price of the panel's own (a dashed
+-- line: the price asked, the price to pay). Auction.lua's data.
 -- IF.AuctionChart.New(parent, label) -> chart (a frame: place and size it);
 -- chart:Draw({ itemID, lowestNow, price, searching })
 local IF = ImprovedForever
@@ -16,7 +18,7 @@ IF.AuctionChart = AC
 
 local COLORS = {
     now = { 0.94, 0.89, 0.78 }, usual = { 0.62, 0.57, 0.48 }, lowest = { 0.79, 0.64, 0.35 }, lowestNow = { 1, 0.82, 0.29 },
-    price = { 0.4, 0.9, 0.4 }, grid = { 0.45, 0.38, 0.25 },
+    price = { 0.4, 0.9, 0.4 }, grid = { 0.45, 0.38, 0.25 }, sold = { 0.3, 0.8, 1 }, mine = { 1, 0.5, 0.85 },
 }
 local function Hex(c)
     return format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255)
@@ -69,6 +71,7 @@ function AC.New(parent, label)
     local keyText = K.ChatText(chart, 10, KC.help)
     keyText:SetPoint("TOPRIGHT", -8, -6)
     keyText:SetText(Hex(COLORS.now) .. "—|r Now  " .. Hex(COLORS.usual) .. "—|r Usual  " .. Hex(COLORS.lowest) .. "•|r Lowest  "
+        .. Hex(COLORS.sold) .. "—|r Sold  " .. Hex(COLORS.mine) .. "•|r You sold  "
         .. Hex(COLORS.price) .. "- -|r " .. (label or "Yours"))
     local emptyText = K.ChatText(chart, 11, KC.grey)
     emptyText:SetPoint("LEFT", plot, "LEFT", 10, 0)
@@ -89,7 +92,12 @@ function AC.New(parent, label)
         l:SetThickness(2)
         return l
     end)
-    local dots = Pool(function() return plot:CreateTexture(nil, "OVERLAY") end)
+    local soldLines = Pool(function()
+        local l = plot:CreateLine(nil, "OVERLAY")
+        l:SetThickness(4)
+        return l
+    end)
+    local dots = Pool(function() return plot:CreateTexture(nil, "OVERLAY", nil, 1) end)
     local dashes = Pool(function() return plot:CreateTexture(nil, "ARTWORK", nil, 1) end)
     local usualLine = plot:CreateTexture(nil, "ARTWORK")
     usualLine:SetHeight(1)
@@ -104,16 +112,29 @@ function AC.New(parent, label)
 
     function chart:Draw(S)
         lines:Reset()
+        soldLines:Reset()
         dots:Reset()
         dashes:Reset()
         usualLine:Hide()
         local days = A.Settings().chartDays
         local history = A.History(S.itemID, days)
+        local today = A.Today()
         local values = {}
         for _, d in ipairs(history) do
             values[#values + 1] = d.now
             values[#values + 1] = d.lowest
         end
+        -- (what it sold for a day in the chart's days: { day, unit }, oldest first)
+        local function Sales(byDay)
+            local list = {}
+            for day, s in pairs(byDay) do
+                if day > today - days and s[1] > 0 then list[#list + 1] = { day, s[2] / s[1] } end
+            end
+            table.sort(list, function(a, b) return a[1] < b[1] end)
+            for _, s in ipairs(list) do values[#values + 1] = s[2] end
+            return list
+        end
+        local sold, mine = Sales(A.SoldDays(S.itemID)), Sales(A.OwnSoldDays(S.itemID))
         if S.lowestNow then values[#values + 1] = S.lowestNow end
         local hasData = #values > 0
         if S.price then values[#values + 1] = S.price end
@@ -135,7 +156,6 @@ function AC.New(parent, label)
         loText:SetText(A.Money(lo))
         local w, h = plot:GetWidth(), plot:GetHeight()
         if not w or w <= 0 then return end
-        local today = A.Today()
         local function X(day)
             return (day - (today - days + 1)) / math.max(1, days - 1) * w
         end
@@ -164,6 +184,20 @@ function AC.New(parent, label)
             Dot(x, Y(d.lowest), 5, COLORS.lowest)
             last = { x, y }
         end
+        -- What it sold for: the scans' sales a thick line, the player's own big dots
+        last = nil
+        for _, s in ipairs(sold) do
+            local x, y = X(s[1]), Y(s[2])
+            if last then
+                local l = soldLines:Get()
+                l:SetStartPoint("BOTTOMLEFT", plot, last[1], last[2])
+                l:SetEndPoint("BOTTOMLEFT", plot, x, y)
+                Color(l, COLORS.sold)
+            end
+            Dot(x, y, 7, COLORS.sold)
+            last = { x, y }
+        end
+        for _, s in ipairs(mine) do Dot(X(s[1]), Y(s[2]), 9, COLORS.mine) end
         -- The lowest now
         if S.lowestNow then Dot(X(today), Y(S.lowestNow), 8, COLORS.lowestNow) end
         -- The panel's price: dashes across
