@@ -323,13 +323,9 @@ function DT.Picked()
     return D and not D.commodity and Auctions()[D.row] or nil
 end
 
--- The server takes one auction house message at a time: a buy sent while
--- it's busy (the search or the list asked again after the last buy) is
--- dropped, never answered
+-- A buy goes even while a search is under way (the client queues it after
+-- that, as the game's own buttons do); only a full queue drops it
 local BUSY = "The auction house is busy: hold again in a moment"
-local function Busy()
-    return AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady()
-end
 
 -- The client takes a bid only on an auction of its last search: one
 -- sent since (the list, another item) and the bid goes nowhere, unsaid
@@ -437,10 +433,6 @@ local function BuyStart()
         return BY.Render()
     end
     if not D or D.searching or D.state == "buying" or IF.InCombat() then return end
-    if Busy() and D.state ~= "confirm" then
-        D.message = BUSY
-        return BY.Render()
-    end
     -- (a batch going on: its next one, at the batch's price, else it ends)
     if D.batch then
         local at = Alike(D.batch)[1]
@@ -511,11 +503,6 @@ function DT.Release(name)
     D.holdStart = nil
     if not full or IF.InCombat() then
         DropQuote()
-        return BY.Render()
-    end
-    if Busy() then
-        if D.state ~= "confirm" then DropQuote() end
-        D.message = BUSY
         return BY.Render()
     end
     if D.commodity then
@@ -1016,8 +1003,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         BY.Query(true)
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
         -- (the server's queue full: what was sent never goes; said, hold again)
-        if D and D.state == "buying" then
-            D.state, D.message = nil, BUSY
+        if D and (D.state == "buying" or D.state == "quote") then
+            D.state, D.quote, D.holdStart, D.buyOnQuote, D.message = nil, nil, nil, nil, BUSY
             BY.Render()
         end
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
