@@ -39,6 +39,11 @@ local AH = C_AuctionHouse
 local BY = {}
 IF.AuctionBuy = BY
 
+-- The item's screen (AuctionDetail.lua, loaded after this file) and its
+-- item (nil: none open)
+local function DT() return IF.AuctionDetail end
+local function Item() return IF.AuctionDetail.Get() end
+
 local W, H = 920, 600
 local SIDE_W = 190
 local MAIN_X = SIDE_W + 28            -- the main area's left
@@ -57,7 +62,6 @@ local SIDE_ROWS = 16
 local STICK_ON, STICK_OFF = 0.6, 0.3
 local REPEAT_DELAY, REPEAT_EVERY, FAST_AFTER = 0.35, 0.1, 1.5
 local QUERY_DELAY = 0.3               -- categories moved through quickly: one query at the end
-local BUY_TIMEOUT = 10                -- a buy the server hasn't answered by then: given up
 
 local QUALITY_FILTERS = {             -- Enum.AuctionHouseFilter's names, from poor up
     [0] = "PoorQuality", [1] = "CommonQuality", [2] = "UncommonQuality", [3] = "RareQuality",
@@ -457,7 +461,7 @@ for i = 1, LIST_ROWS do
         if not self.index then return end
         BY.index = self.index
         -- (in "Below vendor price" a click buys: pressed and let go at once)
-        if BY.BelowVendorShown() then return BY.QuickBuy(BY.results[self.index], true) end
+        if DT().BelowVendorShown() then return DT().QuickBuy(BY.results[self.index], true) end
         BY.Render()
     end)
     -- (the mouse on a row picks it, as the pad's: its screen beside, its prices live)
@@ -760,129 +764,6 @@ function BY.HoldFeel(p)
     end
 end
 
-local detail = Panel(buyPage, 0.97)
-detail:SetFrameLevel(win:GetFrameLevel() + 20)
-detail:SetAllPoints(content)
-detail:Hide()
-
--- Gone into (beside the list): the rows' focus ring round it, faint
-local dGlow = FocusStroke(detail)
-
-local dIcon = ItemIcon(detail, 40)
-dIcon:SetPoint("TOPLEFT", 16, -14)
-local dUpgrade = IF.Upgrades.Arrow(detail, "BOTTOMRIGHT", dIcon, "BOTTOMRIGHT", 2, -2)
-local dName = detail:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-dName:SetPoint("TOPLEFT", dIcon, "TOPRIGHT", 10, -2)
-dName:SetPoint("RIGHT", detail, "RIGHT", -16, 0)
-dName:SetJustifyH("LEFT")
-dName:SetWordWrap(false)
-local dSub = K.ChatText(detail, 11, KC.help)
-dSub:SetPoint("BOTTOMLEFT", dIcon, "BOTTOMRIGHT", 10, 2)
-
--- One column, as the Sell tab's: the chart across, the lowest and usual
--- prices under it; then the quantity (commodities) or the auctions one by
--- one (items); "Hold to Buy" with what it costs. Every part spans the screen, so
--- it fits any width (the Buy tab's main area, the Tasks tab's column).
-local dChart = IF.AuctionChart.New(detail, "Pay")
-dChart:SetPoint("TOPLEFT", 10, -66)
-dChart:SetPoint("TOPRIGHT", -10, -66)
-dChart:SetHeight(140)
-local dInfo = K.ChatText(detail, 12, KC.cream2)
-dInfo:SetPoint("TOPLEFT", dChart, "BOTTOMLEFT", 0, -8)
-dInfo:SetPoint("TOPRIGHT", dChart, "BOTTOMRIGHT", 0, -8)
-dInfo:SetJustifyH("CENTER")
-
--- The middle: the auctions (items), or the quantity and its cost (commodities)
-local AUCTION_ROWS = 8                 -- made; as many shown as fit
-local AUCTION_H = 44
--- (a short screen, beside the list: a shorter chart, more auctions)
-local function ChartHeight()
-    return detail:GetHeight() >= 520 and 140 or 80
-end
-local ROW_NAME_W = 430 - 28 - 50 - 110
--- (as the browse list's rows: each auction its own name, stats' badges)
-local dRows = {}
-for i = 1, AUCTION_ROWS do
-    local r = ItemRow(detail, 100, AUCTION_H - 4, ROW_NAME_W)
-    -- (a line's room above the rows for the "more above" mark)
-    r:SetPoint("TOPLEFT", dInfo, "BOTTOMLEFT", 4, -22 - (i - 1) * AUCTION_H)
-    r:SetPoint("RIGHT", detail, "RIGHT", -14, 0)
-    dRows[i] = r
-end
--- More auctions above / below those shown: the game's expand arrow turned
--- up / down, above the first row / under the last, how many beside it
-local function MoreMark()
-    local m = K.NewFrame("Frame", nil, detail)
-    m:SetSize(60, 16)
-    m:SetFrameLevel(detail:GetFrameLevel() + 10)
-    m.arrow = m:CreateTexture(nil, "OVERLAY")
-    m.arrow:SetSize(16, 16)
-    m.arrow:SetPoint("LEFT")
-    m.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
-    m.arrow:SetVertexColor(1, 0.82, 0)
-    m.text = K.ChatText(m, 11, KC.dimGold)
-    m.text:SetPoint("LEFT", m.arrow, "RIGHT", 2, 0)
-    m:Hide()
-    return m
-end
-local dMoreUp, dMoreDown = MoreMark(), MoreMark()
-local HoldPrice
-dMoreUp.arrow:SetRotation(math.pi / 2)
-dMoreDown.arrow:SetRotation(-math.pi / 2)
-
--- A commodity's quantity: big, centred up and down between the prices
--- and the hold box; its steps in the legend
-local dQtyMid = K.NewFrame("Frame", nil, detail)
-dQtyMid:SetPoint("TOPLEFT", dInfo, "BOTTOMLEFT", 0, 0)
-dQtyMid:SetPoint("RIGHT", detail, "RIGHT", -10, 0)
-local dQtyGroup = K.NewFrame("Frame", nil, dQtyMid)
-dQtyGroup:SetPoint("LEFT")
-dQtyGroup:SetPoint("RIGHT")
-dQtyGroup:SetHeight(30)
-local dQty = K.Text(dQtyGroup, 30, KC.title)
-dQty:SetPoint("TOP", 0, 0)
-local dQtyLeft = K.Text(dQtyGroup, 30, KC.focus)
-dQtyLeft:SetPoint("RIGHT", dQty, "LEFT", -14, 0)
-dQtyLeft:SetText("‹")
-local dQtyRight = K.Text(dQtyGroup, 30, KC.focus)
-dQtyRight:SetPoint("LEFT", dQty, "RIGHT", 14, 0)
-dQtyRight:SetText("›")
-local dQtyLabel = K.ChatText(dQtyGroup, 16, KC.dimGold)
-dQtyLabel:SetPoint("TOP", dQty, "BOTTOM", 0, -8)
--- (its cheapest price steps under it)
-local dTiers = K.ChatText(dQtyGroup, 12, KC.cream2)
-dTiers:SetPoint("TOP", dQtyLabel, "BOTTOM", 0, -8)
-dTiers:SetPoint("LEFT", detail, "LEFT", 14, 0)
-dTiers:SetPoint("RIGHT", detail, "RIGHT", -14, 0)
-dTiers:SetJustifyH("CENTER")
-
-local dHold = BY.HoldBox(detail)
-dHold:SetPoint("BOTTOMLEFT", detail, "BOTTOMLEFT", 14, 12)
-dHold:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", -14, 12)
-local dStatus = K.ChatText(detail, 12, KC.warn)
-dStatus:SetPoint("BOTTOMLEFT", detail, "BOTTOMLEFT", 14, 52)
-dStatus:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", -14, 52)
-dStatus:SetJustifyH("CENTER")
-dQtyMid:SetPoint("BOTTOM", dHold, "TOP", 0, 24)
-dQtyGroup:SetPoint("CENTER")
-
--- With the mouse: the arrows clicked, the quantity typed, the auctions
--- looked up again with a button
-local D, DetailPress
-local dQtyEdit = BY.NumberBox(dQtyGroup, 80, function(n)
-    if not D then return end
-    local avail = 0
-    for _, l in ipairs(D.listings or {}) do avail = avail + l.count - (l.own or 0) end
-    D.qty = math.max(1, math.min(math.max(1, avail), n))
-    D.state, D.quote, D.message = nil, nil, nil
-    BY.Render()
-end)
-dQtyEdit:SetPoint("CENTER", dQty, "CENTER", 0, 0)
-local dQtyLeftButton = BY.ArrowButton(dQtyGroup, dQtyLeft, function(fast) DetailPress("LEFT", fast) end)
-local dQtyRightButton = BY.ArrowButton(dQtyGroup, dQtyRight, function(fast) DetailPress("RIGHT", fast) end)
-local dRefresh = BY.Button(detail, "Refresh", function() BY.SearchItem() end, 80)
-dRefresh:SetPoint("TOPRIGHT", -12, -12)
-dRefresh:Hide()
 
 ---------------------------------------------------------------------------
 -- Categories
@@ -1128,10 +1009,10 @@ end
 local function ResultsIn()
     if BY.sweeping then
         BY.Swept()
-        return BY.AfterBrowse(true)
+        return DT().AfterBrowse(true)
     end
     -- (the client's own browse, a purchase's refresh: not this list's)
-    if OursShown() then return BY.AfterBrowse(true) end
+    if OursShown() then return DT().AfterBrowse(true) end
     BY.allResults = AH.GetBrowseResults() or {}
     -- (each one's lowest kept: the tooltip and the Sell tab know it too)
     A.RecordBrowse(BY.allResults)
@@ -1143,7 +1024,7 @@ local function ResultsIn()
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end
-    BY.AfterBrowse()
+    DT().AfterBrowse()
     BY.Render()
 end
 
@@ -1171,58 +1052,6 @@ local function Deal(itemID, price)
     return "|cff9d917a" .. (pct > 0 and "+" or "") .. pct .. "%|r"
 end
 
----------------------------------------------------------------------------
--- An item: D = { result, info, itemID, commodity, listings, row, qty,
--- searching, state (nil, "quote": waiting for the price, "confirm":
--- priced, its popup up, "buying"), quote (unit, total), message }
----------------------------------------------------------------------------
--- (D: declared with the item's screen, above)
-
--- What qty of a commodity costs from the listings, cheapest first (nil: not that many)
-local function Cost(qty)
-    local left, total = qty, 0
-    for _, l in ipairs(D.listings or {}) do
-        local take = math.min(left, l.count - (l.own or 0))
-        if take > 0 then
-            total = total + take * l.unit
-            left = left - take
-        end
-        if left <= 0 then break end
-    end
-    return left <= 0 and total or nil
-end
-
-local function Available()
-    local n = 0
-    for _, l in ipairs(D.listings or {}) do n = n + l.count - (l.own or 0) end
-    return n
-end
-
--- A commodity's cheapest price steps ("12 × 1c  ·  40 × 1g 2s", up to
--- TIERS): those its quantity buys bright, a bargain against now marked
-local TIERS = 6
-local function Tiers()
-    local parts, left = {}, D.qty
-    for _, l in ipairs(D.listings or {}) do
-        local n = l.count - (l.own or 0)
-        if n > 0 then
-            if #parts == TIERS then break end
-            local ref, against = A.BargainAgainst(D.itemID, l.unit)
-            parts[#parts + 1] = (left > 0 and "|cffffffff" or "|cff9d917a") .. n .. " × " .. A.Money(l.unit) .. "|r"
-                .. (against == "now" and (" |cff5fd35f" .. math.floor((l.unit / ref - 1) * 100 + 0.5) .. "% now|r") or "")
-            left = left - n
-        end
-    end
-    return table.concat(parts, "   ·   ")
-end
-
-local function Auctions()
-    local list = {}
-    for _, l in ipairs(D.listings or {}) do
-        if l.own < l.count then list[#list + 1] = l end
-    end
-    return list
-end
 
 ---------------------------------------------------------------------------
 -- The versions listed: a group (one item key) can hold auctions of the
@@ -1341,11 +1170,8 @@ function BY.Explain()
     if not win:IsShown() or BY.tab ~= "buy" then
         return IF.Print("open the auction house's Buy tab and pick an item first.")
     end
-    local link
-    if D and not D.commodity then
-        local a = Auctions()[D.row]
-        link = a and a.link
-    end
+    local picked = DT().Picked()
+    local link = picked and picked.link
     local result = BY.results[BY.index]
     if not link and result then link = select(2, (C_Item and C_Item.GetItemInfo or GetItemInfo)(result.itemKey.itemID)) end
     if not link then return IF.Print("no item picked (or its data not loaded yet).") end
@@ -1455,6 +1281,7 @@ function BY.Tip()
     if BY.Hovering() then return end
     local tipOwner = GameTooltip:GetOwner() == win
     local result = BY.results[BY.index]
+    local D = Item()
     if not win:IsShown() or filterBox:IsShown() or (not D and not result) or BY.TipsOff() then
         if tipOwner then GameTooltip:Hide() end
         return
@@ -1463,7 +1290,7 @@ function BY.Tip()
     BY.PlaceTip()
     local key
     if D then
-        local auction = not D.commodity and Auctions()[D.row]
+        local auction = DT().Picked()
         if auction and auction.link then
             GameTooltip:SetHyperlink(auction.link)
         elseif D.commodity then
@@ -1487,7 +1314,7 @@ local PREFETCH_AFTER = 0.6
 local prefetched = {}
 
 local function Prefetch(now)
-    local result = not D and not filterBox:IsShown() and not BY.searching and BY.results[BY.index]
+    local result = not Item() and not filterBox:IsShown() and not BY.searching and BY.results[BY.index]
     if not result then
         BY.restingOn = nil
         return
@@ -1514,86 +1341,9 @@ local function Prefetch(now)
     end, itemKey)
 end
 
--- The item's listings in (a search's, or its live refresh's)
-local function Listings(itemID, listings)
-    if not D or D.itemID ~= itemID then return end
-    local before = D.listings[1] and D.listings[1].unit
-    local picked = not D.commodity and Auctions()[D.row]
-    D.searching = false
-    D.listings = listings or {}
-    -- (the pick kept on its auction, wherever it is now; gone, not by our buy: said)
-    if picked and listings and not (D.bought and D.bought.auctionID == picked.auctionID) then
-        local found
-        for i, a in ipairs(Auctions()) do
-            if a.auctionID == picked.auctionID then found = i end
-        end
-        if found then
-            D.row = found
-        elseif not D.batch and D.state == nil then
-            D.row, D.count = 1, 1
-            D.message = "The picked auction is gone"
-        end
-    end
-    if not listings then D.message = "No answer from the auction house" end
-    if not D.commodity then KeepVersions(D.result.itemKey, D.listings) end
-    local ours = OursShown()
-    local lowest = D.listings[1] and D.listings[1].unit
-    if ours and lowest ~= before then
-        -- (its row from what is listed now, the pick kept on it; gone
-        -- once none is cheap enough)
-        BY.allResults = ours.list()
-        BY.FilterResults()
-        for i, r in ipairs(BY.results) do
-            if r.itemKey.itemID == itemID then BY.index = i end
-        end
-    end
-    D.qty = math.max(1, math.min(D.qty or 1, Available()))
-    D.row = math.max(1, math.min(D.row, #Auctions()))
-    BY.Render()
-end
-
-function BY.SearchItem()
-    if not D then return end
-    D.searching, D.state, D.message = true, nil, nil
-    local itemID = D.itemID
-    A.Search(itemID, D.commodity, nil, function(listings) Listings(itemID, listings) end,
-        not D.commodity and D.result.itemKey or nil)
-    BY.Render()
-end
-
--- The item's screen up: its prices kept live (A.Watch), not while a buy
--- is under way, the list is asked for, or the window is away
-local function Watch()
-    local d = D
-    d.watch = A.Watch({ itemID = d.itemID, commodity = d.commodity, itemKey = not d.commodity and d.result.itemKey or nil,
-        fn = function(listings) Listings(d.itemID, listings) end,
-        paused = function()
-            return D ~= d or d.searching or d.state ~= nil or d.holdStart ~= nil or BY.searching or BY.queryWaiting
-                or BY.sweeping
-                or BY.typing or not win:IsShown() or IF.AuctionConfirm.IsShown()
-        end })
-end
-
--- result: a browse result ({ itemKey }); qty: where a commodity's quantity starts
-local function Open(result, qty)
-    local info = KeyInfo(result)
-    if not result or not info then return false end
-    D = {
-        result = result, info = info, itemID = result.itemKey.itemID, commodity = info.isCommodity,
-        row = 1, qty = math.max(1, qty or 1), listings = {}, wantQty = qty,
-    }
-    detail:Show()
-    BY.SearchItem()
-    Watch()
-    return true
-end
-
-function BY.OpenItem()
-    Open(BY.results[BY.index])
-end
-
 -- Where the item's screen goes on the Buy tab: beside the list
 local function PlaceDetail()
+    local detail = DT().frame
     if detail:GetParent() ~= buyPage then return end
     detail:ClearAllPoints()
     detail:SetPoint("TOPLEFT", content, "TOPLEFT", SIDE_LIST_W + 10, 0)
@@ -1608,10 +1358,11 @@ local function Preview(now)
         return
     end
     local result = BY.results[BY.index]
+    local D = Item()
     if not result then
         -- (nothing listed now: the one shown before closed)
         BY.previewOn = nil
-        if D and not BY.searching then BY.CloseItem() end
+        if D and not BY.searching then DT().Close() end
         return
     end
     local key = KeyString(result.itemKey)
@@ -1621,308 +1372,11 @@ local function Preview(now)
         return
     end
     if now - BY.previewSince < PREVIEW_AFTER then return end
-    if D then BY.CloseItem() end
-    Open(result)
+    if D then DT().Close() end
+    DT().OpenResult(result)
     BY.Render()
 end
 
--- An item to buy from elsewhere (a task): the Buy tab, its item open,
--- qty to start at (once its data have come, if not yet)
-local pendingOpen
-function BY.OpenFor(itemID, qty)
-    if not win:IsShown() then return end
-    BY.SetTab("buy")
-    filterBox:Hide()
-    if D then BY.CloseItem() end
-    local result = { itemKey = AH.MakeItemKey(itemID) }
-    pendingOpen = nil
-    BY.detailFocus = true
-    if not Open(result, qty) then pendingOpen = { result = result, qty = qty } end
-    BY.Render()
-end
-
-function BY.CloseItem()
-    BY.detailFocus = false
-    if D and D.state == "quote" or D and D.state == "confirm" then
-        if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
-    end
-    if D then A.StopWatch(D.watch) end
-    D = nil
-    detail:Hide()
-    BY.Render()
-end
-
--- The server takes one auction house message at a time: a buy sent while
--- it's busy (the search or the list asked again after the last buy) is
--- dropped, never answered
-local BUSY = "The auction house is busy: hold again in a moment"
-local function Busy()
-    return AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady()
-end
-
--- The client takes a bid only on an auction of its last search: one
--- sent since (the list, another item) and the bid goes nowhere, unsaid
-local AGAIN = "Looked up again: hold again"
-local function SearchedElsewhere()
-    local q = A.lastQuery
-    return type(q) ~= "table" or q.commodity or not q.itemKey or q.itemID ~= D.itemID
-end
-
--- After a buy: the list's refresh first, the item looked up again once it
--- has come (the item's search the last one sent)
-function BY.AfterBrowse(force)
-    if not (D and D.afterBrowse) then return end
-    -- (the client's own refresh after a buy comes before our query is
-    -- sent: an item search sent now would be overtaken by it, never answered)
-    if not force and not BY.browseSent then return end
-    D.afterBrowse = nil
-    local message = D.message
-    BY.SearchItem()
-    D.message = message
-end
-
--- The dearest unit of qty of a commodity bought from the listings,
--- cheapest first (nil: not that many)
-local function Dearest(qty)
-    local left = qty
-    for _, l in ipairs(D.listings or {}) do
-        local take = math.min(left, l.count - (l.own or 0))
-        if take > 0 then
-            left = left - take
-            if left <= 0 then return l.unit end
-        end
-    end
-end
-
--- What a vendor pays for one (nil: not known yet)
-local function VendorPay()
-    return select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(D.itemID))
-end
-
--- The pick bought at under what a vendor pays, each unit of it (a
--- commodity's dearest of its quantity too)
-local function UnderVendor()
-    local sell = VendorPay()
-    local unit
-    if D.commodity then
-        unit = Dearest(D.qty)
-    else
-        local a = Auctions()[D.row]
-        unit = a and a.unit
-    end
-    return sell ~= nil and unit ~= nil and unit < sell
-end
-
--- A batch of auctions alike (an item's, not a commodity's): the rows at
--- the picked one's price and stack (of: a { unit, count }'s instead), the
--- picked one first; D.count of them bought one press each (the server
--- takes one bid a press, a hardware event, and one message at a time)
-local function Alike(of)
-    local auctions, rows = Auctions(), {}
-    local pick = of or auctions[D.row]
-    if not pick then return rows end
-    if not of then rows[1] = D.row end
-    for i, a in ipairs(auctions) do
-        if i ~= rows[1] and a.unit == pick.unit and a.count == pick.count then rows[#rows + 1] = i end
-    end
-    return rows
-end
-
--- The batch's rows: index -> true
-local function BatchRows()
-    local marked = {}
-    if D.commodity then return marked end
-    for k, i in ipairs(Alike()) do
-        if k > (D.count or 1) then break end
-        marked[i] = true
-    end
-    return marked
-end
-
--- "Below vendor price" shown (its item's screen beside it)
-local function BelowVendorShown()
-    local ours = detail:GetParent() == buyPage and OursShown()
-    return ours and ours.list == A.BelowVendor or false
-end
-BY.BelowVendorShown = BelowVendorShown
-
--- A tap buys, no hold: why, as the screen says it (nil: a hold); a
--- batch's next ones (its first was held), the setting "Buy with one
--- press", or anywhere at under what a vendor pays (each unit of it)
-local function TapBuys()
-    if not D then return nil end
-    if D.batch then return "One press: the next at that price" end
-    if S().buyTap then return "One press: \"Buy with one press\" is on" end
-    if UnderVendor() then return "One press: under a vendor's pay" end
-end
-
--- Cross held: the hold starts (a commodity's price asked of the server
--- now: that wants a hardware event too, the press is one; its price as
--- planned from the listings kept: dearer, it isn't bought); short of
--- money or of that many: said, no hold
-local function BuyStart()
-    if D and D.searching and D.batch then
-        D.message = "Loading the next one... press again"
-        return BY.Render()
-    end
-    if not D or D.searching or D.state == "buying" or IF.InCombat() then return end
-    if Busy() and D.state ~= "confirm" then
-        D.message = BUSY
-        return BY.Render()
-    end
-    -- (a batch going on: its next one, at the batch's price, else it ends)
-    if D.batch then
-        local at = Alike(D.batch)[1]
-        if not at then
-            D.batch, D.count = nil, 1
-            D.message = "No more at that price"
-            return BY.Render()
-        end
-        D.row = at
-    end
-    -- (in "Below vendor price" nothing at or over what a vendor pays)
-    if BelowVendorShown() and not UnderVendor() then
-        D.message = "Not under a vendor's pay: not bought here"
-        return BY.Render()
-    end
-    if D.commodity then
-        local total = Cost(D.qty)
-        if not total then
-            D.message = "Not that many for sale"
-            return BY.Render()
-        end
-        if total > GetMoney() then
-            D.message = "Not enough money"
-            return BY.Render()
-        end
-        if D.state ~= "confirm" then
-            D.state, D.quote, D.plan, D.buyOnQuote = "quote", nil, total, nil
-            AH.StartCommoditiesPurchase(D.itemID, D.qty, math.ceil(total / D.qty))
-        end
-    else
-        local auction = Auctions()[D.row]
-        if not auction then return end
-        if SearchedElsewhere() then
-            BY.SearchItem()
-            D.message = AGAIN
-            return BY.Render()
-        end
-        local price = auction.total or auction.unit * auction.count
-        if price > GetMoney() then
-            D.message = "Not enough money"
-            return BY.Render()
-        end
-    end
-    D.holdStart, D.message, D.tap = GetTime(), nil, TapBuys()
-    BY.Render()
-end
-
--- A commodity's price asked and not bought: let go
-local function DropQuote()
-    if D and (D.state == "quote" or D.state == "confirm") then
-        if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
-        D.state, D.quote, D.buyOnQuote = nil, nil, nil
-    end
-end
-
-local function ConfirmQuote()
-    D.state, D.message, D.buyingAt, D.buyOnQuote = "buying", "Buying...", GetTime(), nil
-    AH.ConfirmCommoditiesPurchase(D.itemID, D.qty)
-    BY.HoldDone()
-end
-
--- Cross let go (a hardware event): full (or a tap that buys), bought (a
--- commodity: at the server's price; a tap's, as it comes); short of
--- full, nothing
-function BY.DetailRelease(name)
-    if name ~= "A" or not (D and D.holdStart) then return end
-    local full = BY.HoldProgress(D.holdStart) >= 1 or D.tap
-    D.holdStart = nil
-    if not full or IF.InCombat() then
-        DropQuote()
-        return BY.Render()
-    end
-    if Busy() then
-        if D.state ~= "confirm" then DropQuote() end
-        D.message = BUSY
-        return BY.Render()
-    end
-    if D.commodity then
-        if D.state == "confirm" and D.quote then
-            ConfirmQuote()
-        elseif D.state == "quote" and D.tap then
-            D.buyOnQuote, D.message = true, "Buying..."
-        else
-            DropQuote()
-            D.message = "The price hasn't come back yet: hold again"
-        end
-    else
-        local auction = Auctions()[D.row]
-        if auction and SearchedElsewhere() then
-            BY.SearchItem()
-            D.message = AGAIN
-        elseif auction then
-            local price = auction.total or auction.unit * auction.count
-            D.state, D.message, D.buyingAt = "buying", "Buying...", GetTime()
-            D.bought = auction
-            if (D.count or 1) > 1 and not D.batch then D.batch = { unit = auction.unit, count = auction.count } end
-            AH.PlaceBid(auction.auctionID, price)
-            BY.HoldDone()
-        end
-    end
-    BY.Render()
-end
-
--- In "Below vendor price", Cross on a row (a click with the mouse): its
--- cheapest auction bought (a commodity: one) while under a vendor's pay,
--- no screen to go into; its screen not in yet: said, pressed again. The
--- buy goes on the release (a hardware event, BY.DetailRelease); click:
--- the mouse's, let go already
-function BY.QuickBuy(result, click)
-    if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
-        if D then BY.CloseItem() end
-        Open(result)
-        if D then D.message = "Loading... press again" end
-        return BY.Render()
-    end
-    if D.searching then
-        D.message = "Loading... press again"
-        return BY.Render()
-    end
-    D.row, D.qty, D.count, D.batch = 1, 1, 1, nil
-    if not UnderVendor() then
-        D.message = "No longer under a vendor's pay"
-        return BY.Render()
-    end
-    BuyStart()
-    if click and D and D.holdStart then BY.DetailRelease("A") end
-end
-
--- paid, planned: a commodity's server price and the listings' (the chat
--- says when they differ)
-local function Bought(what, paid, planned)
-    PlaySound(SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120)
-    local line = "bought " .. what
-    if paid and planned and paid ~= planned then
-        line = line .. " for " .. A.Money(paid) .. " (planned " .. A.Money(planned) .. ", "
-            .. A.Money(math.abs(planned - paid)) .. (paid < planned and " less)" or " more)")
-    end
-    IF.Print(line .. ".")
-    if D then
-        -- (looked up again after the list's refresh, BY.AfterBrowse)
-        D.state, D.searching, D.afterBrowse = nil, true, GetTime()
-        D.message = "|cff5fd35fBought " .. what .. "|r"
-        -- (a batch: one fewer to go, the next a press away)
-        if D.batch then
-            D.count = D.count - 1
-            if D.count < 1 then
-                D.batch, D.count = nil, 1
-            else
-                D.message = "|cff5fd35fBought " .. what .. ":|r " .. D.count .. " more at that price, Cross buys the next"
-            end
-        end
-    end
-end
 
 ---------------------------------------------------------------------------
 -- The mouse: the wheel over each list, the rows' tooltips, the hold box
@@ -1947,17 +1401,6 @@ do
     BY.Wheel(sides, function(dir) BY.SetMain(BY.main + dir) end)
     BY.Wheel({ bar2 }, function(dir) BY.SetSub(BY.sub + dir) end)
     BY.Wheel({ bar3 }, function(dir) BY.SetSubSub(BY.subsub + dir) end)
-    -- (the item's screen: a commodity's quantity, else the auction)
-    local screens = { detail }
-    for _, r in ipairs(dRows) do screens[#screens + 1] = r end
-    BY.Wheel(screens, function(dir)
-        if not D then return end
-        if D.commodity then
-            DetailPress(dir < 0 and "RIGHT" or "LEFT", IsShiftKeyDown())
-        else
-            DetailPress(dir < 0 and "UP" or "DOWN")
-        end
-    end)
 
     for _, r in ipairs(listRows) do
         BY.Hover(r, function(self)
@@ -1965,29 +1408,6 @@ do
             if not result then return false end
             ItemKeyTip(result.itemKey)
             AddVersions(result.itemKey)
-        end)
-    end
-    for _, r in ipairs(dRows) do
-        r:SetScript("OnClick", function(self)
-            if not (D and self.index) or D.state == "buying" then return end
-            if detail:GetParent() == buyPage then BY.detailFocus = true end
-            DropQuote()
-            -- (Shift + click on one alike: the batch reaches down to it, as the pad's left / right)
-            if IsShiftKeyDown() and not D.commodity then
-                for k, i in ipairs(Alike()) do
-                    if i == self.index then
-                        D.count, D.state, D.message = k, nil, nil
-                        return BY.Render()
-                    end
-                end
-            end
-            D.row, D.state, D.message, D.count, D.batch = self.index, nil, nil, 1, nil
-            BY.Render()
-        end)
-        BY.Hover(r, function(self)
-            local a = D and not D.commodity and self.index and Auctions()[self.index]
-            if not (a and a.link) then return false end
-            GameTooltip:SetHyperlink(a.link)
         end)
     end
     for _, row in ipairs(ddRows) do
@@ -1999,13 +1419,6 @@ do
         end)
     end
 
-    -- (held down on: as Cross held on the item's screen)
-    dHold.onDown = function()
-        if filterBox:IsShown() then CloseFilters() end
-        if detail:GetParent() == buyPage then BY.detailFocus = true end
-        BY.MouseDown("A")
-    end
-    dHold.onUp = function() BY.MouseUp("A") end
 
     -- The search box, where the categories' title is: what's typed looked
     -- up (in the chosen category) a moment after
@@ -2143,182 +1556,6 @@ local function RenderResults()
     ShowStatus()
 end
 
--- What it costs, for the hold box: the picked auction; a commodity's
--- quantity (the server's price once asked, else from the listings)
-function HoldPrice()
-    if not D then return nil end
-    if D.commodity then
-        local total = D.quote and D.quote.total or Cost(D.qty)
-        return total and A.Money(total) or "not that many"
-    end
-    local a = Auctions()[D.row]
-    if not a then return nil end
-    local price = A.Money(a.total or a.unit * a.count)
-    -- (a batch: one a press)
-    return (D.count or 1) > 1 and ("1 of " .. D.count .. ": " .. price) or price
-end
-
--- The item's screen has the pad: gone into (beside the list), or in
--- another page (the Tasks tab)
-local function DetailActive()
-    return BY.detailFocus or detail:GetParent() ~= buyPage
-end
-
-local function RenderDetail()
-    if not D then return end
-    dChart:SetHeight(ChartHeight())
-    -- (gone into on the Buy tab: the faint focus frame)
-    dGlow:SetShown(BY.detailFocus and detail:GetParent() == buyPage)
-    dGlow:SetVertexColor(FocusColor())
-    dGlow:SetAlpha(0.5)
-    local info = D.info
-    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[info.quality]
-    dIcon:SetTexture(info.iconFileID or 134400)
-    dIcon.border:SetVertexColor(c and c.r or 0.6, c and c.g or 0.6, c and c.b or 0.6, 0.9)
-    dName:SetText(info.itemName)
-    dUpgrade:SetShown(BY.GroupUpgrade(D.result.itemKey) and true or false)
-    dName:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
-    local available = Available()
-    local bids = D.listings.bidOnly or 0
-    dSub:SetText(D.searching and "Searching..." or (available .. " for sale"
-        .. (bids > 0 and ("  |cff9d917a(" .. bids .. " with bids only)|r") or "")))
-    local lowest = D.listings[1] and D.listings[1].unit
-    local pay
-    if D.commodity then
-        local total = Cost(D.qty)
-        pay = total and total / D.qty
-    else
-        local a = Auctions()[D.row]
-        pay = a and a.unit
-    end
-    dChart:Draw({ itemID = D.itemID, lowestNow = lowest, price = pay, searching = D.searching })
-    local usual = A.MarketPrice(D.itemID)
-    local parts = {}
-    if lowest then
-        parts[#parts + 1] = "Lowest " .. A.Money(lowest)
-        local plain = {}
-        for i, l in ipairs(D.listings) do plain[i] = { l.unit, l.count } end
-        local now, _, _, few = A.Market(plain)
-        if few then
-            parts[#parts + 1] = "few listed"
-        elseif now ~= lowest then
-            parts[#parts + 1] = "now " .. A.Money(now)
-        end
-    end
-    if usual then parts[#parts + 1] = "usually " .. A.Money(usual) end
-    -- (what a vendor sells one for, where one does: RecipeData.lua's buy, with the Professions data)
-    local buy = IF.RecipeData.buy and IF.RecipeData.buy[D.itemID]
-    if buy and IF.GameData.SoldByVendor(D.itemID) then parts[#parts + 1] = "a vendor sells it for " .. A.Money(buy) end
-    local elsewhere = A.ElsewhereText(D.itemID)
-    dInfo:SetText(table.concat(parts, "   ·   ") .. (elsewhere and ("|n" .. elsewhere) or ""))
-
-    local fr, fg, fb = FocusColor()
-    if D.commodity then
-        for _, r in ipairs(dRows) do r:Hide() end
-        dQtyMid:Show()
-        dMoreUp:Hide()
-        dMoreDown:Hide()
-        dQty:SetText(D.qty .. "|cff9d917a/" .. available .. "|r")
-        local fr, fg, fb = FocusColor()
-        dQtyLeft:SetTextColor(fr, fg, fb)
-        dQtyRight:SetTextColor(fr, fg, fb)
-        dQtyLabel:SetText("")
-        dTiers:SetText(Tiers())
-        -- (with the mouse: typed, its arrows clicked)
-        local mouse = Mouse()
-        dQty:SetAlpha(mouse and 0 or 1)
-        dQtyEdit:SetShown(mouse)
-        if mouse then
-            if not dQtyEdit:HasFocus() then dQtyEdit:SetText(D.qty) end
-            dQtyLabel:SetText("of " .. available .. "  |cff9d917a(Shift: by 10)|r")
-        end
-        dQtyLeftButton:SetShown(mouse)
-        dQtyRightButton:SetShown(mouse)
-    else
-        dQtyMid:Hide()
-        dQtyEdit:Hide()
-        local auctions = Auctions()
-        D.row = math.max(1, math.min(D.row, math.max(1, #auctions)))
-        local batch = BatchRows()
-        -- (as many rows as fit between the prices and the hold box)
-        -- (from under the prices' line, its "more above" line kept, down to
-        -- the hold box, a message's line kept only when there is one, and
-        -- the "more below" line)
-        local bottom = 12 + 34 + 6 + (((D.message and D.message ~= "") or TapBuys() or (Mouse() and #Alike() > 1))
-            and 16 or 0) + 16
-        local infoBottom, detailBottom = dInfo:GetBottom(), detail:GetBottom()
-        local room
-        if infoBottom and detailBottom then
-            room = infoBottom - 22 - detailBottom - bottom
-        else
-            room = detail:GetHeight() - (66 + ChartHeight() + 30) - bottom - 22
-        end
-        -- (the last row needs no gap under it)
-        local fit = math.max(1, math.min(AUCTION_ROWS, math.floor((room + 4) / AUCTION_H)))
-        local top = math.max(1, D.row - fit + 1)
-        -- (more above / below: marked above the first row / under the last)
-        local shownN = math.min(fit, #auctions - top + 1)
-        dMoreUp:SetShown(top > 1)
-        if top > 1 then
-            dMoreUp:ClearAllPoints()
-            dMoreUp:SetPoint("BOTTOM", dRows[1], "TOP", 0, 1)
-            dMoreUp.text:SetText(top - 1 .. " more")
-        end
-        local below = #auctions - (top + shownN - 1)
-        dMoreDown:SetShown(below > 0 and shownN > 0)
-        if below > 0 and shownN > 0 then
-            dMoreDown:ClearAllPoints()
-            dMoreDown:SetPoint("TOP", dRows[shownN], "BOTTOM", 0, -2)
-            dMoreDown.text:SetText(below .. " more")
-        end
-        for i, r in ipairs(dRows) do
-            local a = i <= fit and auctions[top + i - 1]
-            r:SetShown(a and true or false)
-            r.index = a and top + i - 1 or nil
-            if a then
-                local on = top + i - 1 == D.row
-                local upgrade = S().buyUpgrades ~= "off" and a.link and IF.Upgrades.IsUpgrade(a.link, nil, nil, true)
-                    and true or false
-                local gain, needLevel
-                if upgrade then gain, needLevel = IF.Upgrades.Gain(a.link, nil, nil, true) end
-                local gainText, gainColor
-                if gain then gainText, gainColor = GainBadge(upgrade, gain, needLevel) end
-                local parts = {}
-                if a.count > 1 then parts[#parts + 1] = a.count .. " ×  " .. A.Money(a.unit) .. " each" end
-                local req = ReqLevel(a.link or D.itemID)
-                if req then parts[#parts + 1] = req end
-                r:Fill({
-                    icon = info.iconFileID, quality = info.quality,
-                    -- (its own name: a random suffix's "of the Owl")
-                    name = a.link and a.link:match("%[(.-)%]") or info.itemName,
-                    line = table.concat(parts, "  ·  "), price = A.Money(a.total or a.unit * a.count),
-                    upgrade = upgrade,
-                    gain = gainText and { gainText, gainColor },
-                })
-                -- (beside the list, not gone into: no pick shown; with the
-                -- mouse it's clicked, always shown; the batch's others dimmed)
-                local inBatch = batch[top + i - 1]
-                r.focus:SetShown((on or inBatch) and (DetailActive() or Mouse()) or false)
-                r.focus:SetVertexColor(fr, fg, fb, on and 1 or 0.45)
-            end
-        end
-    end
-    -- (no message: why a tap buys, else with the mouse how to buy several)
-    local reason = not D.message and TapBuys()
-    local several = not D.message and Mouse() and not D.commodity and #Alike() > 1
-    dStatus:SetText(D.message or (reason and ("|cff9d917a" .. reason .. "|r"))
-        or several and ("|cff9d917aShift + click one at the same price: buy several ("
-        .. (D.count or 1) .. "/" .. #Alike() .. ")|r") or "")
-    dRefresh:SetShown(Mouse())
-    local buying = D.state == "buying"
-    dRefresh:SetText(buying and "Loading..." or "Refresh")
-    dRefresh:SetEnabled(not buying)
-    if buying then
-        dHold:SetBusy("Buying...")
-    else
-        dHold:SetHold(BY.HoldProgress(D.holdStart), "A", "Buy", HoldPrice(), TapBuys())
-    end
-end
 
 function RenderFilters()
     ddHint:SetText(Mouse() and "Click to tick  ·  Done closes"
@@ -2337,6 +1574,10 @@ BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.FocusColor, BY.Atlas, BY.Dea
     Glyph, Panel, FocusStroke, ItemIcon, FocusColor, Atlas, Deal
 BY.ItemRow = ItemRow
 BY.W, BY.H = W, H
+-- (for the item's screen, AuctionDetail.lua)
+BY.buyPage, BY.content = buyPage, content
+BY.KeyString, BY.KeepVersions, BY.OursShown, BY.GainBadge, BY.ReqLevel =
+    KeyString, KeepVersions, OursShown, GainBadge, ReqLevel
 function BY.IsShown() return win:IsShown() end
 function BY.Tab() return BY.tab end
 
@@ -2414,13 +1655,8 @@ function BY.SetTab(key)
     if GameTooltip:GetOwner() == win then GameTooltip:Hide() end
     BY.tab, BY.held = key, nil
     -- (an item's screen open: closed, back home)
-    pendingOpen = nil
-    if D then
-        D = nil
-        detail:Hide()
-    end
-    BY.detailFocus = false
-    BY.DetailHome()
+    DT().Close(true)
+    DT().Home()
     local page = CurrentPage()
     -- (a page may want the window wider: the Tasks tab's three columns)
     win:SetWidth(page and page.width or W)
@@ -2442,59 +1678,6 @@ function BY.StepTab(dir)
     end
 end
 
--- The item's screen's buttons (no Circle: its page says what that does)
-local function DetailHints(onBuy)
-    if not D then return "" end
-    -- (a commodity's quantity steps: 1, 5, 20; on the Buy tab the
-    -- shoulders change the categories)
-    local move = D.commodity
-        and (Glyph("DPAD_LR") .. " 1   " .. Glyph("DPAD_UD") .. " 5   "
-            .. (onBuy and "" or (Glyph("LT") .. " " .. Glyph("RT") .. " 20   ")))
-        or (Glyph("DPAD_UD") .. " Auction   "
-            .. (#Alike() > 1 and (Glyph("DPAD_LR") .. " Amount " .. (D.count or 1) .. "/" .. #Alike() .. "   ") or ""))
-    local buying = D.state == "buying"
-    return Glyph("A") .. (buying and " Buying...   " or TapBuys() and " Buy   " or " Hold to Buy   ") .. move
-        .. Glyph("X") .. (buying and " Loading...   " or " Refresh   ")
-end
-
----------------------------------------------------------------------------
--- The item's screen in another page (the Tasks tab): moved into a frame
--- there and back; an item opened in place; drawn, its buttons
----------------------------------------------------------------------------
-function BY.DetailInto(parent, left, top, right, bottom)
-    detail:SetParent(parent)
-    detail:ClearAllPoints()
-    detail:SetPoint("TOPLEFT", parent, "TOPLEFT", left, top)
-    detail:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", right, bottom)
-    detail:SetFrameLevel(parent:GetFrameLevel() + 20)
-end
-
-function BY.DetailHome()
-    detail:SetParent(buyPage)
-    detail:ClearAllPoints()
-    detail:SetAllPoints(content)
-    detail:SetFrameLevel(win:GetFrameLevel() + 20)
-end
-
-function BY.DetailOpen(itemID, qty)
-    if D then BY.CloseItem() end
-    local result = { itemKey = AH.MakeItemKey(itemID) }
-    pendingOpen = nil
-    if not Open(result, qty) then pendingOpen = { result = result, qty = qty } end
-end
-
-function BY.DetailClose()
-    pendingOpen = nil
-    if D then BY.CloseItem() end
-end
-
-function BY.DetailItemID()
-    return (D and D.itemID) or (pendingOpen and pendingOpen.result.itemKey.itemID)
-end
-
-function BY.DetailRender()
-    if D then RenderDetail() end
-end
 
 -- The item in front (R3 held: its Wiki page, Wiki.lua): a page's own
 -- (its FocusedItem), else the item's screen open, else the picked result
@@ -2502,13 +1685,11 @@ function BY.FocusedItem()
     local page = CurrentPage()
     local item = page and page.FocusedItem and page.FocusedItem()
     if item then return item end
-    local id = BY.DetailItemID()
+    local id = DT().ItemID()
     if id or page then return id end
     local result = BY.results[BY.index]
     return result and result.itemKey and result.itemKey.itemID
 end
-
-BY.DetailHints = DetailHints
 
 function BY.Render()
     if not win:IsShown() then return end
@@ -2529,17 +1710,17 @@ function BY.Render()
     bar3:Render(names3, sub and BY.subsub or 1)
     RenderResults()
     PlaceDetail()
-    if D then RenderDetail() end
+    DT().Render()
     if filterBox:IsShown() then RenderFilters() end
     local text
     local scanLabel = A.Scanning() and "Stop scan" or "Scan"
     if filterBox:IsShown() then
         text = Glyph("DPAD") .. " Move   " .. Glyph("A") .. " Select   " .. Glyph("LS") .. " / " .. Glyph("B") .. " Close"
-    elseif D and BY.detailFocus then
-        text = DetailHints(true) .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("LB") .. " " .. Glyph("RB")
+    elseif Item() and BY.detailFocus then
+        text = DT().Hints(true) .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("LB") .. " " .. Glyph("RB")
             .. " Category   " .. Glyph("B") .. " Back"
     else
-        text = Glyph("A") .. (BelowVendorShown() and " Buy one   " or " Open   ") .. Glyph("DPAD") .. " Move   " .. Glyph("LS") .. " Filters   "
+        text = Glyph("A") .. (DT().BelowVendorShown() and " Buy one   " or " Open   ") .. Glyph("DPAD") .. " Move   " .. Glyph("LS") .. " Filters   "
             .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("B") .. " Close"
     end
     local mouseList
@@ -2594,60 +1775,6 @@ function CloseFilters()
     end
 end
 
--- The item's screen's presses (true: taken). stay: Circle not taken (a
--- page showing it all along: the Tasks tab)
-function DetailPress(name, fast, stay)
-    if not D then return false end
-    if name == "B" then
-        if stay then return false end
-        BY.CloseItem()
-        return true
-    end
-    if name == "A" then
-        BuyStart()
-        return true
-    end
-    -- (anything else pressed while holding: the hold dropped)
-    if D.holdStart then
-        D.holdStart = nil
-        DropQuote()
-    end
-    if name == "X" then
-        BY.SearchItem()
-        return true
-    end
-    if D.state == "buying" or D.state == "quote" then return true end
-    if D.commodity and (name == "LEFT" or name == "RIGHT") then
-        D.qty = math.max(1, math.min(math.max(1, Available()), D.qty + (name == "RIGHT" and 1 or -1) * (fast and 10 or 1)))
-        D.state, D.quote, D.message = nil, nil, nil
-    elseif D.commodity and (name == "UP" or name == "DOWN" or name == "LB" or name == "RB"
-        or name == "LT" or name == "RT") then
-        -- Up / down and L1 / R1: by 5, L2 / R2: by 20 (held: again), on
-        -- their round numbers: 1 -> 5 -> 10..., 7 -> 10 up, 5 down; never
-        -- under 1 (on the Buy tab the shoulders change the categories)
-        local step = (name == "LT" or name == "RT") and 20 or 5
-        local qty
-        if name == "UP" or name == "RB" or name == "RT" then
-            qty = (math.floor(D.qty / step) + 1) * step
-        else
-            qty = (math.ceil(D.qty / step) - 1) * step
-        end
-        D.qty = math.max(1, math.min(math.max(1, Available()), qty))
-        D.state, D.quote, D.message = nil, nil, nil
-    elseif not D.commodity and (name == "UP" or name == "DOWN") then
-        D.row = D.row + (name == "UP" and -1 or 1)
-        D.state, D.message, D.count, D.batch = nil, nil, 1, nil
-    elseif not D.commodity and (name == "LEFT" or name == "RIGHT") then
-        -- (how many alike to buy, one press each)
-        D.count = math.max(1, math.min(#Alike(), (D.count or 1) + (name == "RIGHT" and 1 or -1) * (fast and 5 or 1)))
-        D.state, D.message = nil, nil
-    else
-        return false
-    end
-    BY.Render()
-    return true
-end
-BY.DetailPress = DetailPress
 
 function BY.Press(name, fast)
     -- (the search's keyboard up: its presses, none ours)
@@ -2677,16 +1804,17 @@ function BY.Press(name, fast)
         return BY.Render()
     end
     if name == "Y" then return BY.ToggleScan() end
+    local D = Item()
     if D and BY.detailFocus then
         -- (Circle back to the list, the screen kept; the categories' buttons
         -- and the filters: the list's, the screen left)
         local toList = name == "LB" or name == "RB" or name == "LT" or name == "RT" or name == "LS"
         if name == "B" or toList then
-            if D.holdStart then D.holdStart = nil end
+            D.holdStart = nil
             BY.detailFocus = false
             if name == "B" then return BY.Render() end
         else
-            DetailPress(name, fast)
+            DT().Press(name, fast)
             return
         end
     end
@@ -2703,12 +1831,12 @@ function BY.Press(name, fast)
         -- (the list view: into the screen beside it, opened now if not yet)
         local result = BY.results[BY.index]
         if not result then return end
-        if BelowVendorShown() then return BY.QuickBuy(result) end
+        if DT().BelowVendorShown() then return DT().QuickBuy(result) end
         if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
-            if D then BY.CloseItem() end
-            BY.OpenItem()
+            if D then DT().Close() end
+            DT().OpenResult(result)
         end
-        BY.detailFocus = D ~= nil
+        BY.detailFocus = Item() ~= nil
         return BY.Render()
     elseif name == "BACK" then
         return BY.Search()
@@ -2739,7 +1867,7 @@ end
 function BY.MouseUp(name)
     if name == "B" then return BY.Press("B") end
     if IF.AuctionConfirm.IsShown() then return end
-    if D and D.holdStart then return BY.DetailRelease(name) end
+    if Item() and Item().holdStart then return DT().Release(name) end
     local page = CurrentPage()
     if page and page.Release then page.Release(name) end
 end
@@ -2833,7 +1961,7 @@ if catcher.EnableGamePadButton then
         if BY.held and BY.held.name == name then BY.held = nil end
         -- (a hold let go: the item's screen's, or a page's)
         if not name or IF.AuctionConfirm.IsShown() then return end
-        if D and D.holdStart then return BY.DetailRelease(name) end
+        if Item() and Item().holdStart then return DT().Release(name) end
         local page = CurrentPage()
         if page and page.Release then page.Release(name) end
     end)
@@ -2923,32 +2051,13 @@ win:SetScript("OnUpdate", function()
         held.next = now + REPEAT_EVERY
         BY.Press(held.name, now - held.at > FAST_AFTER)
     end
-    -- A commodity's price, held for a short while
-    if D and D.state == "confirm" and not D.holdStart and AH.GetQuoteDurationRemaining
-        and AH.GetQuoteDurationRemaining() == 0 then
-        D.state, D.quote, D.message = nil, nil, nil
-        BY.Render()
-    end
-    -- The list's refresh not come after a buy: the item looked up anyway
-    if D and D.afterBrowse and now - D.afterBrowse > 5 then BY.AfterBrowse(true) end
-    -- A buy never answered: given up, its auctions looked up again
-    if D and D.state == "buying" and now - (D.buyingAt or now) > BUY_TIMEOUT then
-        D.state = nil
-        BY.SearchItem()
-        D.message = "No answer from the auction house: check your bags and try again"
-    end
-    -- A hold under way (the item's screen, or a page's): its bar, its feel
-    local progress
-    if D and D.state == "buying" then
-        dHold:SetBusy("Buying...")
-    elseif D and D.holdStart then
-        progress = BY.HoldProgress(D.holdStart)
-        dHold:SetHold(progress, "A", "Buy", HoldPrice(), D.tap)
-    else
+    -- A hold under way (the item's screen's, else a page's): its bar, its feel
+    local progress = DT().Update(now)
+    if progress == nil then
         local page = CurrentPage()
         if page and page.HoldProgress then progress = page.HoldProgress() end
     end
-    BY.HoldFeel(progress)
+    BY.HoldFeel(progress or nil)
 end)
 
 function TakePad(on)
@@ -3014,7 +2123,7 @@ win:SetScript("OnHide", function()
     BY.held, stickY, stickNext, rightY, rightHeld = nil, 0, nil, 0, false
     stickX, sideHeld = 0, false
     filterBox:Hide()
-    if D then BY.CloseItem() end
+    if Item() then DT().Close() end
     local page = CurrentPage()
     if page and page.frame then page.Hide() end
     if GameTooltip:GetOwner() == win then GameTooltip:Hide() end
@@ -3031,10 +2140,7 @@ end)
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
     "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_FAILURE", "ITEM_KEY_ITEM_INFO_RECEIVED",
-    "GET_ITEM_INFO_RECEIVED",
-    "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
-    "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED", "AUCTION_HOUSE_PURCHASE_COMPLETED",
-    "AUCTION_HOUSE_SHOW_ERROR", "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "PLAYER_REGEN_DISABLED" }) do
+    "GET_ITEM_INFO_RECEIVED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "PLAYER_REGEN_DISABLED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -3057,7 +2163,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         ResultsIn()
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
         BY.searching = false
-        BY.AfterBrowse()
+        DT().AfterBrowse()
         BY.Render()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         -- (many at once: worked out once, a moment later)
@@ -3074,61 +2180,9 @@ events:SetScript("OnEvent", function(_, event, ...)
             end)
         end
     elseif event == "ITEM_KEY_ITEM_INFO_RECEIVED" then
-        if pendingOpen and pendingOpen.result.itemKey.itemID == ... then
-            local p = pendingOpen
-            pendingOpen = nil
-            Open(p.result, p.qty)
-        end
         BY.Render()
     elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
         if BY.queryWaiting then SendQuery() end
-        if D and D.message == BUSY then
-            D.message = nil
-            BY.Render()
-        end
-    elseif event == "COMMODITY_PRICE_UPDATED" then
-        if D and D.state == "quote" then
-            local unit, total = ...
-            if D.plan and total > D.plan then
-                -- (dearer than planned: not bought; the listings looked up again, a new hold buys at them)
-                local text = "The price went up by " .. A.Money(total - D.plan)
-                IF.Print("not bought: " .. D.qty .. " × " .. (D.info.itemName or "item") .. " now cost "
-                    .. A.Money(total) .. ", planned " .. A.Money(D.plan) .. ".")
-                if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
-                D.state, D.quote, D.holdStart, D.buyOnQuote = nil, nil, nil, nil
-                BY.SearchItem()
-                D.message = "|cffff7a5c" .. text .. ": hold again to buy at the new price|r"
-                return BY.Render()
-            end
-            D.state, D.quote, D.message = "confirm", { unit = unit, total = total }, nil
-            if D.buyOnQuote then ConfirmQuote() end
-            BY.Render()
-        end
-    elseif event == "COMMODITY_PRICE_UNAVAILABLE" or event == "COMMODITY_PURCHASE_FAILED" then
-        if D then
-            D.state, D.quote, D.message = nil, nil, "Couldn't buy: the price changed or they're gone"
-            BY.SearchItem()
-            D.message = "Couldn't buy: the price changed or they're gone"
-        end
-    elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
-        if D then Bought(D.qty .. " × " .. (D.info.itemName or "item"), D.quote and D.quote.total, D.plan) end
-        BY.Query(true)
-    elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
-        local auctionID = ...
-        if auctionID then A.MarkBought(auctionID) end
-        if D and D.state == "buying" then Bought(D.info.itemName or "item") end
-        BY.Query(true)
-    elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
-        -- (the server's queue full: what was sent never goes; said, hold again)
-        if D and D.state == "buying" then
-            D.state, D.message = nil, BUSY
-            BY.Render()
-        end
-    elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
-        if D and D.state == "buying" then
-            D.state, D.message = nil, "Couldn't buy it"
-            BY.Render()
-        end
     elseif event == "PLAYER_REGEN_DISABLED" then
         win:Hide()
     end

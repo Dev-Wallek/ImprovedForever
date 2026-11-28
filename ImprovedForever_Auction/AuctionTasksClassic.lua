@@ -6,7 +6,7 @@
 --   middle, what the picked one (all of them: added up) still needs from the
 --     auction house, how many are missing (a vendor's items not: bought at
 --     one, its own Tasks; how many: said under the list);
---   right, the picked item's screen (the Buy tab's itself: its chart, its
+--   right, the picked item's screen (AuctionDetail.lua's, the Buy tab's: its chart, its
 --     quantity or auctions, Cross held buys), opened with the quantity still
 --     missing a moment after it is picked.
 -- The left stick works the lists: left / right the column (tasks, items),
@@ -18,6 +18,7 @@ local IF = ImprovedForever
 local K = IF.ConfigKit
 local KC = K.C
 local BY = IF.AuctionBuy
+local DT = IF.AuctionDetail
 local TK = IF.Tasks
 
 local TASKS_W = 190 + 14           -- the Buy tab's categories' column
@@ -291,11 +292,11 @@ end
 local function RenderRight()
     local e = items[itemSel]
     -- (another item's screen still up: closed)
-    if BY.DetailItemID() and not (e and BY.DetailItemID() == e.itemID) then BY.DetailClose() end
-    local up = e and BY.DetailItemID() == e.itemID
+    if DT.ItemID() and not (e and DT.ItemID() == e.itemID) then DT.Close() end
+    local up = e and DT.ItemID() == e.itemID
     blank:SetShown(not up)
     if up then
-        BY.DetailRender()
+        DT.Render()
         BY.Tip()
         return
     end
@@ -328,8 +329,8 @@ end
 
 function TT.Hints()
     local text = Glyph("LS") .. " " .. (column == "tasks" and "Task" or "Item") .. "   "
-    if BY.DetailItemID() and items[itemSel] and BY.DetailItemID() == items[itemSel].itemID then
-        text = text .. BY.DetailHints()
+    if DT.ItemID() and items[itemSel] and DT.ItemID() == items[itemSel].itemID then
+        text = text .. DT.Hints()
     end
     return text .. Glyph("B") .. " Close"
 end
@@ -356,7 +357,7 @@ end
 
 -- The buttons: the item's screen's (Circle: not its; the auction house closes)
 function TT.Press(name, fast)
-    if BY.DetailItemID() and BY.DetailPress(name, fast, true) then return true end
+    if DT.ItemID() and DT.Press(name, fast, true) then return true end
     return name ~= "B"
 end
 
@@ -364,21 +365,21 @@ end
 -- still missing
 function TT.Update(now)
     local e = items[itemSel]
-    if e and BY.DetailItemID() ~= e.itemID and now - pickedAt >= OPEN_AFTER then
-        BY.DetailOpen(e.itemID, e.missing)
+    if e and DT.ItemID() ~= e.itemID and now - pickedAt >= OPEN_AFTER then
+        DT.Open(e.itemID, e.missing)
         BY.Render()
     end
 end
 
 function TT.Show()
     f:Show()
-    BY.DetailInto(f, DETAIL_X, -30, -16, 36)
+    DT.Into(f, DETAIL_X, -30, -16, 36)
     column, itemSel, itemTop, pickedAt = "items", 1, 1, 0
 end
 
 function TT.Hide()
-    BY.DetailClose()
-    BY.DetailHome()
+    DT.Close()
+    DT.Home()
     if f then f:Hide() end
     if GameTooltip:GetOwner() == BY.window then GameTooltip:Hide() end
 end
