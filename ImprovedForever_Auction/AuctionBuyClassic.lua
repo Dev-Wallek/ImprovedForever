@@ -1739,19 +1739,21 @@ local function BatchRows()
     return marked
 end
 
--- A tap buys, no hold: the setting "Buy with one press", a batch's next
--- one, or anywhere at under what a vendor pays (each unit of it)
+-- "Below vendor price" shown (its item's screen beside it)
 local function BelowVendorShown()
     local ours = detail:GetParent() == buyPage and OursShown()
     return ours and ours.list == A.BelowVendor or false
 end
 BY.BelowVendorShown = BelowVendorShown
 
+-- A tap buys, no hold: why, as the screen says it (nil: a hold); a
+-- batch's next ones (its first was held), the setting "Buy with one
+-- press", or anywhere at under what a vendor pays (each unit of it)
 local function TapBuys()
-    if not D then return false end
-    -- (a batch's next ones: its first was held)
-    if S().buyTap or D.batch then return true end
-    return UnderVendor()
+    if not D then return nil end
+    if D.batch then return "One press: the next at that price" end
+    if S().buyTap then return "One press: \"Buy with one press\" is on" end
+    if UnderVendor() then return "One press: under a vendor's pay" end
 end
 
 -- Cross held: the hold starts (a commodity's price asked of the server
@@ -2030,15 +2032,20 @@ local function Keyboard()
     return CK and CK.Settings().enabled and CK or nil
 end
 
--- Select in the list (as the game's bag window): the search typed on the
--- keyboard, else the box focused
-function BY.Search()
+-- Select (as the game's bag window): a search box's text typed on the
+-- keyboard (Start sets it), else the box shown and focused
+function BY.TypeInto(box, current)
     local CK = Keyboard()
     if CK then
-        return CK.Edit("Search", BY.search, function(text) BY.searchBox:SetText(text) end, "Type to search")
+        return CK.Edit("Search", current, function(text) box:SetText(text) end, "Type to search")
     end
-    BY.searchBox:Show()
-    BY.searchBox:SetFocus()
+    box:Show()
+    box:SetFocus()
+end
+
+-- Select in the list: its search
+function BY.Search()
+    BY.TypeInto(BY.searchBox, BY.search)
 end
 
 ---------------------------------------------------------------------------
@@ -2237,7 +2244,8 @@ local function RenderDetail()
         -- (from under the prices' line, its "more above" line kept, down to
         -- the hold box, a message's line kept only when there is one, and
         -- the "more below" line)
-        local bottom = 12 + 34 + 6 + (((D.message and D.message ~= "") or (Mouse() and #Alike() > 1)) and 16 or 0) + 16
+        local bottom = 12 + 34 + 6 + (((D.message and D.message ~= "") or TapBuys() or (Mouse() and #Alike() > 1))
+            and 16 or 0) + 16
         local infoBottom, detailBottom = dInfo:GetBottom(), detail:GetBottom()
         local room
         if infoBottom and detailBottom then
@@ -2295,8 +2303,11 @@ local function RenderDetail()
             end
         end
     end
+    -- (no message: why a tap buys, else with the mouse how to buy several)
+    local reason = not D.message and TapBuys()
     local several = not D.message and Mouse() and not D.commodity and #Alike() > 1
-    dStatus:SetText(D.message or several and ("|cff9d917aShift + click one at the same price: buy several ("
+    dStatus:SetText(D.message or (reason and ("|cff9d917a" .. reason .. "|r"))
+        or several and ("|cff9d917aShift + click one at the same price: buy several ("
         .. (D.count or 1) .. "/" .. #Alike() .. ")|r") or "")
     dRefresh:SetShown(Mouse())
     local buying = D.state == "buying"

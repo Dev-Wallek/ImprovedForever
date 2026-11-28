@@ -30,6 +30,9 @@ focus the way Forever's native windows do. The shared code is
   resizes the objective tracker from addon code.
 
 ### L2 / R2
+- Exception: the auction window covers the game's and never hands the pad
+  over; there L2 / R2 pick the third category level (Buy) and jump between
+  sections (Sell), and it has no switch.
 - Build the window's switch with `IF.Focus.Switch(win, { onChange, other?, label? })`:
   - `sw:Hint()` gives the legend entry.
   - Call `sw:Press(key)` for LT/RT on our catcher.
