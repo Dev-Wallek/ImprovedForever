@@ -1591,6 +1591,20 @@ local CHECKS = {
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             local D = DT.Get()
             assert(D and #D.listings == 2, "the item's listings not in")
+            -- (a refresh landing mid-hold, the held auction gone, a dearer one first: nothing bought)
+            local info = AH.GetItemSearchResultInfo
+            DT.Press("A")
+            DT.Search()
+            AH.GetItemSearchResultInfo = function(_, i)
+                return { buyoutAmount = 500, quantity = 1, auctionID = 400 + i, itemKey = key }
+            end
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            DT.Release("A")
+            assert(#bids == 0, "a refresh mid-hold bought another auction: " .. tostring(bids[1] and bids[1][1]))
+            AH.GetItemSearchResultInfo = info
+            DT.Search()
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            assert(D.listings[1].auctionID == 301, "the listings not back")
             DT.Press("RIGHT")
             assert(D.count == 2, "the amount alike not set: " .. tostring(D.count))
             -- (a live refresh's search under way: the buy goes all the same)
@@ -1599,6 +1613,12 @@ local CHECKS = {
             assert(D.holdStart and D.tap, "under a vendor's pay a press not a tap")
             DT.Release("A")
             assert(#bids == 1 and bids[1][2] == 50 and D.state == "buying", "the first not bought")
+            -- (a message dropped well after the bid: another's, the bid still awaited)
+            local getTime = GetTime
+            GetTime = function() return getTime() + 5 end
+            fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+            GetTime = getTime
+            assert(D.state == "buying", "a later drop reset the bid in flight")
             fire("AUCTION_HOUSE_PURCHASE_COMPLETED", bids[1][1])
             assert(D.batch and D.count == 1 and D.message:find("1 more at that price", 1, true),
                 "the batch's next not waiting: " .. tostring(D.message))

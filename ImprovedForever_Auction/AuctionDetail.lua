@@ -27,6 +27,7 @@ local DT = {}
 IF.AuctionDetail = DT
 
 local BUY_TIMEOUT = 10                -- a buy the server hasn't answered by then: given up
+local DROP_WINDOW = 1                -- a dropped message this soon after a bid: the bid's
 
 local Glyph, Panel, FocusStroke, ItemIcon, ItemRow = BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.ItemRow
 local FocusColor, Mouse, KeyString = BY.FocusColor, BY.Mouse, BY.KeyString
@@ -168,7 +169,7 @@ dRefresh:Hide()
 -- An item: D = { result, info, itemID, commodity, listings, row, qty,
 -- count (alike to buy), batch, searching, state (nil, "quote": waiting
 -- for the price, "confirm": priced, its popup up, "buying"), quote (unit,
--- total), message, watch }
+-- total), held (the auctionID a hold began on), message, watch }
 ---------------------------------------------------------------------------
 -- (D: declared with the screen's frames, above)
 
@@ -244,7 +245,8 @@ local function Listings(itemID, listings)
     end
     if not listings then D.message = "No answer from the auction house" end
     if not D.commodity then BY.KeepVersions(D.result.itemKey, D.listings) end
-    D.qty = math.max(1, math.min(D.qty or 1, Available()))
+    -- (a commodity's quantity kept while its price is asked or held: the buy confirms that one)
+    if D.state == nil then D.qty = math.max(1, math.min(D.qty or 1, Available())) end
     D.row = math.max(1, math.min(D.row, #Auctions()))
     -- (one of ours shown: its row from what is listed now, the pick kept
     -- on it; gone once none is cheap enough)
@@ -289,20 +291,8 @@ local function Open(result, qty)
     return true
 end
 
--- An item to buy from elsewhere (a task): the Buy tab, its item open,
--- qty to start at (once its data have come, if not yet)
+-- An item opened before its data came: { result, qty }, opened once they come
 local pendingOpen
-function DT.OpenFor(itemID, qty)
-    if not win:IsShown() then return end
-    BY.SetTab("buy")
-    BY.CloseFilters()
-    if D then DT.Close() end
-    local result = { itemKey = AH.MakeItemKey(itemID) }
-    pendingOpen = nil
-    BY.detailFocus = true
-    if not Open(result, qty) then pendingOpen = { result = result, qty = qty } end
-    BY.Render()
-end
 
 -- The screen closed (an item waiting for its data too); quiet: not drawn
 -- (the window between two tabs)
@@ -475,6 +465,7 @@ local function BuyStart()
             D.message = "Not enough money"
             return BY.Render()
         end
+        D.held = auction.auctionID
     end
     D.holdStart, D.message, D.tap = GetTime(), nil, TapBuys()
     BY.Render()
@@ -516,10 +507,14 @@ function DT.Release(name)
         end
     else
         local auction = Auctions()[D.row]
-        if auction and SearchedElsewhere() then
+        -- (only the auction the hold began on, at its price: a refresh
+        -- landing mid-hold can move the pick)
+        if not (auction and auction.auctionID == D.held) then
+            D.message = "The picked auction is gone: not bought"
+        elseif SearchedElsewhere() then
             DT.Search()
             D.message = AGAIN
-        elseif auction then
+        else
             local price = auction.total or auction.unit * auction.count
             D.state, D.message, D.buyingAt = "buying", "Buying...", GetTime()
             D.bought = auction
@@ -1002,8 +997,11 @@ events:SetScript("OnEvent", function(_, event, ...)
         if D and D.state == "buying" then Bought(D.info.itemName or "item") end
         BY.Query(true)
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
-        -- (the server's queue full: what was sent never goes; said, hold again)
-        if D and (D.state == "buying" or D.state == "quote") then
+        -- (the server's queue full: what was sent never goes; said, hold again.
+        -- The event doesn't say which message: a bid counts as dropped only
+        -- right after it went, a later drop is another's, the bid's answer awaited)
+        local justBid = D and D.state == "buying" and GetTime() - (D.buyingAt or 0) < DROP_WINDOW
+        if D and (justBid or D.state == "quote") then
             D.state, D.quote, D.holdStart, D.buyOnQuote, D.message = nil, nil, nil, nil, BUSY
             BY.Render()
         end
