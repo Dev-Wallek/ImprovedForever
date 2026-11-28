@@ -234,12 +234,15 @@ local function Said(p)
     end
     local total = creatures + chests + Total(drops.herb) + Total(drops.ore) + Total(drops.fish) + #items
 
-    -- Who sells it
+    -- Who sells it, at the client's price (RecipeData.lua's buy: a unit's,
+    -- before any reputation discount)
     local sellers = Entries(t.people)
     if #sellers > 0 then
         local v = sellers[1]
+        local buy = IF.RecipeData and IF.RecipeData.buy and IF.RecipeData.buy[p.id]
         table.insert(said.people, Name(v.plain or v.name) .. (v.sub and (" (" .. v.sub .. ")") or "")
-            .. " sells it" .. (v.zone and (" in " .. LB.ZoneName(v.zone)) or "")
+            .. " sells it" .. (buy and (" for " .. Name(Coins(math.max(1, math.floor(buy + 0.5))))) or "")
+            .. (v.zone and (" in " .. LB.ZoneName(v.zone)) or "")
             .. (#sellers > 1 and ("; " .. Plural(#sellers - 1, "other merchant does", "other merchants do") .. " too")
                 or "") .. ".")
     elseif total > 0 then
