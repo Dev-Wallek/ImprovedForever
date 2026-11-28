@@ -14,9 +14,11 @@
 
 Module.lua
 Auction.lua
+AuctionOwn.lua
 AuctionChart.lua
 AuctionConfirm.lua
 AuctionBuyClassic.lua
+AuctionDetail.lua
 AuctionSellClassic.lua
 AuctionOwnedClassic.lua
 Tasks.lua

@@ -1633,6 +1633,56 @@ local CHECKS = {
         for id = -5, -2 do A.Store().items[id] = nil end
         if not ok then error(err, 0) end
     end },
+    -- (the item screen: two auctions alike under a vendor's pay, the amount
+    -- set to 2, a tap buys the first, its answer leaves one to go)
+    { name = "auction item screen buys", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local DT, BY = IF and IF.AuctionDetail, IF and IF.AuctionBuy
+        if not DT then return end
+        local AH, CI = C_AuctionHouse, C_Item
+        local key = { itemID = -20, itemLevel = 0, itemSuffix = 0 }
+        local names = { "IsThrottledMessageSystemReady", "GetItemKeyInfo", "HasFullItemSearchResults",
+            "GetNumItemSearchResults", "GetItemSearchResultInfo", "PlaceBid" }
+        local saved, bids = {}, {}
+        for _, n in ipairs(names) do saved[n] = AH[n] end
+        local savedInfo, savedMoney = CI.GetItemInfo, rawget(_G, "GetMoney")
+        AH.IsThrottledMessageSystemReady = function() return true end
+        AH.GetItemKeyInfo = function() return { isCommodity = false, itemName = "Test", quality = 1 } end
+        AH.HasFullItemSearchResults = function() return true end
+        AH.GetNumItemSearchResults = function() return 2 end
+        AH.GetItemSearchResultInfo = function(_, i)
+            return { buyoutAmount = 50, quantity = 1, auctionID = 300 + i, itemKey = key }
+        end
+        AH.PlaceBid = function(id, price) bids[#bids + 1] = { id, price } end
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100 end
+        rawset(_G, "GetMoney", function() return 100000 end)
+        -- (the window taken as shown, not drawn: the stand-in frames can't lay out its legend)
+        local isShown = BY.IsShown
+        BY.IsShown = function() return true end
+        local ok, err = pcall(function()
+            DT.OpenResult({ itemKey = key })
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            local D = DT.Get()
+            assert(D and #D.listings == 2, "the item's listings not in")
+            DT.Press("RIGHT")
+            assert(D.count == 2, "the amount alike not set: " .. tostring(D.count))
+            DT.Press("A")
+            assert(D.holdStart and D.tap, "under a vendor's pay a press not a tap")
+            DT.Release("A")
+            assert(#bids == 1 and bids[1][2] == 50 and D.state == "buying", "the first not bought")
+            fire("AUCTION_HOUSE_PURCHASE_COMPLETED", bids[1][1])
+            assert(D.batch and D.count == 1 and D.message:find("1 more at that price", 1, true),
+                "the batch's next not waiting: " .. tostring(D.message))
+        end)
+        DT.Close(true)
+        BY.IsShown = isShown
+        for _, n in ipairs(names) do AH[n] = saved[n] end
+        CI.GetItemInfo = savedInfo
+        rawset(_G, "GetMoney", savedMoney)
+        fire("AUCTION_HOUSE_CLOSED")
+        IF.Auction.Store().items[-20] = nil
+        if not ok then error(err, 0) end
+    end },
     -- (the Destroy panel's press unbound: only the press goes, the panel stays on)
     { name = "destroy press unbound", fn = function()
         local IF = rawget(_G, "ImprovedForever")
