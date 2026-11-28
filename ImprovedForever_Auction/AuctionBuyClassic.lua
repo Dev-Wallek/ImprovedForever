@@ -11,14 +11,18 @@
 -- (Auction.lua); the picked one's tooltip beside the window, with the
 -- versions listed under it (gear with random stats: each one's stats and
 -- lowest price). L3 opens the filters (usable only, up to my level,
--- lowest quality, upgrades: marked with the game's green arrow or only
--- them, Upgrades.lua; sort). Beside the list the picked item's screen (a
--- moment after it is picked): its price chart (AuctionChart.lua), and for
--- goods sold by the unit (commodities) a quantity and its cost, for the
--- rest its auctions one by one. Cross goes into it (Cross held buys: a
--- "Hold to Buy" bar, full, letting go buys; in "Below vendor price", under
--- a vendor's pay, a tap buys; a commodity dearer than its listings said is
--- never bought; the categories' buttons still change them); Circle comes
+-- affordable only, lowest quality, upgrades: marked with the game's green
+-- arrow or only them, Upgrades.lua; sort; buy with one press). Beside the
+-- list the picked item's screen (a moment after it is picked, by the pad
+-- or the mouse over it; its prices searched again while it is up,
+-- A.Watch): its price chart (AuctionChart.lua), and for goods sold by
+-- the unit (commodities) a quantity and its cost, for the rest its
+-- auctions one by one. Cross goes into it (Cross held buys: a "Hold to
+-- Buy" bar, full, letting go buys; with "Buy with one press" a tap buys;
+-- a commodity dearer than its listings said is never bought; the
+-- categories' buttons still change them). In "Below vendor price" Cross
+-- on a row (a click) buys its cheapest one while under a vendor's pay. Select
+-- searches. Circle comes
 -- back to the list, and from it closes the auction house. R3 (a click) shows / hides the tooltips (with what is
 -- worn in the item's place beside them).
 -- (the framed window, its side tabs, dark panels and card rows)
@@ -447,7 +451,15 @@ for i = 1, LIST_ROWS do
     local r = ItemRow(content, SIDE_LIST_W, LIST_H - 4, NAME_ROOM)
     r:SetPoint("TOPLEFT", 0, -(i - 1) * LIST_H)
     r:SetScript("OnClick", function(self)
-        if self.index then
+        if not self.index then return end
+        BY.index = self.index
+        -- (in "Below vendor price" a click buys: pressed and let go at once)
+        if BY.BelowVendorShown() then return BY.QuickBuy(BY.results[self.index], true) end
+        BY.Render()
+    end)
+    -- (the mouse on a row picks it, as the pad's: its screen beside, its prices live)
+    r:HookScript("OnEnter", function(self)
+        if Mouse() and self.index and self.index ~= BY.index and not BY.detailFocus then
             BY.index = self.index
             BY.Render()
         end
@@ -480,6 +492,7 @@ local ENTRIES = {
     { kind = "title", text = "Filters" },
     Check("Usable only", "buyUsable"),
     Check("Up to my level", "buyMyLevel"),
+    Check("Affordable only", "buyAffordable"),
     { kind = "divider" },
     { kind = "title", text = "Quality |cff9d917a(none ticked: any)|r" },
 }
@@ -500,6 +513,9 @@ for _, e in ipairs({
     Radio("Price, lowest first", "buySort", "price"),
     Radio("Name", "buySort", "name"),
     Radio("Required level, lowest first", "buySort", "level"),
+    { kind = "divider" },
+    { kind = "title", text = "Buying" },
+    Check("Buy with one press |cff9d917a(no hold)|r", "buyTap"),
 }) do ENTRIES[#ENTRIES + 1] = e end
 
 local function Selectable(entry)
@@ -932,7 +948,7 @@ local function SendQuery()
     BY.queryWaiting = false
     local ours = OursShown()
     if ours then
-        -- ponytail: the filters don't narrow these lists (the search box does: FilterResults)
+        -- ponytail: the server's filters don't narrow these lists (the search box and "Affordable only" do: FilterResults)
         BY.allResults = ours.list()
         BY.FilterResults()
         BY.browseSent, BY.searching = true, false
@@ -1024,6 +1040,13 @@ function BY.FilterResults()
         end
         all = found
     end
+    if S().buyAffordable then
+        local money, found = GetMoney(), {}
+        for _, result in ipairs(all) do
+            if (result.minPrice or 0) <= money then found[#found + 1] = result end
+        end
+        all = found
+    end
     local list = all
     if S().buyUpgrades == "only" then
         list = {}
@@ -1062,6 +1085,8 @@ local function ResultsIn()
     -- (the client's own browse, a purchase's refresh: not this list's)
     if OursShown() then return BY.AfterBrowse(true) end
     BY.allResults = AH.GetBrowseResults() or {}
+    -- (each one's lowest kept: the tooltip and the Sell tab know it too)
+    A.RecordBrowse(BY.allResults)
     BY.FilterResults()
     BY.searching = false
     -- Only upgrades, and few among what came: the rest asked for
@@ -1441,30 +1466,49 @@ local function Prefetch(now)
     end, itemKey)
 end
 
+-- The item's listings in (a search's, or its live refresh's)
+local function Listings(itemID, listings)
+    if not D or D.itemID ~= itemID then return end
+    local before = D.listings[1] and D.listings[1].unit
+    D.searching = false
+    D.listings = listings or {}
+    if not listings then D.message = "No answer from the auction house" end
+    if not D.commodity then KeepVersions(D.result.itemKey, D.listings) end
+    local ours = OursShown()
+    local lowest = D.listings[1] and D.listings[1].unit
+    if ours and lowest ~= before then
+        -- (its row from what is listed now, the pick kept on it; gone
+        -- once none is cheap enough)
+        BY.allResults = ours.list()
+        BY.FilterResults()
+        for i, r in ipairs(BY.results) do
+            if r.itemKey.itemID == itemID then BY.index = i end
+        end
+    end
+    D.qty = math.max(1, math.min(D.qty or 1, Available()))
+    D.row = math.max(1, math.min(D.row, #Auctions()))
+    BY.Render()
+end
+
 function BY.SearchItem()
     if not D then return end
     D.searching, D.state, D.message = true, nil, nil
     local itemID = D.itemID
-    A.Search(itemID, D.commodity, nil, function(listings)
-        if not D or D.itemID ~= itemID then return end
-        D.searching = false
-        D.listings = listings or {}
-        if not listings then D.message = "No answer from the auction house" end
-        if not D.commodity then KeepVersions(D.result.itemKey, D.listings) end
-        local ours = OursShown()
-        if ours then
-            -- (its row from what is listed now, the pick kept on it; gone
-            -- once none is cheap enough)
-            BY.allResults = ours.list()
-            BY.FilterResults()
-            for i, r in ipairs(BY.results) do
-                if r.itemKey.itemID == itemID then BY.index = i end
-            end
-        end
-        D.qty = math.max(1, math.min(D.qty or 1, Available()))
-        BY.Render()
-    end, not D.commodity and D.result.itemKey or nil)
+    A.Search(itemID, D.commodity, nil, function(listings) Listings(itemID, listings) end,
+        not D.commodity and D.result.itemKey or nil)
     BY.Render()
+end
+
+-- The item's screen up: its prices kept live (A.Watch), not while a buy
+-- is under way, the list is asked for, or the window is away
+local function Watch()
+    local d = D
+    d.watch = A.Watch({ itemID = d.itemID, commodity = d.commodity, itemKey = not d.commodity and d.result.itemKey or nil,
+        fn = function(listings) Listings(d.itemID, listings) end,
+        paused = function()
+            return D ~= d or d.searching or d.state ~= nil or d.holdStart ~= nil or BY.searching or BY.queryWaiting
+                or BY.typing or not win:IsShown() or IF.AuctionConfirm.IsShown()
+        end })
 end
 
 -- result: a browse result ({ itemKey }); qty: where a commodity's quantity starts
@@ -1477,6 +1521,7 @@ local function Open(result, qty)
     }
     detail:Show()
     BY.SearchItem()
+    Watch()
     return true
 end
 
@@ -1538,6 +1583,7 @@ function BY.CloseItem()
     if D and D.state == "quote" or D and D.state == "confirm" then
         if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
     end
+    if D then A.StopWatch(D.watch) end
     D = nil
     detail:Hide()
     BY.Render()
@@ -1572,11 +1618,8 @@ function BY.AfterBrowse(force)
     D.message = message
 end
 
--- In "Below vendor price", bought at under what a vendor pays: a tap
--- buys, no hold
-local function TapBuys()
-    local ours = detail:GetParent() == buyPage and OursShown()
-    if not (D and ours and ours.list == A.BelowVendor) then return false end
+-- The pick bought at under what a vendor pays
+local function UnderVendor()
     local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(D.itemID))
     local unit
     if D.commodity then
@@ -1587,6 +1630,20 @@ local function TapBuys()
         unit = a and a.unit
     end
     return sell ~= nil and unit ~= nil and unit < sell
+end
+
+-- A tap buys, no hold: the setting "Buy with one press", or in "Below
+-- vendor price" at under what a vendor pays
+local function BelowVendorShown()
+    local ours = detail:GetParent() == buyPage and OursShown()
+    return ours and ours.list == A.BelowVendor or false
+end
+BY.BelowVendorShown = BelowVendorShown
+
+local function TapBuys()
+    if not D then return false end
+    if S().buyTap then return true end
+    return BelowVendorShown() and UnderVendor() or false
 end
 
 -- Cross held: the hold starts (a commodity's price asked of the server
@@ -1684,6 +1741,31 @@ function BY.DetailRelease(name)
         end
     end
     BY.Render()
+end
+
+-- In "Below vendor price", Cross on a row (a click with the mouse): its
+-- cheapest auction bought (a commodity: one) while under a vendor's pay,
+-- no screen to go into; its screen not in yet: said, pressed again. The
+-- buy goes on the release (a hardware event, BY.DetailRelease); click:
+-- the mouse's, let go already
+function BY.QuickBuy(result, click)
+    if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
+        if D then BY.CloseItem() end
+        Open(result)
+        if D then D.message = "Loading... press again" end
+        return BY.Render()
+    end
+    if D.searching then
+        D.message = "Loading... press again"
+        return BY.Render()
+    end
+    D.row, D.qty = 1, 1
+    if not UnderVendor() then
+        D.message = "No longer under a vendor's pay"
+        return BY.Render()
+    end
+    BuyStart()
+    if click and D and D.holdStart then BY.DetailRelease("A") end
 end
 
 -- paid, planned: a commodity's server price and the listings' (the chat
@@ -1802,7 +1884,8 @@ local function Keyboard()
     return CK and CK.Settings().enabled and CK or nil
 end
 
--- Square in the list: the search typed on the keyboard, else the box focused
+-- Select in the list (as the game's bag window): the search typed on the
+-- keyboard, else the box focused
 function BY.Search()
     local CK = Keyboard()
     if CK then
@@ -1938,7 +2021,9 @@ local function RenderDetail()
     dUpgrade:SetShown(BY.GroupUpgrade(D.result.itemKey) and true or false)
     dName:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
     local available = Available()
-    dSub:SetText(D.searching and "Searching..." or (available .. " for sale"))
+    local bids = D.listings.bidOnly or 0
+    dSub:SetText(D.searching and "Searching..." or (available .. " for sale"
+        .. (bids > 0 and ("  |cff9d917a(" .. bids .. " with bids only)|r") or "")))
     local lowest = D.listings[1] and D.listings[1].unit
     local pay
     if D.commodity then
@@ -2287,8 +2372,8 @@ function BY.Render()
         text = DetailHints(true) .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("LB") .. " " .. Glyph("RB")
             .. " Category   " .. Glyph("B") .. " Back"
     else
-        text = Glyph("A") .. " Open   " .. Glyph("DPAD") .. " Move   " .. Glyph("LS") .. " Filters   "
-            .. Glyph("X") .. " Search   " .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("B") .. " Close"
+        text = Glyph("A") .. (BelowVendorShown() and " Buy one   " or " Open   ") .. Glyph("DPAD") .. " Move   " .. Glyph("LS") .. " Filters   "
+            .. Glyph("BACK") .. " Search   " .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("B") .. " Close"
     end
     local mouseList
     if filterBox:IsShown() then
@@ -2308,7 +2393,7 @@ local KEYS = {
     PADDUP = "UP", PADDDOWN = "DOWN", PADDLEFT = "LEFT", PADDRIGHT = "RIGHT",
     PAD1 = "A", PAD2 = "B", PAD3 = "X", PAD4 = "Y",
     PADLSHOULDER = "LB", PADRSHOULDER = "RB", PADLTRIGGER = "LT", PADRTRIGGER = "RT",
-    PADLSTICK = "LS", PADRSTICK = "RS",
+    PADLSTICK = "LS", PADRSTICK = "RS", PADBACK = "BACK",
 }
 local REPEATS = { UP = true, DOWN = true, LEFT = true, RIGHT = true, LB = true, RB = true, LT = true, RT = true }
 
@@ -2446,13 +2531,14 @@ function BY.Press(name, fast)
         -- (the list view: into the screen beside it, opened now if not yet)
         local result = BY.results[BY.index]
         if not result then return end
+        if BelowVendorShown() then return BY.QuickBuy(result) end
         if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
             if D then BY.CloseItem() end
             BY.OpenItem()
         end
         BY.detailFocus = D ~= nil
         return BY.Render()
-    elseif name == "X" then
+    elseif name == "BACK" then
         return BY.Search()
     elseif name == "LS" then
         if not Selectable(ENTRIES[BY.filterRow]) then
@@ -2586,12 +2672,21 @@ if catcher.EnableGamePadStick then
     end)
 end
 
+local TakePad
 win:SetScript("OnUpdate", function()
     local now = GetTime()
+    -- (the Chat module's keyboard up, its search: the pad is its alone,
+    -- ours back as it closes)
+    local typing = IF.ChatKeyboard and IF.ChatKeyboard.IsOpen() or false
+    if typing ~= BY.typing then
+        BY.typing = typing
+        BY.held = nil
+        TakePad(not typing)
+    end
     -- (its own focus glow while it has the pad, as the game's windows: not
-    -- while the Wiki or the confirmation over it has it)
+    -- while the Wiki, the confirmation over it or the keyboard has it)
     local wiki = IF.Wiki and IF.Wiki.HasFocus and IF.Wiki.HasFocus()
-    IF.Focus.Glow(win, not (wiki or IF.AuctionConfirm.IsShown()))
+    IF.Focus.Glow(win, not (wiki or typing or IF.AuctionConfirm.IsShown()))
     WikiHold(now)
     -- (the Wiki with the pad: its sticks too)
     if IF.Wiki and IF.Wiki.HasFocus and IF.Wiki.HasFocus() then return end
@@ -2671,7 +2766,7 @@ win:SetScript("OnUpdate", function()
     BY.HoldFeel(progress)
 end)
 
-local function TakePad(on)
+function TakePad(on)
     if IF.InCombat() then return end
     if catcher.EnableGamePadButton then catcher:EnableGamePadButton(on and true or false) end
     -- (both sticks: the camera and the character stay still)
@@ -2729,6 +2824,7 @@ end
 
 win:SetScript("OnHide", function()
     TakePad(false)
+    BY.typing = false
     BY.HoldFeel(nil)
     BY.held, stickY, stickNext, rightY, rightHeld = nil, 0, nil, 0, false
     stickX, sideHeld = 0, false

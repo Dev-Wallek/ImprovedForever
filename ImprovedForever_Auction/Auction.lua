@@ -32,6 +32,8 @@ local DEFAULTS = {
     buy = true,            -- our auction window (AuctionBuyClassic.lua); off: the game's
     buyUsable = false,     -- its filters: usable only, qualities (none ticked: any), up to my level, sort
     buyMyLevel = false,
+    buyAffordable = false, -- only what the player's money buys (a listing's lowest)
+    buyTap = false,        -- a press of Cross buys (else held: "Hold to Buy")
     buySort = "price",
     tasksTracker = true,   -- tasks tracked in the objective tracker (Tasks.lua)
     buyUpgrades = "mark",  -- upgrades (Upgrades.lua) in it: off, mark (an arrow), only
@@ -139,6 +141,14 @@ local function DB()
     return ImprovedForeverAuctionDB
 end
 
+-- A day's sales (sold[itemID][day]): units, copper (nil: a day kept
+-- before prices were, units only)
+local function SoldDay(v)
+    if type(v) == "number" then return v, nil end
+    local u, c = strsplit(":", v)
+    return tonumber(u), tonumber(c)
+end
+
 -- A house's prices into another's, a day both have taken from the one
 -- scanned last.
 local function Merge(from, to)
@@ -159,21 +169,37 @@ local function Merge(from, to)
         if newer or not to.myPrices[itemID] then to.myPrices[itemID] = price end
     end
     to.scannedAt = math.max(to.scannedAt or 0, from.scannedAt or 0)
-    -- (sales and the player's own counts add up; the newer image stays)
+    -- (the scans' sales add up; the newer image stays)
     for itemID, days in pairs(from.sold or {}) do
         to.sold = to.sold or {}
         to.sold[itemID] = to.sold[itemID] or {}
-        for day, n in pairs(days) do to.sold[itemID][day] = (to.sold[itemID][day] or 0) + n end
+        for day, v in pairs(days) do
+            local u1, c1 = SoldDay(v)
+            local u2, c2 = SoldDay(to.sold[itemID][day] or 0)
+            to.sold[itemID][day] = (c1 or c2) and ((u1 + u2) .. ":" .. ((c1 or 0) + (c2 or 0))) or (u1 + u2)
+        end
     end
     for day, s in pairs(from.watched or {}) do
         to.watched = to.watched or {}
         to.watched[day] = (to.watched[day] or 0) + s
     end
+    -- (the player's own: the larger of the two, each count; both houses
+    -- saw the same auctions while the realm's name came and went)
     for itemID, counts in pairs(from.own or {}) do
         to.own = to.own or {}
-        local a, b = { strsplit(":", counts) }, { strsplit(":", to.own[itemID] or "0:0:0:0") }
-        for i = 1, 4 do b[i] = (tonumber(b[i]) or 0) + (tonumber(a[i]) or 0) end
+        local a, b = { strsplit(":", counts) }, { strsplit(":", to.own[itemID] or "0:0:0:0:0") }
+        for i = 1, 5 do b[i] = math.max(tonumber(b[i]) or 0, tonumber(a[i]) or 0) end
         to.own[itemID] = table.concat(b, ":")
+    end
+    for itemID, days in pairs(from.mineSold or {}) do
+        to.mineSold = to.mineSold or {}
+        to.mineSold[itemID] = to.mineSold[itemID] or {}
+        for day, s in pairs(days) do
+            local had = to.mineSold[itemID][day]
+            if not had or tonumber((strsplit(":", s))) > tonumber((strsplit(":", had))) then
+                to.mineSold[itemID][day] = s
+            end
+        end
     end
     for id, kept in pairs(from.mine or {}) do
         to.mine = to.mine or {}
@@ -307,12 +333,29 @@ local function Unpack(s)
     return tonumber(lowest), tonumber(now), tonumber(qty), few == "f"
 end
 
--- Its numbers as last seen today (nil: none listed)
+-- Its numbers as last seen today (nil: none listed); true: they changed
 function A.Record(itemID, lowest, now, qty, few)
     local items = Store().items
     local days = items[itemID] or {}
     items[itemID] = days
-    days[Today()] = lowest and (lowest .. ":" .. now .. ":" .. qty .. (few and ":f" or "")) or NONE
+    local packed = lowest and (lowest .. ":" .. now .. ":" .. qty .. (few and ":f" or "")) or NONE
+    local changed = days[Today()] ~= packed
+    days[Today()] = packed
+    return changed
+end
+
+-- A browse result's lowest and how many are up (the list's, no "now"):
+-- today's numbers kept, those two newer; never "none listed"
+function A.Browsed(itemID, lowest, qty)
+    if not (lowest and lowest > 0) then return false end
+    local days = Store().items[itemID]
+    local today = days and days[Today()]
+    local now, few
+    if today and today ~= NONE then
+        local _, n, _, f = Unpack(today)
+        now, few = n, f
+    end
+    return A.Record(itemID, lowest, now or lowest, qty or 1, few == nil and true or few)
 end
 
 -- Searched for today and none up
@@ -498,7 +541,7 @@ function A.Prune()
     for _, realm in pairs(DB().realms or {}) do
         -- (a realm not migrated yet: its prices beside the houses)
         for _, prices in pairs(realm.houses or { realm }) do
-            for _, byItem in ipairs({ prices.items or {}, prices.sold or {} }) do
+            for _, byItem in ipairs({ prices.items or {}, prices.sold or {}, prices.mineSold or {} }) do
                 for itemID, days in pairs(byItem) do
                     for day in pairs(days) do
                         if day <= from then days[day] = nil end
@@ -846,7 +889,7 @@ local function SoldBetween(old, new, itemID, elapsed)
             table.insert(fresh[a[1]], a)
         end
     end
-    local sold = 0
+    local sold, copper = 0, 0
     for _, a in ipairs(gone) do
         -- (one without a buyout gone early: cancelled, a bid wins only at its end)
         local least = a[5] and AT_LEAST[a[5]]
@@ -857,10 +900,10 @@ local function SoldBetween(old, new, itemID, elapsed)
                 if each < unit then units = 0 break end
                 if each == unit and f[2] < a[2] then units = math.min(units, a[2] - f[2]) end
             end
-            sold = sold + units
+            sold, copper = sold + units, copper + units * unit
         end
     end
-    return sold
+    return sold, math.floor(copper)
 end
 
 -- Sales between the house's last image and this scan's, into its days
@@ -872,14 +915,29 @@ local function RecordSales(prices, new)
     prices.watched = prices.watched or {}
     prices.watched[day] = (prices.watched[day] or 0) + elapsed
     for itemID in pairs(old.items) do
-        local n = SoldBetween(old, new, itemID, elapsed)
+        local n, copper = SoldBetween(old, new, itemID, elapsed)
         if n > 0 then
             prices.sold = prices.sold or {}
             local days = prices.sold[itemID] or {}
             prices.sold[itemID] = days
-            days[day] = (days[day] or 0) + n
+            local units, had = SoldDay(days[day] or 0)
+            -- (a day's units kept without copper: priced as these)
+            had = had or math.floor(copper / n * units)
+            days[day] = (units + n) .. ":" .. (had + copper)
         end
     end
+end
+
+-- The item's sales a day here, from the scans: { [day] = { units, copper } }
+-- (a day kept before prices were: none)
+function A.SoldDays(itemID, house)
+    local list = {}
+    local prices = Store(house)
+    for day, v in pairs(prices.sold and prices.sold[itemID] or {}) do
+        local units, copper = SoldDay(v)
+        if copper and units > 0 then list[day] = { units, copper } end
+    end
+    return list
 end
 
 -- Units sold over the last `days` (default the chart's) and the hours the
@@ -892,8 +950,8 @@ function A.Sold(itemID, days, house)
         if day > from then watched = watched + s end
     end
     if watched == 0 then return nil end
-    for day, n in pairs(prices.sold and prices.sold[itemID] or {}) do
-        if day > from then units = units + n end
+    for day, v in pairs(prices.sold and prices.sold[itemID] or {}) do
+        if day > from then units = units + SoldDay(v) end
     end
     return units, watched / 3600
 end
@@ -985,22 +1043,93 @@ local function StartReading()
 end
 
 ---------------------------------------------------------------------------
+-- /if ahprobe: the auction house's searches, answers, throttle and the
+-- player's own auctions logged to IF.db.ahLog (a fresh log per run, at
+-- most PROBE_MAX lines; how often one item is answered, in its last line)
+---------------------------------------------------------------------------
+local PROBE_MAX = 3000
+local probe       -- { started, sends, answers, gaps } while on
+
+local function Log(...)
+    local log = probe and IF.db.ahLog
+    if not log or #log >= PROBE_MAX then return end
+    local parts = { ("%.2f"):format(GetTime() % 1000) }
+    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+    log[#log + 1] = table.concat(parts, " ")
+end
+A.Log = Log
+
+IF.AddCommand("ahprobe", function()
+    if probe then
+        local gaps = probe.gaps
+        local sum = 0
+        for _, g in ipairs(gaps) do sum = sum + g end
+        Log(("summary: %d sent, %d answered, %.2f s between answers of one item (%d)"):format(probe.sends,
+            probe.answers, #gaps > 0 and sum / #gaps or 0, #gaps))
+        IF.Print("auction probe off: " .. #IF.db.ahLog .. " lines; /reload to save them.")
+        probe = nil
+        return
+    end
+    IF.db.ahLog = { date("%Y-%m-%d %H:%M:%S") }
+    probe = { sends = 0, answers = 0, gaps = {} }
+    IF.Print("auction probe on: open the auction house, browse, sell, rest on an item; /if ahprobe again to stop.")
+end, ": log the auction house's searches (probe)")
+
+---------------------------------------------------------------------------
 -- A search for one item: fn(listings) once its results are in (nil: no
 -- answer); listings: { { unit, count, own, auctionID (, total, link,
--- itemLevel: an item's) } }, cheapest first. Its numbers
--- are kept too. Auctions bought this visit are left out (A.MarkBought).
+-- itemLevel: an item's) }, bidOnly = how many are up with no buyout },
+-- cheapest first. Its numbers are kept (A.Listed: for every view). One
+-- at a time: one of the same item joins the search under way, another's
+-- ends it unanswered. Auctions bought this visit are left out
+-- (A.MarkBought).
+-- The answer is the first results after it is sent, once the server has
+-- sent them all; empty ones wait EMPTY_WAIT for more (the list cleared
+-- first, its auctions after). No event in POLL_AFTER: its results read
+-- (some clients send none, as Auctioneer found).
 ---------------------------------------------------------------------------
+local EMPTY_WAIT, POLL_AFTER = 0.4, 2
 local search
 local bought = {}   -- auctionID -> true: the server lists them a moment longer
+local listed = { A = {}, H = {}, N = {} }   -- [house][itemID] = its last search's listings
 
 function A.MarkBought(auctionID)
     bought[auctionID] = true
 end
 
+-- The item's listings from its last search (nil: none this session);
+-- itemLevel: gear's own, those of that level when there are any
+function A.Listed(itemID, itemLevel)
+    local all = listed[A.House()][itemID]
+    if not (all and itemLevel) then return all end
+    local same = { bidOnly = all.bidOnly }
+    for _, l in ipairs(all) do
+        if l.itemLevel == itemLevel then same[#same + 1] = l end
+    end
+    return #same > 0 and same or all
+end
+
+local function KeyText(key)
+    return key and (key.itemID .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0)) or ""
+end
+
+local function Same(s, itemID, commodity, itemLevel, itemKey)
+    return s.itemID == itemID and s.commodity == commodity and s.itemLevel == itemLevel
+        and KeyText(s.itemKey) == KeyText(itemKey)
+end
+
+local poller = CreateFrame("Frame")
+poller:Hide()
+
+-- Its callers told (listings, or nil: no answer)
+local function Finish(s, listings)
+    for _, fn in ipairs(s.fns) do fn(listings) end
+end
+
 local function Send()
     if not search or search.sent then return end
     if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
-        return -- (sent on AUCTION_HOUSE_THROTTLED_SYSTEM_READY)
+        return -- (sent once it is: the poller asks each frame)
     end
     local key = search.itemKey or AH.MakeItemKey(search.itemID)
     if search.commodity then
@@ -1013,88 +1142,232 @@ local function Send()
     end
     search.sent, search.sentAt = true, GetTime()
     A.lastQuery = search
+    if probe then probe.sends = probe.sends + 1 end
+    Log("send", search.itemID, search.commodity and "commodity" or search.itemKey and "item" or "sell")
 end
 
 -- itemLevel: gear's own (results of that level preferred, when there are
 -- any); itemKey: a browse result's (buying), searched as it is
 function A.Search(itemID, commodity, itemLevel, fn, itemKey)
-    search = { itemID = itemID, commodity = commodity, itemLevel = itemLevel, fn = fn, token = {}, itemKey = itemKey }
-    local token = search.token
-    C_Timer.After(SEARCH_TIMEOUT, function()
-        if search and search.token == token then
-            search = nil
-            fn(nil)
-        end
-    end)
+    local s = search
+    if s and Same(s, itemID, commodity, itemLevel, itemKey) then
+        s.fns[#s.fns + 1] = fn
+        return
+    end
+    search = nil
+    if s then Finish(s, nil) end
+    search = { itemID = itemID, commodity = commodity, itemLevel = itemLevel, fns = { fn }, itemKey = itemKey,
+        startedAt = GetTime() }
     Send()
+    poller:Show()
 end
 
-function A.CancelSearch()
-    search = nil
+-- The search's results as they are: all, shown (gear: its level's, when
+-- any); nil: more asked for (a long list comes in parts)
+local function Read(s)
+    local all, same, bidOnly = {}, {}, 0
+    if s.commodity then
+        local id = s.itemID
+        if AH.HasFullCommoditySearchResults and not AH.HasFullCommoditySearchResults(id) then
+            AH.RequestMoreCommoditySearchResults(id)
+            return nil
+        end
+        for i = 1, AH.GetNumCommoditySearchResults(id) or 0 do
+            local r = AH.GetCommoditySearchResultInfo(id, i)
+            if r and r.quantity > 0 and not bought[r.auctionID] then
+                if r.unitPrice and r.unitPrice > 0 then
+                    all[#all + 1] = { unit = r.unitPrice, count = r.quantity, own = (r.numOwnerItems or 0),
+                        auctionID = r.auctionID }
+                else
+                    bidOnly = bidOnly + 1
+                end
+            end
+        end
+    else
+        local key = s.heardKey or s.itemKey or AH.MakeItemKey(s.itemID)
+        if AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(key) then
+            AH.RequestMoreItemSearchResults(key)
+            return nil
+        end
+        for i = 1, AH.GetNumItemSearchResults(key) or 0 do
+            local r = AH.GetItemSearchResultInfo(key, i)
+            if r and r.quantity > 0 and not bought[r.auctionID] then
+                if r.buyoutAmount and r.buyoutAmount > 0 then
+                    -- (a search result's buyout is a unit's, quantity how many are
+                    -- up at it, as the game's own sell window reads it; a buy costs it)
+                    local l = { unit = r.buyoutAmount, total = r.buyoutAmount, count = r.quantity,
+                        own = r.containsOwnerItem and r.quantity or 0, auctionID = r.auctionID, link = r.itemLink,
+                        itemLevel = r.itemKey and r.itemKey.itemLevel }
+                    all[#all + 1] = l
+                    if s.itemLevel and l.itemLevel == s.itemLevel then same[#same + 1] = l end
+                else
+                    -- (a bid only: up, but no price to buy it at)
+                    bidOnly = bidOnly + 1
+                end
+            end
+        end
+    end
+    local shown = #same > 0 and same or all
+    all.bidOnly, shown.bidOnly = bidOnly, bidOnly
+    return all, shown
 end
 
 -- all: every listing of the item, kept as the day's state (a key of gear
--- holds all its versions); shown: what the caller gets (default all)
-local function Answer(all, shown)
-    local s = search
+-- holds all its versions); shown: what the caller gets
+local function Answer(s, all, shown)
     search = nil
-    shown = shown or all
+    table.sort(all, function(a, b) return a.unit < b.unit end)
+    if shown ~= all then table.sort(shown, function(a, b) return a.unit < b.unit end) end
+    listed[A.House()][s.itemID] = all
     local plain = {}
     for i, l in ipairs(all) do plain[i] = { l.unit, l.count } end
     searched[A.House()][s.itemID] = plain
     local image = Store().image
     if image and bargained[image] then bargained[image][s.itemID] = nil end
     if image and belowMade[image] then belowMade[image][s.itemID] = nil end
-    if #plain > 0 then A.Record(s.itemID, Summarize(plain)) else A.Record(s.itemID) end
-    Changed()
-    table.sort(shown, function(a, b) return a.unit < b.unit end)
-    s.fn(shown)
+    -- (only bids up: none to buy, but not "none listed")
+    local changed
+    if #plain > 0 then
+        changed = A.Record(s.itemID, Summarize(plain))
+    elseif all.bidOnly == 0 then
+        changed = A.Record(s.itemID)
+    end
+    -- (the core's verdicts weigh it again only when its numbers moved:
+    -- a live item is answered every second)
+    if changed then Changed() end
+    if probe then
+        probe.answers = probe.answers + 1
+        if probe.lastItem == s.itemID then probe.gaps[#probe.gaps + 1] = GetTime() - probe.lastAt end
+        probe.lastItem, probe.lastAt = s.itemID, GetTime()
+    end
+    Log("answer", s.itemID, #all, "listings", all.bidOnly, "bid only", ("%.2f s"):format(GetTime() - s.sentAt))
+    Finish(s, shown)
+end
+
+-- An event for the search: its results read, answered once all there
+-- (empty: after EMPTY_WAIT, unless more come)
+local function Heard(s)
+    s.heard = s.heard or GetTime()
+    local all, shown = Read(s)
+    if not all then return end
+    if #all == 0 and all.bidOnly == 0 and not s.emptyAt then
+        s.emptyAt = GetTime()
+        return
+    end
+    Answer(s, all, shown)
 end
 
 -- (results come before ours is sent too: the client's own, a purchase's
 -- refresh, its auctions as they were; only an answer to ours is taken.
 -- The server sends a long list in parts: the rest is asked for first.)
 local function CommodityResults(itemID)
-    if not (search and search.sent and search.commodity and search.itemID == itemID) then return end
-    if AH.HasFullCommoditySearchResults and not AH.HasFullCommoditySearchResults(itemID) then
-        AH.RequestMoreCommoditySearchResults(itemID)
-        return
-    end
-    local listings = {}
-    for i = 1, AH.GetNumCommoditySearchResults(itemID) do
-        local r = AH.GetCommoditySearchResultInfo(itemID, i)
-        if r and r.unitPrice and r.quantity > 0 and not bought[r.auctionID] then
-            listings[#listings + 1] = { unit = r.unitPrice, count = r.quantity, own = (r.numOwnerItems or 0),
-                auctionID = r.auctionID }
-        end
-    end
-    Answer(listings)
+    local s = search
+    if not (s and s.sent and s.commodity and s.itemID == itemID) then return end
+    Heard(s)
 end
 
 local function ItemResults(itemKey)
-    if not (search and search.sent and not search.commodity and itemKey and itemKey.itemID == search.itemID) then
-        return
+    local s = search
+    if not (s and s.sent and not s.commodity and itemKey and itemKey.itemID == s.itemID) then return end
+    s.heardKey = itemKey
+    Heard(s)
+end
+
+---------------------------------------------------------------------------
+-- Live prices: the item in front (A.Watch{ itemID, commodity, itemLevel,
+-- itemKey, fn(listings), paused() }, returned) searched again
+-- REFRESH_EVERY seconds while the auction house is open and the server
+-- takes it, in place of the one watched before; A.StopWatch(w) stops it
+---------------------------------------------------------------------------
+local REFRESH_EVERY = 0.66
+local watch
+
+function A.Watch(w)
+    if watch and Same(watch, w.itemID, w.commodity, w.itemLevel, w.itemKey) then w.last = watch.last end
+    watch = w
+    poller:Show()
+    return w
+end
+
+function A.StopWatch(w)
+    if w and watch == w then watch = nil end
+end
+
+local function WatchTick(now)
+    local w = watch
+    if not w or not A.IsOpen() or (w.paused and w.paused()) then return end
+    if now - (w.last or 0) < REFRESH_EVERY then return end
+    if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then return end
+    w.last = now
+    A.Search(w.itemID, w.commodity, w.itemLevel, function(listings)
+        if listings and watch == w then w.fn(listings) end
+    end, w.itemKey)
+end
+
+poller:SetScript("OnUpdate", function()
+    local now, s = GetTime(), search
+    if not s then
+        if not watch then poller:Hide() end
+        return WatchTick(now)
     end
-    if AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(itemKey) then
-        AH.RequestMoreItemSearchResults(itemKey)
-        return
+    if not s.sent then Send() end
+    if now - s.startedAt > SEARCH_TIMEOUT then
+        search = nil
+        Log("timeout", s.itemID, s.sent and "sent" or "never sent")
+        return Finish(s, nil)
     end
-    local all, sameLevel = {}, {}
-    for i = 1, AH.GetNumItemSearchResults(itemKey) do
-        local r = AH.GetItemSearchResultInfo(itemKey, i)
-        if r and r.buyoutAmount and r.buyoutAmount > 0 and r.quantity > 0 and not bought[r.auctionID] then
-            -- (a search result's buyout is a unit's, quantity how many are
-            -- up at it, as the game's own sell window reads it; a buy costs it)
-            local l = { unit = r.buyoutAmount, total = r.buyoutAmount, count = r.quantity,
-                own = r.containsOwnerItem and r.quantity or 0, auctionID = r.auctionID, link = r.itemLink,
-                itemLevel = r.itemKey and r.itemKey.itemLevel }
-            all[#all + 1] = l
-            if search.itemLevel and r.itemKey and r.itemKey.itemLevel == search.itemLevel then
-                sameLevel[#sameLevel + 1] = l
-            end
+    if not s.sent then return end
+    -- (empty: the wait over, what there is; no event at all: read anyway,
+    -- more asked for at most once a second)
+    local late = not s.heard and now - s.sentAt >= POLL_AFTER
+    if (s.emptyAt and now - s.emptyAt >= EMPTY_WAIT) or (late and now - (s.readAt or 0) >= 1) then
+        s.readAt = now
+        local all, shown = Read(s)
+        if not all then return end
+        if late and not s.emptyAt and #all == 0 and all.bidOnly == 0 then
+            s.emptyAt = now
+            return
+        end
+        Answer(s, all, shown)
+    end
+end)
+
+-- What is up of it, from a search's listings: "4 offers, 23 up:  12 × 1g
+-- · 3 × 1g 2s (yours)", the cheapest OFFER_STEPS prices, each price's
+-- units together; nil: none up
+local OFFER_STEPS = 4
+function A.OffersText(listings)
+    local bids = listings and listings.bidOnly or 0
+    local bidText = bids > 0 and ("|cff9d917a" .. bids .. " with bids only|r") or nil
+    if not listings or #listings == 0 then return bidText end
+    local units, steps = 0, {}
+    for _, l in ipairs(listings) do
+        units = units + l.count
+        local last = steps[#steps]
+        if last and last.unit == l.unit then
+            last.count, last.own = last.count + l.count, last.own + (l.own or 0)
+        elseif #steps < OFFER_STEPS then
+            steps[#steps + 1] = { unit = l.unit, count = l.count, own = l.own or 0 }
         end
     end
-    Answer(all, #sameLevel > 0 and sameLevel or nil)
+    local parts = {}
+    for _, s in ipairs(steps) do
+        parts[#parts + 1] = s.count .. " × " .. A.Money(s.unit) .. (s.own > 0 and " |cff9d917a(yours)|r" or "")
+    end
+    return #listings .. (#listings == 1 and " offer, " or " offers, ") .. units .. " up:  "
+        .. table.concat(parts, "  ·  ") .. (bidText and ("  ·  " .. bidText) or "")
+end
+
+-- The Buy list's results: each one's lowest and how many are up kept
+function A.RecordBrowse(results)
+    local changed = false
+    for _, r in ipairs(results or {}) do
+        local key = r.itemKey
+        if key and r.minPrice and not A.Listed(key.itemID) then
+            changed = A.Browsed(key.itemID, r.minPrice, r.totalQuantity) or changed
+        end
+    end
+    if changed then Changed() end
 end
 
 -- The price last set by hand for an item (a unit), per house: where its
@@ -1187,29 +1460,75 @@ function A.Suggest(itemID, listings, vendor)
 end
 
 ---------------------------------------------------------------------------
--- The player's own sales per house, from their auctions as the house
--- lists them (asked as it opens): one seen is posted; Sold, or gone before
--- its end, sold; gone after it, expired; cancelled here, cancelled.
--- Kept: mine[auctionID] = "itemID:quantity:endsAt:sold" (1: counted sold),
--- own[itemID] = "posted:sold:expired:cancelled"
+-- The player's own auctions per house, in units, from their auctions as
+-- the house lists them (asked as it opens): one seen up is posted; gone
+-- after its end, expired; cancelled here, cancelled. Sold: what left the
+-- auctions up before their end (fewer left, gone early, turned Sold) or
+-- what came up as Sold, whichever is more: the server shows a part sold
+-- as a Sold auction of its own, each counted once. One gone that comes
+-- back (the list in parts) is taken back up, its count undone.
+-- Kept: mine[auctionID] = "itemID:quantity:endsAt:state:unit(:how:goneAt)"
+-- (state 0: up, 1: a Sold one, counted; g: gone, counted as how),
+-- own[itemID] = "posted:sold:expired:cancelled:last" (last: the last
+-- sale's unit price, 0: none known), mineSold[itemID][day] =
+-- "units:copper" (what the sales asked, before the cut)
 ---------------------------------------------------------------------------
 local SOLD = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
-local POSTED, BOUGHT, EXPIRED, CANCELLED = 1, 2, 3, 4
+local POSTED, BOUGHT, EXPIRED, CANCELLED, LAST = 1, 2, 3, 4, 5
+local GONE_KEPT = 300   -- seconds a gone one is kept, in case it comes back
 
+-- n more of what (negative: taken back; LAST: set to n)
 local function Count(prices, itemID, what, n)
     prices.own = prices.own or {}
-    local c = { strsplit(":", prices.own[itemID] or "0:0:0:0") }
-    c[what] = tonumber(c[what]) + n
+    local c = { strsplit(":", prices.own[itemID] or "0:0:0:0:0") }
+    for i = 1, LAST do c[i] = tonumber(c[i]) or 0 end
+    c[what] = what == LAST and n or math.max(0, c[what] + n)
     prices.own[itemID] = table.concat(c, ":")
 end
 
--- Its auctions here: posted, sold, expired, cancelled (nil: none seen)
+-- units sold for copper (negative units: taken back), in the item's days too
+local function Earn(prices, itemID, units, copper)
+    Count(prices, itemID, BOUGHT, units)
+    if copper <= 0 then return end
+    if units > 0 then Count(prices, itemID, LAST, math.floor(copper / units)) end
+    prices.mineSold = prices.mineSold or {}
+    local days = prices.mineSold[itemID] or {}
+    prices.mineSold[itemID] = days
+    local u, cp = strsplit(":", days[Today()] or "0:0")
+    u, cp = math.max(0, tonumber(u) + units), math.max(0, tonumber(cp) + (units < 0 and -copper or copper))
+    days[Today()] = u > 0 and (u .. ":" .. cp) or nil
+end
+
+-- Its auctions here: posted, sold, expired, cancelled (units), the last
+-- sale's unit price (nil: not known); nil: none seen
 function A.Own(itemID)
     local own = Store().own
     local s = own and own[itemID]
     if not s then return nil end
-    local posted, sold, expired, cancelled = strsplit(":", s)
-    return tonumber(posted), tonumber(sold), tonumber(expired), tonumber(cancelled)
+    local posted, sold, expired, cancelled, last = strsplit(":", s)
+    last = tonumber(last)
+    return tonumber(posted), tonumber(sold), tonumber(expired), tonumber(cancelled), last and last > 0 and last or nil
+end
+
+-- The player's own sales of the item a day here: { [day] = { units, copper } }
+function A.OwnSoldDays(itemID, house)
+    local list = {}
+    local days = Store(house).mineSold
+    for day, s in pairs(days and days[itemID] or {}) do
+        local u, c = strsplit(":", s)
+        list[day] = { tonumber(u), tonumber(c) }
+    end
+    return list
+end
+
+-- An owned auction's unit price: its buyout, else its bid; a commodity's
+-- is a unit's, an item's the auction's (ponytail: as retail's API says;
+-- /if ahprobe logs both, Forever may differ)
+local function UnitOf(a)
+    local total = (a.buyoutAmount and a.buyoutAmount > 0) and a.buyoutAmount or a.bidAmount or 0
+    local info = a.itemKey and AH.GetItemKeyInfo and AH.GetItemKeyInfo(a.itemKey)
+    if info and info.isCommodity then return total end
+    return math.floor(total / math.max(1, a.quantity or 1))
 end
 
 -- Auctions asked to be cancelled this session, by any window: gone, they
@@ -1224,34 +1543,61 @@ local function OwnedUpdated()
     local prices, now = Store(), time()
     prices.mine = prices.mine or {}
     local mine, seen = prices.mine, {}
+    -- (per item: units come up Sold, units gone from those up early; each { units, copper })
+    local cameSold, left = {}, {}
+    local function Add(t, itemID, units, unit)
+        local e = t[itemID] or { 0, 0 }
+        t[itemID] = e
+        e[1], e[2] = e[1] + units, e[2] + units * unit
+    end
     for _, a in ipairs(AH.GetOwnedAuctions() or {}) do
         local id, itemID, qty = a.auctionID, a.itemKey and a.itemKey.itemID, a.quantity or 1
         if id and itemID then
             seen[id] = true
             local ends = now + (a.timeLeftSeconds or AT_LEAST[a.timeLeft] or 0)
             local kept = mine[id]
-            local _, had, endsAt, counted = strsplit(":", kept or "")
-            had, endsAt, counted = tonumber(had), tonumber(endsAt), counted == "1"
-            if not kept then Count(prices, itemID, POSTED, qty) end
-            -- (fewer left: those bought)
-            if had and qty < had and not counted then Count(prices, itemID, BOUGHT, had - qty) end
-            if a.status == SOLD and not counted then
-                Count(prices, itemID, BOUGHT, qty)
-                counted = true
+            local _, had, endsAt, state, unit, how = strsplit(":", kept or "")
+            had, endsAt, unit, how = tonumber(had), tonumber(endsAt), tonumber(unit), tonumber(how)
+            if state == "g" then
+                -- (back: its count undone, up again)
+                if how == BOUGHT then Earn(prices, itemID, -had, had * (unit or 0)) else Count(prices, itemID, how, -had) end
+                state = "0"
             end
-            mine[id] = itemID .. ":" .. qty .. ":" .. math.max(endsAt or 0, ends) .. ":" .. (counted and 1 or 0)
+            unit = (unit and unit > 0) and unit or UnitOf(a)
+            local sold = a.status == SOLD
+            if not kept and not sold then Count(prices, itemID, POSTED, qty) end
+            if sold and state ~= "1" then
+                Add(cameSold, itemID, qty, unit)
+                -- (one up turned Sold: gone from those up too)
+                if state == "0" then Add(left, itemID, had, unit) end
+                state = "1"
+            elseif not sold and had and qty < had then
+                Add(left, itemID, had - qty, unit)
+            end
+            mine[id] = itemID .. ":" .. qty .. ":" .. math.max(endsAt or 0, ends) .. ":" .. (state or "0") .. ":" .. unit
         end
     end
     for id, kept in pairs(mine) do
         if not seen[id] then
-            local itemID, qty, endsAt, counted = strsplit(":", kept)
-            itemID, qty = tonumber(itemID), tonumber(qty)
-            if counted ~= "1" then
-                local how = cancelling[id] and CANCELLED or now < tonumber(endsAt) and BOUGHT or EXPIRED
-                Count(prices, itemID, how, qty)
+            local itemID, qty, endsAt, state, unit, _, goneAt = strsplit(":", kept)
+            itemID, qty, endsAt, unit = tonumber(itemID), tonumber(qty), tonumber(endsAt), tonumber(unit) or 0
+            if state == "g" then
+                if now - tonumber(goneAt) > GONE_KEPT then mine[id] = nil end
+            elseif state == "1" then
+                -- (a Sold one collected: counted as it came)
+                mine[id] = nil
+            else
+                local how = cancelling[id] and CANCELLED or now < endsAt and BOUGHT or EXPIRED
+                if how == BOUGHT then Add(left, itemID, qty, unit) else Count(prices, itemID, how, qty) end
+                mine[id] = itemID .. ":" .. qty .. ":" .. endsAt .. ":g:" .. unit .. ":" .. how .. ":" .. now
             end
-            mine[id] = nil
         end
+    end
+    for itemID in pairs(cameSold) do left[itemID] = left[itemID] or { 0, 0 } end
+    for itemID, gone in pairs(left) do
+        local came = cameSold[itemID] or { 0, 0 }
+        local s = came[1] >= gone[1] and came or gone
+        if s[1] > 0 then Earn(prices, itemID, s[1], s[2]) end
     end
 end
 
@@ -1259,7 +1605,9 @@ local function Cancelled(auctionID)
     local prices = Store()
     local kept = prices.mine and prices.mine[auctionID]
     if not kept then return end
-    local itemID, qty = strsplit(":", kept)
+    local itemID, qty, _, state = strsplit(":", kept)
+    -- (gone already: counted as cancelled then, its cancel asked here)
+    if state == "g" then return end
     Count(prices, tonumber(itemID), CANCELLED, tonumber(qty))
     prices.mine[auctionID] = nil
 end
@@ -1371,11 +1719,17 @@ local function TooltipPrices(tooltip, data)
         tooltip:AddDoubleLine("  " .. HouseMark(h.house) .. " " .. A.HOUSE_NAMES[h.house] .. of .. when,
             table.concat(parts, " · "), r, g, b, 1, 1, 1)
     end
-    local posted, sold, expired, cancelled = A.Own(itemID)
+    local posted, sold, expired, cancelled, last = A.Own(itemID)
     if posted then
-        tooltip:AddDoubleLine("Auction: yours here", sold .. " of " .. posted .. " sold"
-            .. (expired > 0 and (", " .. expired .. " expired") or "")
-            .. (cancelled > 0 and (", " .. cancelled .. " cancelled") or ""), r, g, b, 1, 1, 1)
+        tooltip:AddDoubleLine("Auction: your auctions", posted .. " posted · " .. sold .. " sold · " .. expired
+            .. " expired · " .. cancelled .. " cancelled", r, g, b, 1, 1, 1)
+        -- (what the sales asked, the days kept: a unit's on average, the last one's)
+        local units, copper = 0, 0
+        for _, d in pairs(A.OwnSoldDays(itemID)) do units, copper = units + d[1], copper + d[2] end
+        if units > 0 then
+            tooltip:AddDoubleLine("Auction: you sold for", A.Money(math.floor(copper / units)) .. " each"
+                .. (last and (", last " .. A.Money(last)) or ""), r, g, b, 1, 1, 1)
+        end
     end
 end
 
@@ -1408,10 +1762,30 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "REPLICATE_ITEM_LIST_UPDATE",
     "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED",
     "ITEM_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "OWNED_AUCTIONS_UPDATED",
-    "AUCTION_CANCELED" }) do
+    "AUCTION_CANCELED", "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED",
+    "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, arg)
+    if probe then
+        if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
+            Log(event, arg, AH.GetNumCommoditySearchResults(arg), "full",
+                AH.HasFullCommoditySearchResults and AH.HasFullCommoditySearchResults(arg))
+        elseif (event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED") and arg then
+            Log(event, KeyText(arg), AH.GetNumItemSearchResults(arg), "full",
+                AH.HasFullItemSearchResults and AH.HasFullItemSearchResults(arg))
+        elseif event == "OWNED_AUCTIONS_UPDATED" then
+            for _, a in ipairs(AH.GetOwnedAuctions and AH.GetOwnedAuctions() or {}) do
+                local info = a.itemKey and AH.GetItemKeyInfo(a.itemKey)
+                Log("owned", a.auctionID, a.itemKey and a.itemKey.itemID, "qty", a.quantity, "status", a.status,
+                    "buyout", a.buyoutAmount, "bid", a.bidAmount, "left", a.timeLeftSeconds or a.timeLeft,
+                    "commodity", info and info.isCommodity)
+            end
+            Log(event)
+        else
+            Log(event, arg)
+        end
+    end
     if event == "AUCTION_HOUSE_SHOW" then
         A.open = true
         -- (the auctioneer's faction: English tokens; a goblin's has none.
@@ -1436,8 +1810,11 @@ events:SetScript("OnEvent", function(_, event, arg)
         Changed()
     elseif event == "AUCTION_HOUSE_CLOSED" then
         A.open = false
-        search = nil
+        local s = search
+        search, watch = nil, nil
+        if s then Finish(s, nil) end
         wipe(bought)
+        for _, byItem in pairs(listed) do wipe(byItem) end
         -- A scan the server hasn't answered won't be now; one being read is finished
         if scan.state == "waiting" then scan.state = "idle" end
         Changed()

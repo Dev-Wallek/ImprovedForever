@@ -148,7 +148,6 @@ local top = 1
 local P                       -- the picked item's sale: { entry, price, preset, presetLabel, presets,
                               -- picked, touched, duration, qty, listings, lowestNow, searching,
                               -- searched, warn, pending, message }
-local listingsCache = {}      -- entry key -> listings, this visit
 local freeTop = false         -- the wheel scrolled the list (the pick out of view, kept)
 
 ---------------------------------------------------------------------------
@@ -542,20 +541,40 @@ local function Step(price)
     return step
 end
 
+-- The picked item's listings in (its search's, or its live refresh's)
+local function Listings(e, listings)
+    if not P or P.entry ~= e then return end
+    P.listings = listings or P.listings
+    P.lowestNow = P.listings and P.listings[1] and P.listings[1].unit
+    Suggest()
+    BY.Render()
+end
+
+-- Its prices kept live once its search is in (A.Watch), not while a post
+-- is held or asked, the keyboard is up or the page is away
+local function Watch(e)
+    P.watch = A.Watch({ itemID = e.itemID, commodity = e.commodity, itemLevel = e.itemLevel,
+        fn = function(listings) Listings(e, listings) end,
+        paused = function()
+            return not (P and P.entry == e) or P.holdStart ~= nil or P.pending ~= nil or BY.typing
+                or not (f and f:IsVisible()) or IF.AuctionConfirm.IsShown()
+        end })
+end
+
 local function Search(retried)
     local e = P.entry
-    P.searching, P.pending = true, nil
+    P.searching, P.pending, P.tried = true, nil, true
     A.Search(e.itemID, e.commodity, e.itemLevel, function(listings)
         if not P or P.entry ~= e then return end
         -- (no answer in time: asked once more before giving up on live prices)
         if not listings and not retried then return Search(true) end
         P.searching, P.searched = false, true
-        if listings then listingsCache[e.key] = listings end
-        P.listings = listings or P.listings
-        P.lowestNow = P.listings and P.listings[1] and P.listings[1].unit
-        Suggest()
-        if not listings then P.warn = "No answer from the auction house: prices from history" end
-        BY.Render()
+        if listings then Watch(e) end
+        Listings(e, listings)
+        if not listings then
+            P.warn = "No answer from the auction house: prices from history"
+            BY.Render()
+        end
     end)
 end
 
@@ -580,7 +599,7 @@ function ST.Pick()
     P = {
         entry = e, duration = S().duration,
         qty = want == "one" and 1 or want == "stack" and math.min(e.stack, e.count) or e.count,
-        listings = listingsCache[e.key], pickedAt = GetTime(),
+        listings = A.Listed(e.itemID, e.itemLevel), pickedAt = GetTime(),
     }
     P.lowestNow = P.listings and P.listings[1] and P.listings[1].unit
     P.searched = P.listings ~= nil
@@ -593,7 +612,6 @@ local function Posted()
     IF.Print("posted " .. P.qty .. " × " .. (e.link or e.name or "item") .. " at " .. A.Money(P.price)
         .. " each (" .. DURATIONS[P.duration] .. ").")
     P.message = "|cff5fd35fPosted|r"
-    listingsCache[e.key] = nil
 end
 
 -- From a press (the server wants a hardware event for these)
@@ -790,16 +808,18 @@ local function RenderLeft()
     left.rightArrow:SetTextColor(fr, fg, fb)
     local market = A.MarketPrice(e.itemID)
     local parts = {}
-    if P.searching then
+    if P.lowestNow then
+        parts[#parts + 1] = "Lowest " .. A.Money(P.lowestNow) .. (P.searching and " |cff9d917a(checking...)|r" or "")
+    elseif P.searching then
         parts[#parts + 1] = "Checking the auction house..."
-    elseif P.lowestNow then
-        parts[#parts + 1] = "Lowest " .. A.Money(P.lowestNow)
     elseif P.searched then
         parts[#parts + 1] = "None listed now"
     end
     if market then parts[#parts + 1] = "usually " .. A.Money(market) end
+    local offers = A.OffersText(P.listings)
     local elsewhere = A.ElsewhereText(e.itemID, true)
-    left.info:SetText(table.concat(parts, "   ·   ") .. (elsewhere and ("|n" .. elsewhere) or ""))
+    left.info:SetText(table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
+        .. (elsewhere and ("|n" .. elsewhere) or ""))
     left.warn:SetText(P.message or P.warn or "")
     -- The group's height: what it shows, so it sits in the middle
     local warnH = left.warn:GetText() ~= "" and (10 + left.warn:GetStringHeight()) or 0
@@ -972,11 +992,11 @@ function ST.Release(name)
     BY.Render()
 end
 
--- A moment's rest on an item: its listings looked up (once a visit)
+-- A moment's rest on an item: its listings looked up, then kept live
 function ST.Update(now)
     -- (the hold bar filling)
     if P and P.holdStart then RenderHold() end
-    if not P or P.searching or P.searched or not P.entry.auction then return end
+    if not P or P.tried or not P.entry.auction then return end
     if now - P.pickedAt >= SEARCH_AFTER then
         Search()
         BY.Render()
@@ -1013,7 +1033,10 @@ end
 
 function ST.Hide()
     if f then f:Hide() end
-    if P then P.holdStart = nil end
+    if P then
+        P.holdStart = nil
+        A.StopWatch(P.watch)
+    end
     if GameTooltip:GetOwner() == BY.window then GameTooltip:Hide() end
 end
 
@@ -1023,7 +1046,6 @@ for _, event in ipairs({ "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE", "AUCTION_HOUS
 end
 events:SetScript("OnEvent", function(_, event)
     if event == "AUCTION_HOUSE_CLOSED" then
-        wipe(listingsCache)
         P = nil
         return
     end
