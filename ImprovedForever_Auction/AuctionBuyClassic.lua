@@ -890,14 +890,15 @@ BY.main, BY.sub, BY.subsub = 1, 1, 1   -- 1 in the top bars: "All"
 BY.index, BY.top = 1, 1
 BY.results = {}
 
--- Ours, last (one and two up from the first), from the last scan rather
--- than a query: what is listed well under its usual price (A.Bargains),
--- what is listed under a vendor's pay (A.BelowVendor)
+-- Ours, last (one and two up from the first), from the last scan and the
+-- house browsed since (BY.Sweep) rather than a query: what is listed well
+-- under its usual price (A.Bargains), what is listed under a vendor's pay
+-- (A.BelowVendor)
 local OURS = {
     { name = "Bargains", list = A.Bargains, line = " at a bargain",
-        empty = "Nothing well under its usual price in the last scan" },
+        empty = "Nothing well under its usual price in the last scan or since" },
     { name = "Below vendor price", list = A.BelowVendor, line = " under a vendor's pay",
-        empty = "Nothing under a vendor's pay in the last scan" },
+        empty = "Nothing under a vendor's pay in the last scan or since" },
 }
 
 local function Mains()
@@ -941,6 +942,42 @@ end
 ---------------------------------------------------------------------------
 local queryToken = 0
 
+-- One of ours made again (a scan done, the house browsed), the pick kept on its item
+function BY.RemakeOurs()
+    local ours = OursShown()
+    if not ours then return end
+    local picked = BY.results[BY.index]
+    local key = picked and picked.itemKey.itemID
+    BY.allResults = ours.list()
+    BY.FilterResults()
+    for i, r in ipairs(BY.results) do
+        if r.itemKey.itemID == key then BY.index = i end
+    end
+    BY.index = math.max(1, math.min(BY.index, #BY.results))
+    BY.Render()
+end
+
+-- Every item up, browsed once a visit while one of ours is shown: their
+-- lowest prices over the last full scan's (the server allows one in 15
+-- minutes), what has gone since left out (A.BrowseHouse)
+function BY.Sweep()
+    local filters = {}
+    for q = 0, 5 do filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
+    BY.swept, BY.sweeping = true, true
+    AH.SendBrowseQuery({ searchString = "", filters = filters, minLevel = 0, maxLevel = 0,
+        sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } })
+    A.lastQuery = "browse"
+end
+
+-- A part of the house's browse in: kept, the next asked for (once the
+-- server takes it, the window's OnUpdate)
+function BY.Swept()
+    local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
+    A.BrowseHouse(AH.GetBrowseResults() or {}, full)
+    BY.sweeping, BY.sweepMore = not full, not full
+    BY.RemakeOurs()
+end
+
 local function SendQuery()
     if not A.IsOpen() then return end
     if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
@@ -954,9 +991,12 @@ local function SendQuery()
         BY.allResults = ours.list()
         BY.FilterResults()
         BY.browseSent, BY.searching = true, false
+        if not BY.swept and not A.Scanning() then BY.Sweep() end
         BY.Render()
         return
     end
+    -- (a category's browse instead: the house's left unfinished)
+    BY.sweeping, BY.sweepMore = false, false
     local main, sub, subsub = Chosen()
     local cat = subsub or sub or main
     local filters = {}
@@ -1084,6 +1124,10 @@ function BY.FilterResults()
 end
 
 local function ResultsIn()
+    if BY.sweeping then
+        BY.Swept()
+        return BY.AfterBrowse(true)
+    end
     -- (the client's own browse, a purchase's refresh: not this list's)
     if OursShown() then return BY.AfterBrowse(true) end
     BY.allResults = AH.GetBrowseResults() or {}
@@ -1509,6 +1553,7 @@ local function Watch()
         fn = function(listings) Listings(d.itemID, listings) end,
         paused = function()
             return D ~= d or d.searching or d.state ~= nil or d.holdStart ~= nil or BY.searching or BY.queryWaiting
+                or BY.sweeping
                 or BY.typing or not win:IsShown() or IF.AuctionConfirm.IsShown()
         end })
 end
@@ -2079,7 +2124,9 @@ local function RenderResults()
     if s.buyUpgrades == "only" then active[#active + 1] = "upgrades only" end
     if BY.search and BY.search ~= "" then path = path .. "   ·   |cffd8ccb0\"" .. BY.search .. "\"|r" end
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
-        .. (ours and ("   ·   scanned " .. A.Ago(A.Store().scannedAt)) or "")
+        .. (ours and ("   ·   scanned " .. A.Ago(A.Store().scannedAt)
+            .. ((BY.sweeping or BY.sweepMore) and ", |cffd8ccb0checking the whole house...|r"
+                or BY.swept and ", checked since" or "")) or "")
         .. (#active > 0 and ("   ·   |cffc9a25a" .. table.concat(active, ", ") .. "|r") or "")
     ShowStatus()
 end
@@ -2838,7 +2885,16 @@ win:SetScript("OnUpdate", function()
     local scanning = A.Scanning()
     if scanning ~= BY.scanShown then
         BY.scanShown = scanning
+        -- (a scan done: one of ours made from it)
+        if not scanning then BY.RemakeOurs() end
         BY.Render()
+    end
+    -- (the house's browse: its next part, once the server takes it)
+    if BY.sweepMore and BY.tab == "buy" and not (AH.IsThrottledMessageSystemReady
+        and not AH.IsThrottledMessageSystemReady()) then
+        BY.sweepMore = false
+        AH.RequestMoreBrowseResults()
+        A.lastQuery = "browse"
     end
     ShowStatus()
     local held = BY.held
@@ -2963,6 +3019,7 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "AUCTION_HOUSE_SHOW" then
         BY.results = {}
+        BY.swept, BY.sweeping, BY.sweepMore = false, false, false
         -- (after the game's own window has settled, and its own first query)
         C_Timer.After(0.4, function()
             if IF.db and S().buy then BY.Show() end

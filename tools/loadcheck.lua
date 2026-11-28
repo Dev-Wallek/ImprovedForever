@@ -1577,6 +1577,35 @@ local CHECKS = {
         for id = -8, -4 do A.Store().items[id] = nil end
         if not ok then error(err, 0) end
     end },
+    -- (Below vendor price between scans: the house browsed since the image
+    -- wins; dearer now, gone since, or new)
+    { name = "auction below vendor browsed", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local CI, getInfo, AH = C_Item, C_Item.GetItemInfo, C_AuctionHouse
+        local makeKey = AH.MakeItemKey
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100 end
+        AH.MakeItemKey = function(id) return { itemID = id } end
+        local ok, err = pcall(function()
+            -- (-3 and -4 under a vendor's pay in the image)
+            A.Store().image = { at = 1, owners = {}, items = { [-3] = "0,1,0,50,3", [-4] = "0,1,0,60,3" } }
+            local function Has(id)
+                for _, r in ipairs(A.BelowVendor()) do
+                    if r.itemKey.itemID == id then return r end
+                end
+            end
+            assert(Has(-3) and Has(-4), "the image's not listed")
+            A.BrowseHouse({ { itemKey = { itemID = -3 }, minPrice = 150 }, { itemKey = { itemID = -2 }, minPrice = 40 } })
+            assert(not Has(-3) and Has(-2) and Has(-2).minPrice == 40 and Has(-4), "browsed: dearer or new")
+            A.BrowseHouse({ { itemKey = { itemID = -3 }, minPrice = 150 }, { itemKey = { itemID = -2 }, minPrice = 40 } }, true)
+            assert(not Has(-4), "gone since, all browsed: still listed")
+        end)
+        CI.GetItemInfo, AH.MakeItemKey = getInfo, makeKey
+        fire("AUCTION_HOUSE_CLOSED")
+        A.Store().image = nil
+        for id = -4, -2 do A.Store().items[id] = nil end
+        if not ok then error(err, 0) end
+    end },
     -- (the Destroy panel's press unbound: only the press goes, the panel stays on)
     { name = "destroy press unbound", fn = function()
         local IF = rawget(_G, "ImprovedForever")

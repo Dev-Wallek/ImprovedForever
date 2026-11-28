@@ -321,6 +321,9 @@ A.Store = Store
 
 -- What a search found this session, newer than the image: [house][itemID] = { { unit, count } }
 local searched = { A = {}, H = {}, N = {} }
+-- The whole house browsed since the image (A.BrowseHouse): [house][itemID] = its lowest now
+local browsed = { A = {}, H = {}, N = {} }
+local browsedAll = {}   -- [house] = true: all of it came
 
 -- A day the item was searched for and none were up
 local NONE = "-"
@@ -679,26 +682,36 @@ end
 
 -- The item's listings with a buyout, { { unit, count } }: its search's,
 -- else the house's image's (nil: neither has it)
+-- (browsed since: the image's cheaper ones gone, one at its lowest now
+-- at least; one the image hasn't, that one alone)
 local function Listings(itemID)
     local found = searched[A.House()][itemID]
     if found then return found end
     local image = Store().image
-    if not (image and image.items[itemID]) then return nil end
-    local list = {}
+    local lowest = browsed[A.House()][itemID]
+    -- (the whole house browsed, it not among them: none up now)
+    if not lowest and browsedAll[A.House()] then return nil end
+    if not (image and image.items[itemID]) then return lowest and { { lowest, 1 } } or nil end
+    local list, at = {}, false
     for _, a in ipairs(Auctions(image, itemID)) do
-        if a[4] > 0 then list[#list + 1] = { a[4] / a[2], a[2] } end
+        local unit = a[4] > 0 and a[4] / a[2]
+        if unit and (not lowest or unit >= lowest) then
+            list[#list + 1] = { unit, a[2] }
+            at = at or unit == lowest
+        end
     end
+    if lowest and not at then list[#list + 1] = { lowest, 1 } end
     return list
 end
 
--- The items of the house's image and its searches (none without an image:
--- the categories need a full scan)
+-- The items of the house's image, its searches and its browse since
+-- (the categories need a full scan or the whole house browsed)
 local function ImageItems()
     local image = Store().image
-    if not image then return {} end
     local ids = {}
-    for itemID in pairs(image.items) do ids[itemID] = true end
+    for itemID in pairs(image and image.items or {}) do ids[itemID] = true end
     for itemID in pairs(searched[A.House()]) do ids[itemID] = true end
+    for itemID in pairs(browsed[A.House()]) do ids[itemID] = true end
     return ids
 end
 
@@ -711,7 +724,8 @@ local function BelowVendor(itemID, list)
     if not sell then return nil, false end
     if sell <= 0 then return nil, true end
     local units, cheapest = 0, nil
-    for _, l in ipairs(list) do
+    -- (none: gone since the image)
+    for _, l in ipairs(list or {}) do
         if l[1] < sell then
             units = units + l[2]
             if not cheapest or l[1] < cheapest[1] then cheapest = l end
@@ -726,13 +740,15 @@ end
 -- = it or false; weak: a replaced image's go)
 local belowMade = setmetatable({}, { __mode = "k" })
 
--- The Buy tab's "Below vendor price": the last full scan's (an item's
--- search updates its own), as browse results, those gaining the setting's
--- copper or more an item, the most an item first
+-- (none yet: the cache's key without an image)
+local NO_IMAGE = {}
+
+-- The Buy tab's "Below vendor price": the last full scan's, the house's
+-- browse since and the items' searches, as browse results, those gaining
+-- the setting's copper or more an item, the most an item first
 function A.BelowVendor()
     local list, least = {}, A.Settings().belowMin
-    local image = Store().image
-    if not image then return list end
+    local image = Store().image or NO_IMAGE
     belowMade[image] = belowMade[image] or {}
     local made = belowMade[image]
     for itemID in pairs(ImageItems()) do
@@ -793,6 +809,32 @@ local function Bargained(itemID)
         made[itemID] = list and #list > 0 and Bargain(itemID, list) or false
     end
     return made[itemID] or nil
+end
+
+-- The whole house browsed (the Buy tab's "Below vendor price" between full
+-- scans, the server allowing one in 15 minutes): each item's lowest now
+-- over the image's; all: every part of it came
+function A.BrowseHouse(results, all)
+    local house = A.House()
+    local image = Store().image or NO_IMAGE
+    -- (gear: an item's versions each a result, its lowest the cheapest)
+    local lowest = {}
+    for _, r in ipairs(results or {}) do
+        local id = r.itemKey and r.itemKey.itemID
+        if id and r.minPrice and r.minPrice > 0 then lowest[id] = math.min(lowest[id] or r.minPrice, r.minPrice) end
+    end
+    for id, price in pairs(lowest) do
+        if browsed[house][id] ~= price then
+            browsed[house][id] = price
+            if belowMade[image] then belowMade[image][id] = nil end
+            if bargained[image] then bargained[image][id] = nil end
+        end
+    end
+    if all and not browsedAll[house] then
+        browsedAll[house] = true
+        -- (those gone since the image: made again)
+        belowMade[image], bargained[image] = nil, nil
+    end
 end
 
 -- A price of the item against the last scan's bargains (else its usual
@@ -988,6 +1030,8 @@ local function FinishScan()
         RecordSales(prices, new)
         prices.image = new
         wipe(searched[A.House()])
+        wipe(browsed[A.House()])
+        browsedAll[A.House()] = nil
     end
     IF.Print("auction scan done: " .. (scan.read or 0) .. " auctions, " .. items .. " items priced.")
     scan.state, scan.byItem, scan.image, scan.owners, scan.ownerOf = "idle", nil, nil, nil, nil
@@ -1815,6 +1859,8 @@ events:SetScript("OnEvent", function(_, event, arg)
         if s then Finish(s, nil) end
         wipe(bought)
         for _, byItem in pairs(listed) do wipe(byItem) end
+        for _, byItem in pairs(browsed) do wipe(byItem) end
+        wipe(browsedAll)
         -- A scan the server hasn't answered won't be now; one being read is finished
         if scan.state == "waiting" then scan.state = "idle" end
         Changed()
