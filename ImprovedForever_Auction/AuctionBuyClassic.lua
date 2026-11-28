@@ -996,7 +996,8 @@ local function SendQuery()
         BY.Render()
         return
     end
-    -- (a category's browse instead: the house's left unfinished)
+    -- (a category's browse instead: the house's left unfinished, browsed again next time)
+    if BY.sweeping or BY.sweepMore then BY.swept = false end
     BY.sweeping, BY.sweepMore = false, false
     local main, sub, subsub = Chosen()
     local cat = subsub or sub or main
@@ -1517,8 +1518,22 @@ end
 local function Listings(itemID, listings)
     if not D or D.itemID ~= itemID then return end
     local before = D.listings[1] and D.listings[1].unit
+    local picked = not D.commodity and Auctions()[D.row]
     D.searching = false
     D.listings = listings or {}
+    -- (the pick kept on its auction, wherever it is now; gone, not by our buy: said)
+    if picked and listings and not (D.bought and D.bought.auctionID == picked.auctionID) then
+        local found
+        for i, a in ipairs(Auctions()) do
+            if a.auctionID == picked.auctionID then found = i end
+        end
+        if found then
+            D.row = found
+        elseif not D.batch and D.state == nil then
+            D.row, D.count = 1, 1
+            D.message = "The picked auction is gone"
+        end
+    end
     if not listings then D.message = "No answer from the auction house" end
     if not D.commodity then KeepVersions(D.result.itemKey, D.listings) end
     local ours = OursShown()
@@ -1698,34 +1713,30 @@ local function UnderVendor()
     return sell ~= nil and unit ~= nil and unit < sell
 end
 
--- A batch of auctions alike (an item's, not a commodity's): those at the
--- picked one's price and stack, the picked one first; D.count of them
--- bought one press each (the server takes one bid a press, a hardware
--- event, and one message at a time)
-local function Alike()
-    local list = {}
-    local auctions = Auctions()
-    local pick = auctions[D.row]
-    if not pick then return list end
-    list[1] = pick
+-- A batch of auctions alike (an item's, not a commodity's): the rows at
+-- the picked one's price and stack (of: a { unit, count }'s instead), the
+-- picked one first; D.count of them bought one press each (the server
+-- takes one bid a press, a hardware event, and one message at a time)
+local function Alike(of)
+    local auctions, rows = Auctions(), {}
+    local pick = of or auctions[D.row]
+    if not pick then return rows end
+    if not of then rows[1] = D.row end
     for i, a in ipairs(auctions) do
-        if i ~= D.row and a.unit == pick.unit and a.count == pick.count then list[#list + 1] = a end
+        if i ~= rows[1] and a.unit == pick.unit and a.count == pick.count then rows[#rows + 1] = i end
     end
-    return list
+    return rows
 end
 
 -- The batch's rows: index -> true
 local function BatchRows()
-    local rows, n = {}, 0
-    local pick = Auctions()[D.row]
-    if not pick or D.commodity then return rows end
-    for i, a in ipairs(Auctions()) do
-        if n >= (D.count or 1) then break end
-        if i == D.row or (a.unit == pick.unit and a.count == pick.count) then
-            rows[i], n = true, n + 1
-        end
+    local marked = {}
+    if D.commodity then return marked end
+    for k, i in ipairs(Alike()) do
+        if k > (D.count or 1) then break end
+        marked[i] = true
     end
-    return rows
+    return marked
 end
 
 -- A tap buys, no hold: the setting "Buy with one press", a batch's next
@@ -1759,19 +1770,13 @@ local function BuyStart()
     end
     -- (a batch going on: its next one, at the batch's price, else it ends)
     if D.batch then
-        local next
-        for i, a in ipairs(Auctions()) do
-            if a.unit == D.batch.unit and a.count == D.batch.count then
-                next = i
-                break
-            end
-        end
-        if not next then
+        local at = Alike(D.batch)[1]
+        if not at then
             D.batch, D.count = nil, 1
             D.message = "No more at that price"
             return BY.Render()
         end
-        D.row = next
+        D.row = at
     end
     -- (in "Below vendor price" nothing at or over what a vendor pays)
     if BelowVendorShown() and not UnderVendor() then
@@ -1966,14 +1971,13 @@ do
             if detail:GetParent() == buyPage then BY.detailFocus = true end
             DropQuote()
             -- (Shift + click on one alike: the batch reaches down to it, as the pad's left / right)
-            local pick, target = Auctions()[D.row], Auctions()[self.index]
-            if IsShiftKeyDown() and pick and target and target.unit == pick.unit and target.count == pick.count then
-                local n, last = 0, math.max(self.index, D.row)
-                for i, a in ipairs(Auctions()) do
-                    if i <= last and a.unit == pick.unit and a.count == pick.count then n = n + 1 end
+            if IsShiftKeyDown() and not D.commodity then
+                for k, i in ipairs(Alike()) do
+                    if i == self.index then
+                        D.count, D.state, D.message = k, nil, nil
+                        return BY.Render()
+                    end
                 end
-                D.count, D.state, D.message = n, nil, nil
-                return BY.Render()
             end
             D.row, D.state, D.message, D.count, D.batch = self.index, nil, nil, 1, nil
             BY.Render()

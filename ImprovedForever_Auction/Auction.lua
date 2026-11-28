@@ -813,16 +813,26 @@ end
 -- The whole house browsed (the Buy tab's "Below vendor price" between full
 -- scans, the server allowing one in 15 minutes): each item's lowest now
 -- over the image's; all: every part of it came
+-- Browse results by item: { [itemID] = { lowest, quantity } } (gear: an
+-- item's versions each a result, its lowest the cheapest, their quantities
+-- together)
+local function ByItem(results)
+    local items = {}
+    for _, r in ipairs(results or {}) do
+        local id = r.itemKey and r.itemKey.itemID
+        if id and r.minPrice and r.minPrice > 0 then
+            local had = items[id]
+            items[id] = { math.min(had and had[1] or r.minPrice, r.minPrice), (had and had[2] or 0) + (r.totalQuantity or 0) }
+        end
+    end
+    return items
+end
+
 function A.BrowseHouse(results, all)
     local house = A.House()
     local image = Store().image or NO_IMAGE
-    -- (gear: an item's versions each a result, its lowest the cheapest)
-    local lowest = {}
-    for _, r in ipairs(results or {}) do
-        local id = r.itemKey and r.itemKey.itemID
-        if id and r.minPrice and r.minPrice > 0 then lowest[id] = math.min(lowest[id] or r.minPrice, r.minPrice) end
-    end
-    for id, price in pairs(lowest) do
+    for id, item in pairs(ByItem(results)) do
+        local price = item[1]
         if browsed[house][id] ~= price then
             browsed[house][id] = price
             if belowMade[image] then belowMade[image][id] = nil end
@@ -1091,7 +1101,7 @@ end
 -- most PROBE_MAX lines; how often one item is answered, in its last line)
 ---------------------------------------------------------------------------
 local PROBE_MAX = 3000
-local probe       -- { started, sends, answers, gaps } while on
+local probe       -- { sends, answers, gaps, lastItem, lastAt } while on
 
 local function Log(...)
     local log = probe and IF.db.ahLog
@@ -1100,7 +1110,6 @@ local function Log(...)
     for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
     log[#log + 1] = table.concat(parts, " ")
 end
-A.Log = Log
 
 IF.AddCommand("ahprobe", function()
     if probe then
@@ -1265,9 +1274,9 @@ local function Answer(s, all, shown)
     local plain = {}
     for i, l in ipairs(all) do plain[i] = { l.unit, l.count } end
     searched[A.House()][s.itemID] = plain
-    local image = Store().image
-    if image and bargained[image] then bargained[image][s.itemID] = nil end
-    if image and belowMade[image] then belowMade[image][s.itemID] = nil end
+    local image = Store().image or NO_IMAGE
+    if bargained[image] then bargained[image][s.itemID] = nil end
+    if belowMade[image] then belowMade[image][s.itemID] = nil end
     -- (only bids up: none to buy, but not "none listed")
     local changed
     if #plain > 0 then
@@ -1404,13 +1413,9 @@ end
 -- The Buy list's results: each one's lowest and how many are up kept
 function A.RecordBrowse(results)
     local changed = false
-    for _, r in ipairs(results or {}) do
-        local key = r.itemKey
-        if key and r.minPrice and not A.Listed(key.itemID) then
-            changed = A.Browsed(key.itemID, r.minPrice, r.totalQuantity) or changed
-        end
-    end
-    if changed then Changed() end
+    for id, item in pairs(ByItem(results)) do
+        if not A.Listed(id) then changed = A.Browsed(id, item[1], item[2]) or changed end
+    end    if changed then Changed() end
 end
 
 -- The price last set by hand for an item (a unit), per house: where its
@@ -1570,6 +1575,8 @@ end
 local function UnitOf(a)
     local total = (a.buyoutAmount and a.buyoutAmount > 0) and a.buyoutAmount or a.bidAmount or 0
     local info = a.itemKey and AH.GetItemKeyInfo and AH.GetItemKeyInfo(a.itemKey)
+    -- (its info not in yet: none, asked again next update)
+    if AH.GetItemKeyInfo and not info then return 0 end
     if info and info.isCommodity then return total end
     return math.floor(total / math.max(1, a.quantity or 1))
 end
@@ -1858,6 +1865,7 @@ events:SetScript("OnEvent", function(_, event, arg)
         for _, byItem in pairs(listed) do wipe(byItem) end
         for _, byItem in pairs(browsed) do wipe(byItem) end
         wipe(browsedAll)
+        belowMade[NO_IMAGE] = nil
         -- A scan the server hasn't answered won't be now; one being read is finished
         if scan.state == "waiting" then scan.state = "idle" end
         Changed()
