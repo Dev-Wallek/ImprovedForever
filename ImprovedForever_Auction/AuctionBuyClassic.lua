@@ -17,11 +17,13 @@
 -- or the mouse over it; its prices searched again while it is up,
 -- A.Watch): its price chart (AuctionChart.lua), and for goods sold by
 -- the unit (commodities) a quantity and its cost, for the rest its
--- auctions one by one. Cross goes into it (Cross held buys: a "Hold to
+-- auctions one by one (left / right, Shift + click: how many alike, at
+-- the same price and stack, each a press). Cross goes into it (Cross held buys: a "Hold to
 -- Buy" bar, full, letting go buys; with "Buy with one press" a tap buys;
 -- a commodity dearer than its listings said is never bought; the
 -- categories' buttons still change them). In "Below vendor price" Cross
--- on a row (a click) buys its cheapest one while under a vendor's pay. Select
+-- on a row (a click) buys its cheapest one while under a vendor's pay, and
+-- nothing at or over a vendor's pay is bought there. Select
 -- searches. Circle comes
 -- back to the list, and from it closes the auction house. R3 (a click) shows / hides the tooltips (with what is
 -- worn in the item's place beside them).
@@ -1618,13 +1620,31 @@ function BY.AfterBrowse(force)
     D.message = message
 end
 
--- The pick bought at under what a vendor pays
+-- The dearest unit of qty of a commodity bought from the listings,
+-- cheapest first (nil: not that many)
+local function Dearest(qty)
+    local left = qty
+    for _, l in ipairs(D.listings or {}) do
+        local take = math.min(left, l.count - (l.own or 0))
+        if take > 0 then
+            left = left - take
+            if left <= 0 then return l.unit end
+        end
+    end
+end
+
+-- What a vendor pays for one (nil: not known yet)
+local function VendorPay()
+    return select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(D.itemID))
+end
+
+-- The pick bought at under what a vendor pays, each unit of it (a
+-- commodity's dearest of its quantity too)
 local function UnderVendor()
-    local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(D.itemID))
+    local sell = VendorPay()
     local unit
     if D.commodity then
-        local total = Cost(D.qty)
-        unit = total and total / D.qty
+        unit = Dearest(D.qty)
     else
         local a = Auctions()[D.row]
         unit = a and a.unit
@@ -1632,8 +1652,38 @@ local function UnderVendor()
     return sell ~= nil and unit ~= nil and unit < sell
 end
 
--- A tap buys, no hold: the setting "Buy with one press", or in "Below
--- vendor price" at under what a vendor pays
+-- A batch of auctions alike (an item's, not a commodity's): those at the
+-- picked one's price and stack, the picked one first; D.count of them
+-- bought one press each (the server takes one bid a press, a hardware
+-- event, and one message at a time)
+local function Alike()
+    local list = {}
+    local auctions = Auctions()
+    local pick = auctions[D.row]
+    if not pick then return list end
+    list[1] = pick
+    for i, a in ipairs(auctions) do
+        if i ~= D.row and a.unit == pick.unit and a.count == pick.count then list[#list + 1] = a end
+    end
+    return list
+end
+
+-- The batch's rows: index -> true
+local function BatchRows()
+    local rows, n = {}, 0
+    local pick = Auctions()[D.row]
+    if not pick or D.commodity then return rows end
+    for i, a in ipairs(Auctions()) do
+        if n >= (D.count or 1) then break end
+        if i == D.row or (a.unit == pick.unit and a.count == pick.count) then
+            rows[i], n = true, n + 1
+        end
+    end
+    return rows
+end
+
+-- A tap buys, no hold: the setting "Buy with one press", a batch's next
+-- one, or in "Below vendor price" at under what a vendor pays
 local function BelowVendorShown()
     local ours = detail:GetParent() == buyPage and OursShown()
     return ours and ours.list == A.BelowVendor or false
@@ -1642,7 +1692,8 @@ BY.BelowVendorShown = BelowVendorShown
 
 local function TapBuys()
     if not D then return false end
-    if S().buyTap then return true end
+    -- (a batch's next ones: its first was held)
+    if S().buyTap or D.batch then return true end
     return BelowVendorShown() and UnderVendor() or false
 end
 
@@ -1651,9 +1702,34 @@ end
 -- planned from the listings kept: dearer, it isn't bought); short of
 -- money or of that many: said, no hold
 local function BuyStart()
+    if D and D.searching and D.batch then
+        D.message = "Loading the next one... press again"
+        return BY.Render()
+    end
     if not D or D.searching or D.state == "buying" or IF.InCombat() then return end
     if Busy() and D.state ~= "confirm" then
         D.message = BUSY
+        return BY.Render()
+    end
+    -- (a batch going on: its next one, at the batch's price, else it ends)
+    if D.batch then
+        local next
+        for i, a in ipairs(Auctions()) do
+            if a.unit == D.batch.unit and a.count == D.batch.count then
+                next = i
+                break
+            end
+        end
+        if not next then
+            D.batch, D.count = nil, 1
+            D.message = "No more at that price"
+            return BY.Render()
+        end
+        D.row = next
+    end
+    -- (in "Below vendor price" nothing at or over what a vendor pays)
+    if BelowVendorShown() and not UnderVendor() then
+        D.message = "Not under a vendor's pay: not bought here"
         return BY.Render()
     end
     if D.commodity then
@@ -1736,6 +1812,7 @@ function BY.DetailRelease(name)
             local price = auction.total or auction.unit * auction.count
             D.state, D.message, D.buyingAt = "buying", "Buying...", GetTime()
             D.bought = auction
+            if (D.count or 1) > 1 and not D.batch then D.batch = { unit = auction.unit, count = auction.count } end
             AH.PlaceBid(auction.auctionID, price)
             BY.HoldDone()
         end
@@ -1759,7 +1836,7 @@ function BY.QuickBuy(result, click)
         D.message = "Loading... press again"
         return BY.Render()
     end
-    D.row, D.qty = 1, 1
+    D.row, D.qty, D.count, D.batch = 1, 1, 1, nil
     if not UnderVendor() then
         D.message = "No longer under a vendor's pay"
         return BY.Render()
@@ -1782,6 +1859,15 @@ local function Bought(what, paid, planned)
         -- (looked up again after the list's refresh, BY.AfterBrowse)
         D.state, D.searching, D.afterBrowse = nil, true, GetTime()
         D.message = "|cff5fd35fBought " .. what .. "|r"
+        -- (a batch: one fewer to go, the next a press away)
+        if D.batch then
+            D.count = D.count - 1
+            if D.count < 1 then
+                D.batch, D.count = nil, 1
+            else
+                D.message = "|cff5fd35fBought " .. what .. ":|r " .. D.count .. " more at that price, Cross buys the next"
+            end
+        end
     end
 end
 
@@ -1833,7 +1919,17 @@ do
             if not (D and self.index) or D.state == "buying" then return end
             if detail:GetParent() == buyPage then BY.detailFocus = true end
             DropQuote()
-            D.row, D.state, D.message = self.index, nil, nil
+            -- (Shift + click on one alike: the batch reaches down to it, as the pad's left / right)
+            local pick, target = Auctions()[D.row], Auctions()[self.index]
+            if IsShiftKeyDown() and pick and target and target.unit == pick.unit and target.count == pick.count then
+                local n, last = 0, math.max(self.index, D.row)
+                for i, a in ipairs(Auctions()) do
+                    if i <= last and a.unit == pick.unit and a.count == pick.count then n = n + 1 end
+                end
+                D.count, D.state, D.message = n, nil, nil
+                return BY.Render()
+            end
+            D.row, D.state, D.message, D.count, D.batch = self.index, nil, nil, 1, nil
             BY.Render()
         end)
         BY.Hover(r, function(self)
@@ -1997,7 +2093,10 @@ function HoldPrice()
         return total and A.Money(total) or "not that many"
     end
     local a = Auctions()[D.row]
-    return a and A.Money(a.total or a.unit * a.count) or nil
+    if not a then return nil end
+    local price = A.Money(a.total or a.unit * a.count)
+    -- (a batch: one a press)
+    return (D.count or 1) > 1 and ("1 of " .. D.count .. ": " .. price) or price
 end
 
 -- The item's screen has the pad: gone into (beside the list), or in
@@ -2081,11 +2180,12 @@ local function RenderDetail()
         dQtyEdit:Hide()
         local auctions = Auctions()
         D.row = math.max(1, math.min(D.row, math.max(1, #auctions)))
+        local batch = BatchRows()
         -- (as many rows as fit between the prices and the hold box)
         -- (from under the prices' line, its "more above" line kept, down to
         -- the hold box, a message's line kept only when there is one, and
         -- the "more below" line)
-        local bottom = 12 + 34 + 6 + ((D.message and D.message ~= "") and 16 or 0) + 16
+        local bottom = 12 + 34 + 6 + (((D.message and D.message ~= "") or (Mouse() and #Alike() > 1)) and 16 or 0) + 16
         local infoBottom, detailBottom = dInfo:GetBottom(), detail:GetBottom()
         local room
         if infoBottom and detailBottom then
@@ -2136,13 +2236,16 @@ local function RenderDetail()
                     gain = gainText and { gainText, gainColor },
                 })
                 -- (beside the list, not gone into: no pick shown; with the
-                -- mouse it's clicked, always shown)
-                r.focus:SetShown(on and (DetailActive() or Mouse()))
-                r.focus:SetVertexColor(fr, fg, fb)
+                -- mouse it's clicked, always shown; the batch's others dimmed)
+                local inBatch = batch[top + i - 1]
+                r.focus:SetShown((on or inBatch) and (DetailActive() or Mouse()) or false)
+                r.focus:SetVertexColor(fr, fg, fb, on and 1 or 0.45)
             end
         end
     end
-    dStatus:SetText(D.message or "")
+    local several = not D.message and Mouse() and not D.commodity and #Alike() > 1
+    dStatus:SetText(D.message or several and ("|cff9d917aShift + click one at the same price: buy several ("
+        .. (D.count or 1) .. "/" .. #Alike() .. ")|r") or "")
     dRefresh:SetShown(Mouse())
     local buying = D.state == "buying"
     dRefresh:SetText(buying and "Loading..." or "Refresh")
@@ -2284,7 +2387,8 @@ local function DetailHints(onBuy)
     local move = D.commodity
         and (Glyph("DPAD_LR") .. " 1   " .. Glyph("DPAD_UD") .. " 5   "
             .. (onBuy and "" or (Glyph("LT") .. " " .. Glyph("RT") .. " 20   ")))
-        or (Glyph("DPAD_UD") .. " Auction   ")
+        or (Glyph("DPAD_UD") .. " Auction   "
+            .. (#Alike() > 1 and (Glyph("DPAD_LR") .. " Amount " .. (D.count or 1) .. "/" .. #Alike() .. "   ") or ""))
     local buying = D.state == "buying"
     return Glyph("A") .. (buying and " Buying...   " or TapBuys() and " Buy   " or " Hold to Buy   ") .. move
         .. Glyph("X") .. (buying and " Loading...   " or " Refresh   ")
@@ -2468,6 +2572,10 @@ function DetailPress(name, fast, stay)
         D.state, D.quote, D.message = nil, nil, nil
     elseif not D.commodity and (name == "UP" or name == "DOWN") then
         D.row = D.row + (name == "UP" and -1 or 1)
+        D.state, D.message, D.count, D.batch = nil, nil, 1, nil
+    elseif not D.commodity and (name == "LEFT" or name == "RIGHT") then
+        -- (how many alike to buy, one press each)
+        D.count = math.max(1, math.min(#Alike(), (D.count or 1) + (name == "RIGHT" and 1 or -1) * (fast and 5 or 1)))
         D.state, D.message = nil, nil
     else
         return false
