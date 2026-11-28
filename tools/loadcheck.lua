@@ -1459,8 +1459,10 @@ local CHECKS = {
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
         local AH, clock = C_AuctionHouse, time
-        local saved, owned = AH.GetOwnedAuctions, {}
+        local saved, owned, keyInfo, savedInfo = AH.GetOwnedAuctions, {}, { [-2] = { isCommodity = false } },
+            AH.GetItemKeyInfo
         AH.GetOwnedAuctions = function() return owned end
+        AH.GetItemKeyInfo = function(key) return keyInfo[key.itemID] end
         local T = clock()
         local function List(at, list)
             time = function() return at end
@@ -1502,11 +1504,19 @@ local CHECKS = {
             local units, copper = 0, 0
             for _, d in pairs(A.OwnSoldDays(-2)) do units, copper = units + d[1], copper + d[2] end
             assert(units == 5 and copper == 500, "sold for: " .. units .. " for " .. copper)
+            -- (a commodity seen before its info is in: no price kept then; a unit's once in)
+            local function Goods(qty) return { auctionID = 9, itemKey = { itemID = -12 }, quantity = qty,
+                timeLeftSeconds = 7200, buyoutAmount = 30 } end
+            List(T + 3000, { Auction(1, 2, 4000), Goods(4) })
+            keyInfo[-12] = { isCommodity = true }
+            List(T + 3010, { Auction(1, 2, 3990), Goods(3) })
+            assert(select(5, A.Own(-12)) == 30, "a commodity's price divided by its quantity: "
+                .. tostring(select(5, A.Own(-12))))
         end)
-        time, AH.GetOwnedAuctions = clock, saved
+        time, AH.GetOwnedAuctions, AH.GetItemKeyInfo = clock, saved, savedInfo
         fire("AUCTION_HOUSE_CLOSED")
         local prices = A.Store()
-        prices.own, prices.mine = nil, nil
+        prices.own, prices.mine, prices.mineSold = nil, nil, nil
         if not ok then error(err, 0) end
     end },
     -- (a search by a gear's browse key keeps its prices, without an auction bought this visit)
@@ -1568,8 +1578,10 @@ local CHECKS = {
             A.Search(-6, true, nil, function(l) c = l end)
             A.Search(-5, true, nil, function() end)
             assert(c == nil, "a replaced search left hanging")
-            A.RecordBrowse({ { itemKey = { itemID = -4 }, minPrice = 70, totalQuantity = 2 } })
-            assert(select(2, A.Latest(-4)) == 70, "the Buy list's lowest not kept")
+            -- (gear: a result per version, the cheapest its lowest)
+            A.RecordBrowse({ { itemKey = { itemID = -4 }, minPrice = 70, totalQuantity = 2 },
+                { itemKey = { itemID = -4, itemLevel = 5 }, minPrice = 90, totalQuantity = 1 } })
+            assert(select(2, A.Latest(-4)) == 70, "the Buy list's lowest not kept: " .. tostring(select(2, A.Latest(-4))))
         end)
         AH.HasFullCommoditySearchResults, AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo,
             AH.IsThrottledMessageSystemReady = unpack(saved)
@@ -1599,11 +1611,26 @@ local CHECKS = {
             assert(not Has(-3) and Has(-2) and Has(-2).minPrice == 40 and Has(-4), "browsed: dearer or new")
             A.BrowseHouse({ { itemKey = { itemID = -3 }, minPrice = 150 }, { itemKey = { itemID = -2 }, minPrice = 40 } }, true)
             assert(not Has(-4), "gone since, all browsed: still listed")
+            -- (no image yet: browsed, then searched dearer, it goes)
+            A.Store().image = nil
+            A.BrowseHouse({ { itemKey = { itemID = -5 }, minPrice = 40 } })
+            assert(Has(-5), "browsed without an image: not listed")
+            local saved = { AH.HasFullCommoditySearchResults, AH.GetNumCommoditySearchResults,
+                AH.GetCommoditySearchResultInfo, AH.IsThrottledMessageSystemReady }
+            AH.IsThrottledMessageSystemReady = function() return true end
+            AH.HasFullCommoditySearchResults = function() return true end
+            AH.GetNumCommoditySearchResults = function() return 1 end
+            AH.GetCommoditySearchResultInfo = function() return { unitPrice = 150, quantity = 1, auctionID = 1 } end
+            A.Search(-5, true, nil, function() end)
+            fire("COMMODITY_SEARCH_RESULTS_UPDATED", -5)
+            AH.HasFullCommoditySearchResults, AH.GetNumCommoditySearchResults, AH.GetCommoditySearchResultInfo,
+                AH.IsThrottledMessageSystemReady = unpack(saved)
+            assert(not Has(-5), "searched dearer without an image: still listed")
         end)
         CI.GetItemInfo, AH.MakeItemKey = getInfo, makeKey
         fire("AUCTION_HOUSE_CLOSED")
         A.Store().image = nil
-        for id = -4, -2 do A.Store().items[id] = nil end
+        for id = -5, -2 do A.Store().items[id] = nil end
         if not ok then error(err, 0) end
     end },
     -- (the Destroy panel's press unbound: only the press goes, the panel stays on)

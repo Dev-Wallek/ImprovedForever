@@ -6,7 +6,7 @@
 -- list again; Square held cancels: a "Hold to Cancel" bar fills while
 -- held (the row says what cancelling costs; the deposit is lost), and once full letting go
 -- cancels (the server wants a hardware event: the release is one).
--- Triangle looks again; the picked one's tooltip beside the window.
+-- The picked one's tooltip beside the window.
 -- (the framed window, its side tabs, dark panels and card rows)
 local IF = ImprovedForever
 

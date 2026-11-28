@@ -541,22 +541,27 @@ local function Step(price)
     return step
 end
 
+-- Still the item picked (the bags read again since: a new entry, the same key)
+local function Picked(e)
+    return P ~= nil and P.entry.key == e.key
+end
+
 -- The picked item's listings in (its search's, or its live refresh's)
 local function Listings(e, listings)
-    if not P or P.entry ~= e then return end
+    if not Picked(e) then return end
     P.listings = listings or P.listings
     P.lowestNow = P.listings and P.listings[1] and P.listings[1].unit
     Suggest()
     BY.Render()
 end
 
--- Its prices kept live once its search is in (A.Watch), not while a post
+-- Its prices kept live once its first search is over (A.Watch), not while a post
 -- is held or asked, the keyboard is up or the page is away
 local function Watch(e)
     P.watch = A.Watch({ itemID = e.itemID, commodity = e.commodity, itemLevel = e.itemLevel,
         fn = function(listings) Listings(e, listings) end,
         paused = function()
-            return not (P and P.entry == e) or P.holdStart ~= nil or P.pending ~= nil or BY.typing
+            return not Picked(e) or P.holdStart ~= nil or P.pending ~= nil or BY.typing
                 or not (f and f:IsVisible()) or IF.AuctionConfirm.IsShown()
         end })
 end
@@ -565,11 +570,12 @@ local function Search(retried)
     local e = P.entry
     P.searching, P.pending, P.tried = true, nil, true
     A.Search(e.itemID, e.commodity, e.itemLevel, function(listings)
-        if not P or P.entry ~= e then return end
+        if not Picked(e) then return end
         -- (no answer in time: asked once more before giving up on live prices)
         if not listings and not retried then return Search(true) end
         P.searching, P.searched = false, true
-        if listings then Watch(e) end
+        -- (kept live even after no answer: the next one may come)
+        Watch(e)
         Listings(e, listings)
         if not listings then
             P.warn = "No answer from the auction house: prices from history"
