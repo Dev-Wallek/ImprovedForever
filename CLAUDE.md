@@ -194,6 +194,9 @@ manager or SmartNavigation code, or debugging `ADDON_ACTION_BLOCKED` /
 forbidden, read `docs/taint.md`: how to debug one, the taint sources found
 so far, and the only exceptions to the rules above.
 
+## Secure buttons
+- A secure action button acts on a release only with the attribute `useOnKeyDown` false; otherwise the game's ActionButtonUseKeyDown decides, and a release under it does nothing.
+
 ## Checks
 - `luajit -bl <file>` for syntax.
 - `luajit -bl <file> | grep -oE 'GGET.*"[A-Za-z_]+"'` for stray globals.
