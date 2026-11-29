@@ -13,6 +13,7 @@
 
 Module.lua
 Journal.lua
+Ledger.lua
 JournalPeople.lua
 JournalVoice.lua
 JournalWriter.lua
@@ -80,4 +81,5 @@ Book/Features/Quests/Card.lua
 Book/Features/Foes/Card.lua
 Book/BookData.lua
 Book/BookPages.lua
+Book/LedgerPage.lua
 Book/BookPad.lua

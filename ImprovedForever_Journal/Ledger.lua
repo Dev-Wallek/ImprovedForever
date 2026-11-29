@@ -1,0 +1,307 @@
+-- The ledger: what the days earned and where, told on the book's Ledger
+-- page (Book/LedgerPage.lua). Journal.lua hands it what it reads (L.Loot,
+-- L.Money, L.Moved, L.Tick); it keeps, in each day of the journal:
+--   day.ledger = { p = { [zone] = { [sub or ""] = { s (seconds), c (coin
+--     looted), i = { [itemID] = count looted } } } },
+--     u = { [itemID] = { best, vendor } } (a unit's worth, frozen the first
+--     time it is known that day), sell, sale, trade, mail (money earned by
+--     selling: a vendor, the auction house, a trade, a letter from someone
+--     not ours), quest (quests' money), spent }
+-- and beside the days (IF.charDB.journal.ledger) the run going on and the
+-- place it is in now, each { from, last, s, c, i, sales, quest, spent }
+-- (and the place's zone, sub). A unit's worth: `best` the auction house's
+-- latest price after its cut where that is more than a vendor pays, else
+-- the vendor's; one never priced there yet is worth the vendor's for now
+-- and frozen once the auction house has priced it. Loot is what is looted
+-- (any quality, gathered and fished too), never quest rewards, purchases
+-- or what comes by mail.
+local IF = ImprovedForever
+local J = IF.Journal
+
+local L = {}
+J.Ledger = L
+
+local RUN_GAP = 300            -- away longer than this: a new run (as the journal's sessions)
+
+local function On() return J.On("loot") end
+
+local function ItemInfo(id)
+    if C_Item and C_Item.GetItemInfo then return C_Item.GetItemInfo(id) end
+    return GetItemInfo(id)
+end
+
+-- A unit's worth now: vendor, best, and whether that is final (frozen):
+-- nil while the game hasn't sent the item's data
+local function Worth(id)
+    local _, _, quality, _, _, _, _, _, _, _, vendor, _, _, bind = ItemInfo(id)
+    if vendor == nil then return nil end
+    local A = IF.Auction
+    -- (grey, bound on pickup, quest items: no auction house for them)
+    if not A or quality == 0 or bind == 1 or bind == 4 then return vendor, vendor, true end
+    local _, _, now = A.Latest(id)
+    if not now then return vendor, vendor, false end
+    return vendor, math.max(vendor, math.floor(now * (1 - A.Cut()))), true
+end
+
+-- A day's ledger (today's made when asked)
+local function Book(day)
+    if not day.ledger then day.ledger = { p = {}, u = {} } end
+    return day.ledger
+end
+
+-- A unit's worth on a day: best, vendor, rough (not final yet)
+function L.Unit(day, id)
+    local led = Book(day)
+    local u = led.u[id]
+    if u then return u[1], u[2], false end
+    local vendor, best, final = Worth(id)
+    if not vendor then return 0, 0, true end
+    if final then led.u[id] = { best, vendor } end
+    return best, vendor, not final
+end
+
+local function Store()
+    J.Day()
+    local db = IF.charDB.journal
+    db.ledger = db.ledger or {}
+    return db.ledger
+end
+
+local function NewRun() return { from = time(), last = time(), s = 0, c = 0, i = {}, sales = 0, quest = 0, spent = 0 } end
+
+-- The run going on and the place now (a new place when it changed, a
+-- new run after a while away)
+local function Live()
+    local st = Store()
+    local now = time()
+    if not st.run or now - st.run.last > RUN_GAP then st.run, st.here = NewRun(), nil end
+    st.run.last = now
+    local zone, sub = J.Zone() or "?", J.Sub() or ""
+    local here = st.here
+    if not here or here.zone ~= zone or here.sub ~= sub or now - here.last > RUN_GAP then
+        here = NewRun()
+        here.zone, here.sub = zone, sub
+        st.here = here
+    end
+    here.last = now
+    return st.run, here
+end
+
+-- Where the player is today: its place's record
+local function Place()
+    local led = Book(J.Day())
+    local zone, sub = J.Zone() or "?", J.Sub() or ""
+    led.p[zone] = led.p[zone] or {}
+    local rec = led.p[zone][sub]
+    if not rec then
+        rec = { s = 0, c = 0, i = {} }
+        led.p[zone][sub] = rec
+    end
+    return rec
+end
+
+function L.Tick(seconds)
+    if not On() then return end
+    local run, here = Live()
+    run.s, here.s = run.s + seconds, here.s + seconds
+    local rec = Place()
+    rec.s = rec.s + seconds
+end
+
+function L.Loot(id, count)
+    if not On() then return end
+    local run, here = Live()
+    local rec = Place()
+    for _, t in ipairs({ run.i, here.i, rec.i }) do t[id] = (t[id] or 0) + count end
+    -- (its worth frozen now, if known)
+    L.Unit(J.Day(), id)
+end
+
+-- One of our own characters (the core's list of them, on this realm)
+local function Ours(name)
+    local GD = IF.GameData
+    if type(name) ~= "string" or not (GD and GD.AltSkills) then return false end
+    name = name:match("^[^-]+")
+    for _, c in ipairs(GD.AltSkills()) do
+        if c.name == name then return true end
+    end
+    return false
+end
+
+local SALE = { sell = "sell", sale = "sale", trade = "trade", letter = "mail", mail = "mail" }
+
+-- Money booked by where it came from (k = -1 takes it back)
+local function Count(amount, src, who, k)
+    local led = Book(J.Day())
+    local run, here = Live()
+    if amount < 0 then
+        -- (gold sent to one of ours: not spent)
+        if src == "postage" and Ours(who) then return end
+        led.spent = (led.spent or 0) - amount * k
+        run.spent, here.spent = run.spent - amount * k, here.spent - amount * k
+    elseif src == "coin" then
+        local rec = Place()
+        rec.c = rec.c + amount * k
+        run.c, here.c = run.c + amount * k, here.c + amount * k
+    elseif src == "quest" then
+        led.quest = (led.quest or 0) + amount * k
+        run.quest, here.quest = run.quest + amount * k, here.quest + amount * k
+    elseif SALE[src] and not ((src == "letter" or src == "mail") and Ours(who)) then
+        local key = SALE[src]
+        led[key] = (led[key] or 0) + amount * k
+        run.sales, here.sales = run.sales + amount * k, here.sales + amount * k
+    end
+end
+
+-- A change in money: amount (+ earned, - spent), its source (Journal.lua's
+-- money sources) and who it was with (a letter's sender, a letter's addressee)
+function L.Money(amount, src, who)
+    if On() then Count(amount, src, who, 1) end
+end
+
+-- What a change in money was for, said after it was booked
+function L.Moved(amount, src, who, toSrc, toWho)
+    if not On() then return end
+    Count(amount, src, who, -1)
+    Count(amount, toSrc, toWho, 1)
+end
+
+-- A new run, from now
+function L.Restart()
+    local st = Store()
+    st.run, st.here = nil, nil
+    Live()
+end
+
+---------------------------------------------------------------------------
+-- Read back, for the page
+---------------------------------------------------------------------------
+
+-- Items { [id] = count } worth on `day`: best, vendor, rough
+local function ItemsWorth(day, items)
+    local best, vendor, rough = 0, 0, false
+    for id, n in pairs(items) do
+        local b, v, r = L.Unit(day, id)
+        best, vendor, rough = best + b * n, vendor + v * n, rough or r
+    end
+    return best, vendor, rough
+end
+
+-- A run's sums (the run, or the place now): { s, from, coin, best, vendor
+-- (each with the coin), sales, quest, spent, rough, zone, sub }
+local function Sums(r)
+    local best, vendor, rough = ItemsWorth(J.Day(), r.i)
+    return { s = r.s, from = r.from, coin = r.c, best = best + r.c, vendor = vendor + r.c, sales = r.sales,
+        quest = r.quest, spent = r.spent, rough = rough, zone = r.zone, sub = r.sub ~= "" and r.sub or nil }
+end
+
+-- The run going on and the place now, each Sums
+function L.Live()
+    local run, here = Live()
+    return Sums(run), Sums(here)
+end
+
+-- Per hour, over `seconds` (nil under a minute)
+function L.PerHour(value, seconds)
+    if not seconds or seconds < 60 then return nil end
+    return math.floor(value * 3600 / seconds)
+end
+
+local function PlaceSums(day, zone, sub, rec)
+    local best, vendor, rough = ItemsWorth(day, rec.i)
+    return { zone = zone, sub = sub ~= "" and sub or nil, s = rec.s, coin = rec.c, best = best + rec.c,
+        vendor = vendor + rec.c, rough = rough, items = rec.i }
+end
+
+local function ByBest(a, b)
+    if a.best ~= b.best then return a.best > b.best end
+    return (a.sub or a.zone) < (b.sub or b.zone)
+end
+
+-- A day's ledger read back, or nil: { places = { zone's sums, subs = {
+-- sub's sums } } (the most looted first), best, vendor, coin, s, rough,
+-- sell, sale, trade, mail, sales, quest, spent }
+function L.Day(key)
+    local day = J.Day(key)
+    if not (day and day.ledger) then return nil end
+    local led = day.ledger
+    local out = { places = {}, best = 0, vendor = 0, coin = 0, s = 0, rough = false, sell = led.sell or 0,
+        sale = led.sale or 0, trade = led.trade or 0, mail = led.mail or 0, quest = led.quest or 0,
+        spent = led.spent or 0 }
+    out.sales = out.sell + out.sale + out.trade + out.mail
+    for zone, subs in pairs(led.p) do
+        local z = { zone = zone, subs = {}, best = 0, vendor = 0, coin = 0, s = 0, rough = false, items = {} }
+        for sub, rec in pairs(subs) do
+            local p = PlaceSums(day, zone, sub, rec)
+            z.subs[#z.subs + 1] = p
+            z.best, z.vendor, z.coin, z.s = z.best + p.best, z.vendor + p.vendor, z.coin + p.coin, z.s + p.s
+            z.rough = z.rough or p.rough
+            for id, n in pairs(rec.i) do z.items[id] = (z.items[id] or 0) + n end
+        end
+        table.sort(z.subs, ByBest)
+        out.places[#out.places + 1] = z
+        out.best, out.vendor, out.coin, out.s = out.best + z.best, out.vendor + z.vendor, out.coin + z.coin, out.s + z.s
+        out.rough = out.rough or z.rough
+    end
+    table.sort(out.places, ByBest)
+    return out
+end
+
+-- The days with a ledger, the newest first
+function L.Days()
+    local keys = {}
+    for _, key in ipairs(J.Days()) do
+        if J.Day(key).ledger then keys[#keys + 1] = key end
+    end
+    return keys
+end
+
+-- Every place (zone and sub) over every day, summed: { zone, sub, s,
+-- coin, best, vendor, rough, days, items = { [id] = { n, best, vendor } } }
+function L.Places()
+    local all = {}
+    for _, key in ipairs(L.Days()) do
+        local day = J.Day(key)
+        for zone, subs in pairs(day.ledger.p) do
+            for sub, rec in pairs(subs) do
+                local id = zone .. "\0" .. sub
+                local p = all[id]
+                if not p then
+                    p = { zone = zone, sub = sub ~= "" and sub or nil, s = 0, coin = 0, best = 0, vendor = 0, rough = false,
+                        days = {}, items = {} }
+                    all[id] = p
+                end
+                local one = PlaceSums(day, zone, sub, rec)
+                p.s, p.coin, p.best, p.vendor = p.s + one.s, p.coin + one.coin, p.best + one.best, p.vendor + one.vendor
+                p.rough = p.rough or one.rough
+                p.days[#p.days + 1] = { key = key, best = one.best, s = one.s }
+                for item, n in pairs(rec.i) do
+                    local b, v = L.Unit(day, item)
+                    local it = p.items[item] or { n = 0, best = 0, vendor = 0 }
+                    it.n, it.best, it.vendor = it.n + n, it.best + b * n, it.vendor + v * n
+                    p.items[item] = it
+                end
+            end
+        end
+    end
+    local list = {}
+    for _, p in pairs(all) do list[#list + 1] = p end
+    return list
+end
+
+-- Items { [id] = count } on `key`'s day, the most worth first, `max` of
+-- them: { { id, n, best, vendor } }
+function L.TopItems(key, items, max)
+    local day = J.Day(key)
+    local list = {}
+    for id, n in pairs(items) do
+        local b, v = L.Unit(day, id)
+        list[#list + 1] = { id = id, n = n, best = b * n, vendor = v * n }
+    end
+    table.sort(list, function(a, b)
+        if a.best ~= b.best then return a.best > b.best end
+        return a.id < b.id
+    end)
+    for i = #list, max + 1, -1 do list[i] = nil end
+    return list
+end

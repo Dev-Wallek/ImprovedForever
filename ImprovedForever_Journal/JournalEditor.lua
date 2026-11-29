@@ -96,7 +96,7 @@ local ITEMS = {
     Item({
         key = "loot", group = "kept", label = "Loot, gold and crafting",
         tip = "The items you looted (of the quality below or better), the gold earned and spent, what you made,"
-            .. " your profession skills and the recipes learned.",
+            .. " your profession skills and the recipes learned. The Ledger page counts only while this is on.",
     }, OnOff(function() return S().loot end, function(on) S().loot = on end, "Loot, gold and crafting")),
     Item({
         key = "minQuality", group = "kept", label = "Loot kept",

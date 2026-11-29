@@ -1,7 +1,7 @@
 -- Journal: what the character does, kept a day at a time (this file), then
 -- written as a diary (JournalWriter.lua) and read in a book
 -- (Book/: Social Diary's look, our days). Kept per character, IF.charDB.journal:
---   { v = 1, days = { ["YYYY-MM-DD"] = day } }
+--   { v = 1, days = { ["YYYY-MM-DD"] = day }, ledger (Ledger.lua's run) }
 --   day = { events = { { t, rm, k, ... } }, sessions = { { from, to, rfrom, rto } },
 --     stats = { levelFrom, levelTo, xp, kills, deaths, quests, played,
 --     money = { earned, spent }, foes = { [name] = count }, foeKinds (how many
@@ -97,6 +97,7 @@ local function On(group)
     local s = J.Settings()
     return s.enabled and (group == nil or s[group])
 end
+J.On = On
 
 ---------------------------------------------------------------------------
 -- The store
@@ -173,6 +174,7 @@ local function Sub()
     local sub = GetSubZoneText and GetSubZoneText() or ""
     return sub ~= "" and sub or nil
 end
+J.Zone, J.Sub = Zone, Sub
 
 local added = {}                -- fn(event): told of each event as it's kept
 function J.OnAdd(fn) added[#added + 1] = fn end
@@ -244,7 +246,7 @@ end
 function J.Clear()
     local db = Store()
     wipe(db.days)
-    db.people = nil
+    db.people, db.ledger = nil, nil
     if J.People then J.People.Clear() end
     Changed()
 end
@@ -743,6 +745,7 @@ local function Looted(msg)
         lastPushed = { id = id, at = GetTime() }
     end
     local count = tonumber(msg:match("|rx(%d+)")) or 1
+    if kind == "loot" and not pushed and not open.mail then J.Ledger.Loot(id, count) end
     if kind == "loot" and (quality or 0) < (J.Settings().minQuality or 2) then return end
     -- (the same item again today: counted on its line)
     local same = Last(kind, function(e) return e.item == id end)
@@ -801,6 +804,7 @@ function J.Claim(src, amount)
     if last and last.k == "money" and last.src == "other" and time() - last.t <= 2
         and (not amount or last.amount == amount) then
         table.remove(events)
+        J.Ledger.Moved(last.amount, last.src, last.from, src)
         Absorb(src, last.amount)
         return Changed()
     end
@@ -817,6 +821,7 @@ local function MoneyChanged()
     local m = J.Day().stats.money
     if delta > 0 then m.earned = m.earned + delta else m.spent = m.spent - delta end
     local h = Source(delta > 0)
+    J.Ledger.Money(delta, h.src, h.from or h.to)
     if h == hint then
         -- (a hint says what one change was for: each letter taken says so again)
         hint = nil
@@ -902,6 +907,7 @@ local function MailMoney(m, amount)
         if e.k == "money" and time() - e.t <= 5 and e.amount == amount then
             -- (said already, by the money's own hook: as it is)
             if e.src ~= "mail" then return end
+            J.Ledger.Moved(amount, e.src, e.from, src, kind == "letter" and m.from or nil)
             e.src, e.from, e.what = src, kind == "letter" and m.from or nil, what and { what } or e.what
             return Changed()
         end
@@ -971,7 +977,7 @@ local function Sending(to, subject)
     sending = { to = to, subject = not Secret(subject) and subject or nil,
         money = not Secret(money) and money > 0 and money or nil, items = items, at = GetTime() }
     -- (the money that leaves with it: the letter's, not a line of its own)
-    Hint({ src = "postage" })
+    Hint({ src = "postage", to = to })
 end
 
 local WINDOWS = {
@@ -1286,6 +1292,7 @@ local function Tick()
     local s = J.Day().stats
     s.played = (s.played or 0) + TICK
     if here then s.zones[here] = (s.zones[here] or 0) + TICK end
+    J.Ledger.Tick(TICK)
     s.levelTo = math.max(s.levelTo or 0, UnitLevel("player") or 0)
     if IsMounted and IsMounted() then s.mounted = (s.mounted or 0) + TICK end
     if IsSwimming and IsSwimming() then s.swum = (s.swum or 0) + TICK end

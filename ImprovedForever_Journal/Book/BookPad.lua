@@ -6,7 +6,8 @@
 -- buttons on the page). The D-pad: up / down the days (or the people),
 -- left / right the open day's pages (with the mouse the wheel, or the page
 -- arrows in its corners); L1 / R1 the ribbons; Cross on
--- a companion reads the last day we met. Never in combat. The Journal's
+-- a companion reads the last day we met; the Ledger's own buttons are its
+-- page's (LedgerPage.lua). Never in combat. The Journal's
 -- entry points: IF.JournalBook.Open(key), .Toggle().
 local addonName, ns = ...
 local IF = ImprovedForever
@@ -24,7 +25,8 @@ function BP.PadOn()
     return IF.Input.Pad() and focus == "ours" and panel and panel:IsShown()
 end
 
-local VIEWS = { "journey", "people" }
+local LP = ns.LedgerPage
+local VIEWS = { "ledger", "journey", "people" }
 
 local function View() return ns.UI.JournalView() end
 
@@ -54,12 +56,14 @@ end
 
 local function Hints()
     local defs = {}
-    if View() == "people" then
+    if View() == "ledger" then
+        LP.Hints(defs)
+    elseif View() == "people" then
         defs[#defs + 1] = { "PAD1", "A", "Last Day Met", pad = true }
     else
         defs[#defs + 1] = { { "PADDLEFT", "PADDRIGHT" }, { "LEFT", "RIGHT" }, "Turn the Page", pad = true }
     end
-    defs[#defs + 1] = { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, View() == "people" and "Diary" or "Companions", pad = true }
+    defs[#defs + 1] = { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "Pages", pad = true }
     local hint = switch and switch:Hint()
     if hint then defs[#defs + 1] = hint end
     -- (the pad's own: with the mouse, the book's close button in its corner)
@@ -73,7 +77,9 @@ local function Render()
     IF.Focus.Glow(panel, ours)
     if ours then SetHints(Hints()) else legend:Hide() end
     -- (the cursor on the picked row follows the pad)
-    if View() == "people" then
+    if View() == "ledger" then
+        LP.Draw()
+    elseif View() == "people" then
         if BP.people.listFrame then BP.people.listFrame:Refresh() end
     elseif BP.diary.list then
         BP.diary.list:Refresh()
@@ -86,7 +92,7 @@ BP.RenderPad = Render
 ---------------------------------------------------------------------------
 local KEYS = {
     PADDUP = "UP", PADDDOWN = "DOWN", PADDLEFT = "LEFT", PADDRIGHT = "RIGHT",
-    PAD1 = "A", PAD2 = "B", PADLSHOULDER = "LB", PADRSHOULDER = "RB",
+    PAD1 = "A", PAD2 = "B", PAD3 = "X", PAD4 = "Y", PADLSHOULDER = "LB", PADRSHOULDER = "RB",
     PADLTRIGGER = "LT", PADRTRIGGER = "RT",
 }
 
@@ -108,6 +114,7 @@ local function Press(name, down)
         return
     end
     if not down then return end
+    if View() == "ledger" and LP.Press(name) then return Render() end
     local people = View() == "people"
     if name == "UP" or name == "DOWN" then
         local step = name == "UP" and -1 or 1
@@ -246,11 +253,11 @@ end)
 ---------------------------------------------------------------------------
 -- The Journal's entry points
 ---------------------------------------------------------------------------
--- key: a day ("YYYY-MM-DD") to open at; nil: as it was left
+-- key: a day ("YYYY-MM-DD") to open the Diary at; nil: the Ledger
 function JB.Open(key)
     if IF.InCombat() then return IF.Print("Not in combat.") end
     if key then BP.diary.open, BP.diary.leaf = key, 1 end
-    J.view = "journey"
+    J.view = key and "journey" or "ledger"
     ns.UI.ShowJournal()
     if key then BP.OpenDay(key, true) end
 end
@@ -258,6 +265,7 @@ end
 function JB.Toggle()
     if panel and panel:IsShown() then return Close() end
     if IF.InCombat() then return IF.Print("Not in combat.") end
+    J.view = "ledger"
     ns.UI.ShowJournal()
 end
 
