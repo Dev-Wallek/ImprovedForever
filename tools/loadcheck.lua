@@ -1102,10 +1102,13 @@ local CHECKS = {
         end
         days(100, 100, 100, 112)
         assert(A.TrendText(1):find("rising +12%", 1, true), "rising")
+        assert(A.TrendText(1, true) == "|cff5fd35f+12%|r", "short rising: " .. A.TrendText(1, true))
         days(100, 90, 110, 92)
         assert(A.TrendText(1):find("falling -8%", 1, true), "falling")
+        assert(A.TrendText(1, true) == "|cffff5f5f-8%|r", "short falling: " .. A.TrendText(1, true))
         days(100, 100, 100, 104)
         assert(A.TrendText(1):find("steady +4%", 1, true), "within 5%")
+        assert(A.TrendText(1, true) == "|cff9d917a+4%|r", "short steady: " .. A.TrendText(1, true))
         days(100, 100, 150)
         assert(A.TrendText(1) == nil, "too few days")
         A.History = history
@@ -1657,6 +1660,21 @@ local CHECKS = {
             local idle = not A.buying()
             GetTime = getTime
             assert(idle, "no buy near, the house still kept")
+            -- (one row holding 5 at its price: the amount reaches into it, a buy takes one off it)
+            DT.Close(true)
+            AH.GetNumItemSearchResults = function() return 1 end
+            AH.GetItemSearchResultInfo = function()
+                return { buyoutAmount = 50, quantity = 5, auctionID = 500, itemKey = key }
+            end
+            DT.OpenResult({ itemKey = key })
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            D = DT.Get()
+            DT.Press("RIGHT")
+            DT.Press("RIGHT")
+            assert(D.count == 3, "the amount not in the row: " .. tostring(D.count))
+            DT.Press("A")
+            fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 500)
+            assert(#D.listings == 1 and D.listings[1].count == 4, "the row gone after one of five bought")
         end)
         GetTime = getTime0
         IF.Auction.Settings().buyVendorTap, IF.Auction.Settings().buyVendorAll = true, false

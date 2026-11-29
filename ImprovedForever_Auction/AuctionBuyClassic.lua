@@ -280,16 +280,16 @@ local function GainBadge(isUpgrade, gain, needLevel)
     return text, needLevel and "later" or "upgrade"
 end
 
--- "requires level 40", red when above the player's own (nil: none needed / not cached yet)
+-- "requires level 40" (short: "lvl 40"), red when above the player's own (nil: none needed / not cached yet)
 local function MinLevel(item)
     local info = item and (C_Item and C_Item.GetItemInfo or GetItemInfo)
     return info and select(5, info(item)) or nil
 end
 
-local function ReqLevel(item)
+local function ReqLevel(item, short)
     local minLevel = MinLevel(item)
     if not minLevel or minLevel <= 1 then return nil end
-    local text = "requires level " .. minLevel
+    local text = (short and "lvl " or "requires level ") .. minLevel
     if minLevel > (UnitLevel("player") or 1) then text = "|cffff4d4d" .. text .. "|r" end
     return text
 end
@@ -1525,12 +1525,13 @@ local function RenderResults()
             local gainText, gainColor
             if gain then gainText, gainColor = GainBadge(upgrade, gain, needLevel) end
             local priceText = price and price > 0 and A.Money(price) or "bid only"
-            local trend = A.TrendText(result.itemKey.itemID)
+            local trend = A.TrendText(result.itemKey.itemID, true)
+            local level = ReqLevel(result.itemKey.itemID, true)
             f:Fill({
                 icon = info and info.iconFileID, quality = info and info.quality,
                 name = info and info.itemName or "...", price = priceText, upgrade = upgrade,
-                line = result.totalQuantity .. (ours and ours.line or " available")
-                    .. (ReqLevel(result.itemKey.itemID) and ("  ·  " .. ReqLevel(result.itemKey.itemID)) or "")
+                line = result.totalQuantity .. (ours and ours.line or " up")
+                    .. (level and ("  ·  " .. level) or "")
                     .. (trend and ("  ·  " .. trend) or ""),
                 gain = gainText and { gainText, gainColor },
                 deal = VendorBadge(result) or BargainBadge(result),

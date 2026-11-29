@@ -506,9 +506,10 @@ function A.MarketPrice(itemID, days, house)
 end
 
 -- Its latest day's "now" against the median of the days before it, over the chart's days:
--- "rising +12%" / "falling -8%" in its colour, "steady +2%" in grey within 5%; nil when known for under 4 days
+-- "rising +12%" / "falling -8%" in its colour, "steady +2%" in grey within 5%; nil when known for under 4 days.
+-- short: the percent alone, "+12%" green, "-8%" red, grey within 5%
 local TREND_DAYS, TREND_MIN = 4, 5
-function A.TrendText(itemID)
+function A.TrendText(itemID, short)
     local days = A.History(itemID)
     if #days < TREND_DAYS then return nil end
     local values = {}
@@ -518,6 +519,11 @@ function A.TrendText(itemID)
     local before = (values[math.floor(mid)] + values[math.ceil(mid)]) / 2
     if before <= 0 then return nil end
     local pct = math.floor((days[#days].now / before - 1) * 100 + 0.5)
+    if short then
+        local text = (pct >= 0 and "+" or "") .. pct .. "%"
+        if math.abs(pct) < TREND_MIN then return "|cff9d917a" .. text .. "|r" end
+        return (pct > 0 and "|cff5fd35f" or "|cffff5f5f") .. text .. "|r"
+    end
     if math.abs(pct) < TREND_MIN then return "|cff9d917asteady " .. (pct >= 0 and "+" or "") .. pct .. "%|r" end
     return pct > 0 and ("|cffe0a050rising +" .. pct .. "%|r") or ("|cff7fb0e0falling " .. pct .. "%|r")
 end
