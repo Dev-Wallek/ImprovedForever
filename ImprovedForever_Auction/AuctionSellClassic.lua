@@ -415,13 +415,14 @@ function ST.Build(parent)
     box:SetSize(listW - 8, 20)
     box:SetPoint("BOTTOMLEFT", listBox, "TOPLEFT", 6, 4)
     box:SetAutoFocus(false)
-    box:HookScript("OnTextChanged", function(self)
-        local text = strtrim(self:GetText() or "")
+    box.apply = function(text)
+        text = strtrim(text or "")
         if text == (ST.search or "") then return end
         ST.search = text
         ST.Refresh()
         BY.Render()
-    end)
+    end
+    box:HookScript("OnTextChanged", function(self) self.apply(self:GetText()) end)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     f.search = box
 

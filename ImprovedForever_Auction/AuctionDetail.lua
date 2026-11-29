@@ -723,7 +723,7 @@ local function Bought(what, paid, planned)
             if D.count < 1 then
                 D.batch, D.count = nil, 1
             else
-                D.message = "|cff5fd35fBought " .. what .. ":|r " .. D.count .. " more, Cross buys the next"
+                D.message = "|cff5fd35fBought " .. what .. ":|r " .. D.count .. " more, " .. Glyph("A") .. " buys the next"
             end
         end
     end

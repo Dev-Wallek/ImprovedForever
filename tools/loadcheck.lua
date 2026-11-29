@@ -1528,6 +1528,26 @@ local CHECKS = {
     end },
     -- (Below vendor price between scans: the house browsed since the image
     -- wins; dearer now, gone since, or new)
+    -- (the keyboard's search taken when it closes, the box hidden: not on its OnTextChanged)
+    { name = "auction search from the keyboard", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY = IF and IF.AuctionBuy
+        if not (BY and BY.searchBox) then return end
+        local CK, done = IF.ChatKeyboard, nil
+        IF.ChatKeyboard = { Settings = function() return { enabled = true } end,
+            Edit = function(_, _, fn) done = fn end, IsOpen = function() return false end }
+        local query = BY.Query
+        BY.Query = function() end
+        local ok, err = pcall(function()
+            BY.searchBox:Hide()
+            BY.Search()
+            done("wild")
+            assert(BY.search == "wild", "the keyboard's search not taken: " .. tostring(BY.search))
+        end)
+        BY.search, BY.Query, IF.ChatKeyboard = "", query, CK
+        BY.searchBox:SetText("")
+        if not ok then error(err, 0) end
+    end },
     { name = "auction below vendor browsed", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end

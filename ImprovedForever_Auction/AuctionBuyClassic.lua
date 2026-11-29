@@ -1477,12 +1477,13 @@ do
     box:SetSize(SIDE_W - 28, 20)
     box:SetPoint("TOP", 2, -6)
     box:SetAutoFocus(false)
-    box:HookScript("OnTextChanged", function(self, user)
-        local text = strtrim(self:GetText() or "")
+    box.apply = function(text)
+        text = strtrim(text or "")
         if text == (BY.search or "") then return end
         BY.search = text
         BY.Query()
-    end)
+    end
+    box:HookScript("OnTextChanged", function(self) self.apply(self:GetText()) end)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     box:Hide()
     BY.searchBox = box
@@ -1496,11 +1497,15 @@ local function Keyboard()
 end
 
 -- Select (as the game's bag window): a search box's text typed on the
--- keyboard (Start sets it), else the box shown and focused
+-- keyboard (Start sets it, box.apply(text) takes it: a hidden box's
+-- OnTextChanged waits until it shows), else the box shown and focused
 function BY.TypeInto(box, current)
     local CK = Keyboard()
     if CK then
-        return CK.Edit("Search", current, function(text) box:SetText(text) end, "Type to search")
+        return CK.Edit("Search", current, function(text)
+            box:SetText(text)
+            box.apply(text)
+        end, "Type to search")
     end
     box:Show()
     box:SetFocus()
