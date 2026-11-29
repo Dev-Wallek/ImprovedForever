@@ -11,8 +11,9 @@
 -- place it is in now, each { from, last, s, c, i, sales, quest, spent }
 -- (and the place's zone, sub). A unit's worth: `best` the auction house's
 -- latest price after its cut where that is more than a vendor pays, else
--- the vendor's; one never priced there yet is worth the vendor's for now
--- and frozen once the auction house has priced it. Loot is what is looted
+-- the vendor's; one never priced there yet is worth the vendor's for now,
+-- frozen once the auction house has priced it or, at the latest, once its
+-- day is over (the first time that day is read after). Loot is what is looted
 -- (any quality, gathered and fished too), never quest rewards, purchases
 -- or what comes by mail.
 local IF = ImprovedForever
@@ -50,13 +51,16 @@ local function Book(day)
     return day.ledger
 end
 
--- A unit's worth on a day: best, vendor, rough (not final yet)
+-- A unit's worth on a day: best, vendor, rough (not final yet). A past
+-- day's is frozen as it is now, the vendor's where the auction house never
+-- priced it.
 function L.Unit(day, id)
     local led = Book(day)
     local u = led.u[id]
     if u then return u[1], u[2], false end
     local vendor, best, final = Worth(id)
     if not vendor then return 0, 0, true end
+    final = final or day ~= J.Day()
     if final then led.u[id] = { best, vendor } end
     return best, vendor, not final
 end
