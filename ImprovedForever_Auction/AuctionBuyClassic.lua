@@ -1512,7 +1512,8 @@ local function RenderResults()
         or ours and (A.Stats() == 0 and "Nothing scanned yet" or ours.empty)
         or "Nothing listed here")
     local fr, fg, fb = FocusColor()
-    for _, r in ipairs(listRows) do r:Hide() end
+    -- (a row shown again stays shown: hidden in between, its cursor's
+    -- intro played anew at every redraw)
     for i, f in ipairs(listRows) do
         local index = BY.top + i - 1
         local result = results[index]
@@ -1542,6 +1543,8 @@ local function RenderResults()
             f.focus:SetVertexColor(fr, fg, fb)
             f.focus:SetAlpha(filterBox:IsShown() and 0.4 or 1)
             f:Show()
+        else
+            f:Hide()
         end
     end
     local main, sub, subsub = Chosen()
