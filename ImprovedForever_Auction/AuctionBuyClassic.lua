@@ -23,7 +23,8 @@
 -- a vendor's pay for each unit, a tap buys;
 -- a commodity dearer than its listings said is never bought; the
 -- categories' buttons still change them). In "Below vendor price" Cross
--- on a row (a click) buys its cheapest one while under a vendor's pay, and
+-- on a row (a click) buys from its cheapest while under a vendor's pay
+-- (left / right: how many, as on its screen beside it), and
 -- nothing at or over a vendor's pay is bought there. Select
 -- searches. Circle comes
 -- back to the list, and from it closes the auction house. R3 (a click) shows / hides the tooltips (with what is
@@ -523,6 +524,8 @@ for _, e in ipairs({
     { kind = "divider" },
     { kind = "title", text = "Buying" },
     Check("Buy with one press |cff9d917a(no hold)|r", "buyTap"),
+    Check("Under a vendor's pay: one press |cff9d917a(no hold)|r", "buyVendorTap"),
+    Check("Under a vendor's pay: all of it |cff9d917a(the amount starts there)|r", "buyVendorAll"),
 }) do ENTRIES[#ENTRIES + 1] = e end
 
 local function Selectable(entry)
@@ -846,6 +849,7 @@ function BY.Sweep()
     local filters = {}
     for q = 0, 5 do filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
     BY.swept, BY.sweeping = true, true
+    A.Log("send browse (whole house)")
     AH.SendBrowseQuery({ searchString = "", filters = filters, minLevel = 0, maxLevel = 0,
         sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } })
     A.lastQuery = "browse"
@@ -896,6 +900,7 @@ local function SendQuery()
             { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
         or { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false },
             { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } }
+    A.Log("send browse (list)")
     AH.SendBrowseQuery({
         searchString = BY.search or "", sorts = sorts, filters = filters,
         itemClassFilters = cat and cat.filters or nil,
@@ -1021,6 +1026,7 @@ local function ResultsIn()
     -- Only upgrades, and few among what came: the rest asked for
     if S().buyUpgrades == "only" and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
         and not AH.HasFullBrowseResults() then
+        A.Log("send browse more (upgrades)")
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end
@@ -1034,7 +1040,9 @@ local function MoreIfNeeded(at)
     if (at or BY.index) > #BY.results - 10 and not OursShown() and AH.HasFullBrowseResults
         and not AH.HasFullBrowseResults() then
         -- (with only upgrades shown, few of what came may show)
+        A.Log("send browse more (scrolled)")
         AH.RequestMoreBrowseResults()
+        A.lastQuery = "browse"
     end
 end
 
@@ -1720,7 +1728,9 @@ function BY.Render()
         text = DT().Hints(true) .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("LB") .. " " .. Glyph("RB")
             .. " Category   " .. Glyph("B") .. " Back"
     else
-        text = Glyph("A") .. (DT().BelowVendorShown() and " Buy one   " or " Open   ") .. Glyph("DPAD") .. " Move   " .. Glyph("LS") .. " Filters   "
+        text = Glyph("A") .. (DT().BelowVendorShown()
+            and (" Buy   " .. Glyph("DPAD_LR") .. " Amount   " .. Glyph("DPAD_UD") .. " Move   ")
+            or (" Open   " .. Glyph("DPAD") .. " Move   ")) .. Glyph("LS") .. " Filters   "
             .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("B") .. " Close"
     end
     local mouseList
@@ -1818,8 +1828,15 @@ function BY.Press(name, fast)
             return
         end
     end
-    -- (left / right: nothing in the list)
-    if name == "UP" or name == "DOWN" then
+    -- (left / right: in "Below vendor price" the amount Cross buys of the
+    -- row, its screen's beside it; else nothing in the list)
+    if name == "LEFT" or name == "RIGHT" then
+        local result = BY.results[BY.index]
+        if D and result and DT().BelowVendorShown() and KeyString(D.result.itemKey) == KeyString(result.itemKey) then
+            DT().Press(name, fast)
+        end
+        return
+    elseif name == "UP" or name == "DOWN" then
         MoveResults(name, fast)
     elseif name == "LB" or name == "RB" then
         BY.SetSub(BY.sub + (name == "RB" and 1 or -1))
@@ -2038,10 +2055,10 @@ win:SetScript("OnUpdate", function()
         if not scanning then BY.RemakeOurs() end
         BY.Render()
     end
-    -- (the house's browse: its next part, once the server takes it)
-    if BY.sweepMore and BY.tab == "buy" and not (AH.IsThrottledMessageSystemReady
-        and not AH.IsThrottledMessageSystemReady()) then
+    -- (the house's browse: its next part, in the background)
+    if BY.sweepMore and BY.tab == "buy" and A.Quiet() then
         BY.sweepMore = false
+        A.Log("send browse more (whole house)")
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end

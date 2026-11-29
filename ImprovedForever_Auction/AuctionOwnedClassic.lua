@@ -67,7 +67,9 @@ end
 function OW.Query()
     if not A.IsOpen() then return end
     loading = true
+    A.Log("send owned")
     AH.QueryOwnedAuctions({ { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } })
+    A.lastQuery = "owned"
 end
 
 local function Loaded()
@@ -299,6 +301,7 @@ function OW.Release(name)
     holding = nil
     if BY.HoldProgress(h.start) >= 1 and not IF.InCombat() then
         OW.message = "Cancelling..."
+        A.Log("send cancel", h.id)
         AH.CancelAuction(h.id)
         BY.HoldDone()
     elseif GetTime() - h.start < TAP then

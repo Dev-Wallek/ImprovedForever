@@ -657,6 +657,7 @@ local function DoPost(e)
     if not StillThere(e) or IF.InCombat() then return end
     local duration, qty, price = P.duration, P.qty, P.price
     local needsConfirm
+    A.Log("send post", e.commodity and "commodity" or "item", qty, price)
     if e.commodity then
         needsConfirm = AH.PostCommodity(e.loc, duration, qty, price)
     else
