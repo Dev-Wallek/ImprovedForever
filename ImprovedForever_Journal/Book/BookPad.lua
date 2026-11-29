@@ -258,6 +258,7 @@ function JB.Open(key)
     if IF.InCombat() then return IF.Print("Not in combat.") end
     if key then BP.diary.open, BP.diary.leaf = key, 1 end
     J.view = key and "journey" or "ledger"
+    if not key then LP.Opened() end
     ns.UI.ShowJournal()
     if key then BP.OpenDay(key, true) end
 end
@@ -266,6 +267,7 @@ function JB.Toggle()
     if panel and panel:IsShown() then return Close() end
     if IF.InCombat() then return IF.Print("Not in combat.") end
     J.view = "ledger"
+    LP.Opened()
     ns.UI.ShowJournal()
 end
 

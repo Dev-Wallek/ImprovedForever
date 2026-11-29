@@ -29,6 +29,7 @@ local function ItemInfo(id)
     if C_Item and C_Item.GetItemInfo then return C_Item.GetItemInfo(id) end
     return GetItemInfo(id)
 end
+L.ItemInfo = ItemInfo
 
 -- A unit's worth now: vendor, best, and whether that is final (frozen):
 -- nil while the game hasn't sent the item's data
@@ -109,7 +110,6 @@ function L.Tick(seconds)
 end
 
 function L.Loot(id, count)
-    if not On() then return end
     local run, here = Live()
     local rec = Place()
     for _, t in ipairs({ run.i, here.i, rec.i }) do t[id] = (t[id] or 0) + count end
@@ -119,10 +119,9 @@ end
 
 -- One of our own characters (the core's list of them, on this realm)
 local function Ours(name)
-    local GD = IF.GameData
-    if type(name) ~= "string" or not (GD and GD.AltSkills) then return false end
+    if type(name) ~= "string" then return false end
     name = name:match("^[^-]+")
-    for _, c in ipairs(GD.AltSkills()) do
+    for _, c in ipairs(IF.GameData.AltSkills()) do
         if c.name == name then return true end
     end
     return false
@@ -156,7 +155,7 @@ end
 -- A change in money: amount (+ earned, - spent), its source (Journal.lua's
 -- money sources) and who it was with (a letter's sender, a letter's addressee)
 function L.Money(amount, src, who)
-    if On() then Count(amount, src, who, 1) end
+    Count(amount, src, who, 1)
 end
 
 -- What a change in money was for, said after it was booked
@@ -207,10 +206,17 @@ function L.PerHour(value, seconds)
     return math.floor(value * 3600 / seconds)
 end
 
+-- A place's sums on a day, with each item's worth there: worth = { [id] = {
+-- best, vendor } }
 local function PlaceSums(day, zone, sub, rec)
-    local best, vendor, rough = ItemsWorth(day, rec.i)
-    return { zone = zone, sub = sub ~= "" and sub or nil, s = rec.s, coin = rec.c, best = best + rec.c,
-        vendor = vendor + rec.c, rough = rough, items = rec.i }
+    local out = { zone = zone, sub = sub ~= "" and sub or nil, s = rec.s, coin = rec.c, best = rec.c,
+        vendor = rec.c, rough = false, items = rec.i, worth = {} }
+    for id, n in pairs(rec.i) do
+        local b, v, r = L.Unit(day, id)
+        out.worth[id] = { b * n, v * n }
+        out.best, out.vendor, out.rough = out.best + b * n, out.vendor + v * n, out.rough or r
+    end
+    return out
 end
 
 local function ByBest(a, b)
@@ -218,12 +224,16 @@ local function ByBest(a, b)
     return (a.sub or a.zone) < (b.sub or b.zone)
 end
 
+-- A past day's sums once all its worth is frozen: they no longer change
+local settled = {}
+
 -- A day's ledger read back, or nil: { places = { zone's sums, subs = {
 -- sub's sums } } (the most looted first), best, vendor, coin, s, rough,
--- sell, sale, trade, mail, sales, quest, spent }
+-- sell, sale, trade, mail, sales, quest, spent }. Shared: read, never written.
 function L.Day(key)
     local day = J.Day(key)
     if not (day and day.ledger) then return nil end
+    if settled[key] then return settled[key] end
     local led = day.ledger
     local out = { places = {}, best = 0, vendor = 0, coin = 0, s = 0, rough = false, sell = led.sell or 0,
         sale = led.sale or 0, trade = led.trade or 0, mail = led.mail or 0, quest = led.quest or 0,
@@ -244,6 +254,7 @@ function L.Day(key)
         out.rough = out.rough or z.rough
     end
     table.sort(out.places, ByBest)
+    if key and key ~= J.TodayKey() and not out.rough then settled[key] = out end
     return out
 end
 
@@ -261,24 +272,22 @@ end
 function L.Places()
     local all = {}
     for _, key in ipairs(L.Days()) do
-        local day = J.Day(key)
-        for zone, subs in pairs(day.ledger.p) do
-            for sub, rec in pairs(subs) do
-                local id = zone .. "\0" .. sub
+        for _, z in ipairs(L.Day(key).places) do
+            for _, one in ipairs(z.subs) do
+                local id = one.zone .. "\0" .. (one.sub or "")
                 local p = all[id]
                 if not p then
-                    p = { zone = zone, sub = sub ~= "" and sub or nil, s = 0, coin = 0, best = 0, vendor = 0, rough = false,
+                    p = { zone = one.zone, sub = one.sub, s = 0, coin = 0, best = 0, vendor = 0, rough = false,
                         days = {}, items = {} }
                     all[id] = p
                 end
-                local one = PlaceSums(day, zone, sub, rec)
                 p.s, p.coin, p.best, p.vendor = p.s + one.s, p.coin + one.coin, p.best + one.best, p.vendor + one.vendor
                 p.rough = p.rough or one.rough
                 p.days[#p.days + 1] = { key = key, best = one.best, s = one.s }
-                for item, n in pairs(rec.i) do
-                    local b, v = L.Unit(day, item)
+                for item, n in pairs(one.items) do
+                    local w = one.worth[item]
                     local it = p.items[item] or { n = 0, best = 0, vendor = 0 }
-                    it.n, it.best, it.vendor = it.n + n, it.best + b * n, it.vendor + v * n
+                    it.n, it.best, it.vendor = it.n + n, it.best + w[1], it.vendor + w[2]
                     p.items[item] = it
                 end
             end
