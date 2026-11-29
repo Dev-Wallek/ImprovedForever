@@ -1602,6 +1602,24 @@ local CHECKS = {
     end },
     -- (Below vendor price between scans: the house browsed since the image
     -- wins; dearer now, gone since, or new)
+    -- (a search waiting or unanswered: no background message goes, A.Quiet)
+    { name = "auction quiet behind a search", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local AH = C_AuctionHouse
+        local saved = { AH.IsThrottledMessageSystemReady, AH.SendSearchQuery, A.IsOpen }
+        AH.IsThrottledMessageSystemReady = function() return true end
+        AH.SendSearchQuery = function() end
+        A.IsOpen = function() return true end
+        local ok, err = pcall(function()
+            assert(A.Quiet(), "nothing under way, not quiet")
+            A.Search(-30, true, nil, function() end)
+            assert(not A.Quiet(), "a search unanswered, the background let go")
+        end)
+        fire("AUCTION_HOUSE_CLOSED")
+        AH.IsThrottledMessageSystemReady, AH.SendSearchQuery, A.IsOpen = unpack(saved)
+        if not ok then error(err, 0) end
+    end },
     -- (the keyboard's search taken when it closes, the box hidden: not on its OnTextChanged)
     { name = "auction search from the keyboard", fn = function()
         local IF = rawget(_G, "ImprovedForever")
@@ -1755,8 +1773,14 @@ local CHECKS = {
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             assert(not D.searching and not D.awaitClient and A.lastQuery == lastQuery,
                 "the client's refresh after a buy not read")
-            -- ("Under vendor pay: all of it": the amount starts at both left, 302 and 303)
+            -- (opened again at once: its lookup taken, ready, nothing sent)
             DT.Close(true)
+            DT.OpenResult({ itemKey = key })
+            assert(not DT.Get().searching and #DT.Get().listings == 1, "a fresh lookup not taken on opening")
+            -- ("Under vendor pay: all of it": the amount starts at both left, 302 and 303;
+            -- a browse sent since: searched again)
+            DT.Close(true)
+            A.lastQuery = "browse"
             AH.GetNumItemSearchResults = function() return 3 end
             S.buyVendorAll = true
             DT.OpenResult({ itemKey = key })
@@ -1769,6 +1793,7 @@ local CHECKS = {
             assert(idle, "no buy near, the house still kept")
             -- (one row holding 5 at its price: the amount reaches into it, a buy takes one off it)
             DT.Close(true)
+            A.lastQuery = "browse"
             AH.GetNumItemSearchResults = function() return 1 end
             AH.GetItemSearchResultInfo = function()
                 return { buyoutAmount = 50, quantity = 5, auctionID = 500, itemKey = key }
@@ -1784,6 +1809,7 @@ local CHECKS = {
             assert(#D.listings == 1 and D.listings[1].count == 4, "the row gone after one of five bought")
             -- ("Below vendor price": a press before the item is in held, its release says so, nothing bought)
             DT.Close(true)
+            A.lastQuery = "browse"
             local n = #bids
             DT.QuickBuy({ itemKey = key })
             D = DT.Get()

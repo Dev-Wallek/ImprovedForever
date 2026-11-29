@@ -811,16 +811,17 @@ local function Chosen()
     return main, sub, subsub
 end
 
--- One of ours chosen: it (else nil)
-local function OursShown()
-    local main = Chosen()
-    return main and main.list and main or nil
+-- The search view: a term typed, the whole house searched, no categories
+-- (nor our lists)
+local function Searching()
+    return BY.search ~= nil and BY.search ~= ""
 end
 
--- The search view: a term typed, none of our lists chosen (those filter
--- theirs by it): the whole house searched, no categories
-local function Searching()
-    return BY.search ~= nil and BY.search ~= "" and not OursShown()
+-- One of ours chosen (not searching): it (else nil)
+local function OursShown()
+    if Searching() then return nil end
+    local main = Chosen()
+    return main and main.list and main or nil
 end
 
 -- The search ended (Circle, the box emptied, a category chosen): the
@@ -840,9 +841,16 @@ end
 -- Browsing
 ---------------------------------------------------------------------------
 local queryToken = 0
+local CheckOffer
 
--- One of ours made again (a scan done, the house browsed), the pick kept on its item
-function BY.RemakeOurs()
+-- New offers under a vendor's pay the house's browse found, looked up
+-- before it goes on (CheckOffer): their auctions known, the gone ones
+-- dropped before they are looked at
+BY.toCheck = {}
+local CHECK_MOST = 5                 -- ponytail: a long-unbrowsed house's many new ones: the first few only
+
+-- One of ours made again (a scan done, the house browsed: swept), the pick kept on its item
+function BY.RemakeOurs(swept)
     local ours = OursShown()
     if not ours then return end
     local picked = BY.results[BY.index]
@@ -851,7 +859,12 @@ function BY.RemakeOurs()
     for _, r in ipairs(BY.allResults or {}) do had[r.itemKey.itemID] = true end
     BY.allResults = ours.list()
     for _, r in ipairs(BY.allResults) do
-        if not had[r.itemKey.itemID] then A.Log("listed new", r.itemKey.itemID, r.minPrice) end
+        if not had[r.itemKey.itemID] then
+            A.Log("listed new", r.itemKey.itemID, r.minPrice)
+            if swept and ours.list == A.BelowVendor and #BY.toCheck < CHECK_MOST then
+                BY.toCheck[#BY.toCheck + 1] = r
+            end
+        end
     end
     BY.FilterResults()
     for i, r in ipairs(BY.results) do
@@ -876,11 +889,26 @@ end
 
 -- A part of the house's browse in: kept, the next asked for (once the
 -- server takes it, the window's OnUpdate)
+local CHECK_HOLD = 2                 -- a new offer found up: the browse held this long for its buy
+
+-- A new offer looked up (its item's search, as its screen's): gone, out of
+-- the list; up, the browse held CHECK_HOLD
+function CheckOffer(r)
+    local info = AH.GetItemKeyInfo(r.itemKey)
+    if not (info and OursShown()) then return end
+    local itemID = r.itemKey.itemID
+    A.Log("check", itemID)
+    A.Search(itemID, info.isCommodity, nil, function(listings)
+        if listings and #listings > 0 then BY.holdSweep = GetTime() + CHECK_HOLD end
+        BY.RemakeOurs()
+    end, not info.isCommodity and r.itemKey or nil)
+end
+
 function BY.Swept()
     local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
     A.BrowseHouse(AH.GetBrowseResults() or {}, full)
     BY.sweeping, BY.sweepMore = not full, not full
-    BY.RemakeOurs()
+    BY.RemakeOurs(true)
 end
 
 local function SendQuery()
@@ -980,17 +1008,6 @@ end
 -- not known yet join as their data come)
 function BY.FilterResults()
     local all = BY.allResults or {}
-    -- (one of our lists, which the server doesn't search: what's typed, in
-    -- its items' names; one whose name isn't loaded yet stays)
-    local typed = OursShown() and BY.search and BY.search ~= "" and BY.search:lower()
-    if typed then
-        local found = {}
-        for _, result in ipairs(all) do
-            local name = IF.ItemNameByID(result.itemKey.itemID)
-            if not name or name:lower():find(typed, 1, true) then found[#found + 1] = result end
-        end
-        all = found
-    end
     if S().buyAffordable then
         local money, found = GetMoney(), {}
         for _, result in ipairs(all) do
@@ -2119,8 +2136,13 @@ win:SetScript("OnUpdate", function()
         if not scanning then BY.RemakeOurs() end
         BY.Render()
     end
+    -- (a new offer under a vendor's pay looked up first; one found up: the
+    -- browse held a moment, its lookup the last search for a buy)
+    if BY.toCheck[1] and BY.tab == "buy" and A.Quiet() then
+        CheckOffer(table.remove(BY.toCheck, 1))
+    end
     -- (the house's browse: its next part, in the background)
-    if BY.sweepMore and BY.tab == "buy" and A.Quiet() then
+    if BY.sweepMore and BY.tab == "buy" and A.Quiet() and not BY.toCheck[1] and now >= (BY.holdSweep or 0) then
         BY.sweepMore = false
         A.Log("send browse more (whole house)")
         AH.RequestMoreBrowseResults()

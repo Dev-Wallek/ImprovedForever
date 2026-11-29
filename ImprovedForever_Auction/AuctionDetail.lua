@@ -34,6 +34,7 @@ IF.AuctionDetail = DT
 local BUY_TIMEOUT = 10                -- a buy the server hasn't answered by then: given up
 local DROP_WINDOW = 1                -- a dropped message this soon after a bid: the bid's
 local INTENT = 1.5                   -- the house kept for buying this long after a press on the screen
+local FRESH = 10                     -- an item's lookup this recent (and the last sent) taken by its screen
 local CLIENT_WAIT = 0.6              -- an item bought: the client's own refresh of it awaited this long, then searched
 local Log = A.Log
 -- None up when looked at (someone bought it since the list's browse)
@@ -314,9 +315,11 @@ local function Open(result, qty)
     }
     -- (the house kept for its search and a buy: A.buying)
     D.input = GetTime()
-    Log("open", D.itemID)
     detail:Show()
-    DT.Search()
+    -- (looked up a moment ago, nothing sent since: its auctions taken, ready at once)
+    local fresh = A.Fresh(D.itemID, D.commodity, not D.commodity and result.itemKey or nil, FRESH)
+    Log("open", D.itemID, fresh and "fresh" or "")
+    if fresh then Listings(D.itemID, fresh) else DT.Search() end
     Watch()
     return true
 end
