@@ -304,7 +304,7 @@ Add({
     events = { "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }, changed = CommandChanged,
     lists = function() return { KD.PHRASES } end,
     info = "Phrases said with a flick of the stick: to your instance group, raid or party, else /say."
-        .. " Add your own (Square, or + Add a phrase; a keyboard). Two pages of eight.",
+        .. " Add your own ({X}, or + Add a phrase; a keyboard). Two pages of eight.",
     about = "A wheel of chat phrases you add, said to your group, else /say.",
 })
 

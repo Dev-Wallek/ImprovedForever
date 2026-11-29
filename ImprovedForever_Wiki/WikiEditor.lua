@@ -23,8 +23,8 @@ local ITEMS = {
         key = "enabled", group = "wiki", label = "Wiki",
         tip = "R3 held on an item (in the bags, the loot window or the auction window) opens its page: what it is,"
             .. " what drops it, who sells it, the recipes that make it or use it, its quests and auction prices."
-            .. " It reads as a traveller's notes: Cross on an entry under them opens that list, then another"
-            .. " item's page or a waypoint; L2 / R2 turn the page, Circle goes back. Triangle searches it by name"
+            .. " It reads as a traveller's notes: {A} on an entry under them opens that list, then another"
+            .. " item's page or a waypoint; L2 / R2 turn the page, {B} goes back. {Y} searches it by name"
             .. " (items, creatures, quests, chests and nodes), typed with the letters on the page; L3 there"
             .. " filters it: kind, rarity, level, type, weapon or armor type, slot."
             .. " A short R3 press still shows or hides the tooltip. The target's page (where it is, what it drops"

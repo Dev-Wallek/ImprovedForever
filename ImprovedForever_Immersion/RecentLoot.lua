@@ -1037,7 +1037,7 @@ IF.Binds.Add({
     icon = IF.TEX .. "ic_addon", context = "world", order = 37,
     desc = "Puts the pad on your recent loot tiles",
     tip = "Puts the pad on the recent loot tiles (the setting on): left / right picks one, X uses it, "
-        .. "Square shows it in your bags, R3 turns the compare tooltip on or off, Circle gives the pad back. "
+        .. "{X} shows it in your bags, R3 turns the compare tooltip on or off, {B} gives the pad back. "
         .. "Watched only: the buttons keep their own actions too.",
     accepts = IF.Binds.NotDouble,
     specs = function() return IF.Binds.One(RL.Key()) end,

@@ -1238,7 +1238,7 @@ function BK.New(opts)
                 local h = heads[nh]
                 if h then
                     h.text:SetText(item.header)
-                    h.info:SetText(item.info and tostring(item.info) or "")
+                    h.info:SetText(item.info and IF.PadText(tostring(item.info)) or "")
                     At(h, 0, item.y)
                 end
             else

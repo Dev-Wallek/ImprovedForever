@@ -95,7 +95,7 @@ local ITEMS = {
         key = "enabled", group = "destroy", label = "Destroy panel",
         tip = "The panel of the junk, safe to throw away: its press below while a bag is open, a wheel's slot,"
             .. " the panel bar, a key or /if destroy open it. With the bags full, the top face button"
-            .. " (Triangle / Y) opens it from the loot window too: there each destroy loots the item that didn't"
+            .. " ({Y}) opens it from the loot window too: there each destroy loots the item that didn't"
             .. " fit in the junk's place. At a vendor it sells. Off: none of them opens it.",
     }, OnOff(function() return DS.Enabled() end, function(on)
         if on then IF.db.bagClean = nil else IF.db.bagClean = false end

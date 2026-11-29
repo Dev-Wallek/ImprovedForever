@@ -19,8 +19,11 @@ IF.TEX = "Interface\\AddOns\\ImprovedForever\\textures\\"
 IF.COMBOS = { "R3", "L1", "L2", "R1", "R2" }
 IF.COMBO_LABELS = { R3 = "R3", L1 = "L1 + R3", L2 = "L2 + R3", R1 = "R1 + R3", R2 = "R2 + R3" }
 
+-- ({A} and the like: the button named for the pad in use, IF.PadText)
 function IF.Print(msg)
-    print("|cff33ccffImprovedForever|r: " .. tostring(msg))
+    msg = tostring(msg)
+    if msg:find("{%u") then msg = IF.PadText(msg) end
+    print("|cff33ccffImprovedForever|r: " .. msg)
 end
 
 function IF.InCombat()

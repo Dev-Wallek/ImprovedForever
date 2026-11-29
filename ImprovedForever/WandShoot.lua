@@ -129,11 +129,11 @@ frame:SetScript("OnEvent", function() IF.Override.Apply() end)
 IF.AddCommand("wandshoot", function()
     IF.db.wandShoot = IF.db.wandShoot ~= true
     IF.Override.Apply()
-    IF.Print("Square shoots the wand: " .. (IF.db.wandShoot == true and "on" or "off"))
-end, ": Square shoots your wand instead of a melee swing")
+    IF.Print("{X} shoots the wand: " .. (IF.db.wandShoot == true and "on" or "off"))
+end, ": {X} shoots your wand instead of a melee swing")
 
 IF.AddCommand("squareattack", function()
     IF.db.squareAttack = IF.db.squareAttack ~= true
     IF.Override.Apply()
-    IF.Print("Square always attacks: " .. (IF.db.squareAttack == true and "on" or "off"))
-end, ": Square on an enemy always attacks (never switches auto attack off)")
+    IF.Print("{X} always attacks: " .. (IF.db.squareAttack == true and "on" or "off"))
+end, ": {X} on an enemy always attacks (never switches auto attack off)")

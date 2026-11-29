@@ -1190,7 +1190,7 @@ B.Add({
     -- while the bags are open (Destroy.lua)
     desc = "Opens the Destroy panel while your bags are open: R3 with L1, L2, R1 or R2 held",
     tip = "Opens the Destroy panel: the junk, safe to throw away. Only while a bag is open. With the bags full,"
-        .. " the top face button (Triangle / Y) opens it from the loot window too: there each destroy"
+        .. " the top face button ({Y}) opens it from the loot window too: there each destroy"
         .. " loots the item that didn't fit in the junk's place.",
     accepts = function(spec) return IF.Destroy.Accepts(spec) end,
     refuse = "Destroy: only R3 with L1, L2, R1 or R2 held (the bags use the other buttons)",

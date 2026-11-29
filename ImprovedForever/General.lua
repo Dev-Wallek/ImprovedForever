@@ -8,7 +8,7 @@ local ITEMS = {
     Item({
         key = "padOverrides", group = "gamepad", label = "Controller buttons",
         tip = "On: Improved Forever's actions on the controller work (the wheels' R3 combos, the actions put on "
-            .. "buttons in the Bindings tab, Square shooting the wand, the touchpad corners). Off: the "
+            .. "buttons in the Bindings tab, {X} shooting the wand, the touchpad corners). Off: the "
             .. "buttons stay the game's own, and the modules (Immersion, Fishing, Wiki...) still work with the "
             .. "mouse and keyboard.",
     }, OnOff(function() return IF.Binds.PadOverrides() end, function(on)
@@ -25,32 +25,32 @@ local ITEMS = {
         if on then IF.db.menuDouble = nil else IF.db.menuDouble = false end
     end, "Double tap Menu opens this panel")),
     Item({
-        key = "wandShoot", group = "gamepad", label = "Square shoots the wand",
-        tip = "With a wand in your ranged slot, Square on a living enemy shoots it instead of swinging the "
-            .. "melee weapon. L2 / R2 + Square stay the crossbar's; on a corpse, an NPC or an object Square is "
-            .. "the game's own Interact. A Square override set in the Bindings tab wins over it. Off by default.",
+        key = "wandShoot", group = "gamepad", label = "{X} shoots the wand",
+        tip = "With a wand in your ranged slot, {X} on a living enemy shoots it instead of swinging the "
+            .. "melee weapon. L2 / R2 + {X} stay the crossbar's; on a corpse, an NPC or an object {X} is "
+            .. "the game's own Interact. A {X} override set in the Bindings tab wins over it. Off by default.",
     }, OnOff(function() return IF.db.wandShoot == true end, function(on)
         IF.db.wandShoot = on
         IF.Override.Apply()
-    end, "Square shoots the wand")),
+    end, "{X} shoots the wand")),
     Item({
-        key = "wandCombat", group = "gamepad", label = "Square shoots the wand only in combat",
-        tip = "With \"Square shoots the wand\" on, Square shoots only while you are in combat. Out of combat it "
+        key = "wandCombat", group = "gamepad", label = "{X} shoots the wand only in combat",
+        tip = "With \"{X} shoots the wand\" on, {X} shoots only while you are in combat. Out of combat it "
             .. "stays the game's own press, so looting after a fight with a mob targeted never pulls it. Off by default.",
     }, OnOff(function() return IF.db.wandCombat == true end, function(on)
         IF.db.wandCombat = on or nil
         IF.Override.Apply()
-    end, "Square shoots the wand only in combat")),
+    end, "{X} shoots the wand only in combat")),
     Item({
-        key = "squareAttack", group = "gamepad", label = "Square always attacks",
-        tip = "Square on a living enemy starts the melee attack and never switches it off: pressing it again "
-            .. "keeps attacking. With a wand and \"Square shoots the wand\" on, the wand wins. L2 / R2 + Square "
-            .. "stay the crossbar's; on a corpse, an NPC or an object Square is the game's own Interact. A "
-            .. "Square override set in the Bindings tab wins over it. Off by default.",
+        key = "squareAttack", group = "gamepad", label = "{X} always attacks",
+        tip = "{X} on a living enemy starts the melee attack and never switches it off: pressing it again "
+            .. "keeps attacking. With a wand and \"{X} shoots the wand\" on, the wand wins. L2 / R2 + {X} "
+            .. "stay the crossbar's; on a corpse, an NPC or an object {X} is the game's own Interact. A "
+            .. "{X} override set in the Bindings tab wins over it. Off by default.",
     }, OnOff(function() return IF.db.squareAttack == true end, function(on)
         IF.db.squareAttack = on
         IF.Override.Apply()
-    end, "Square always attacks")),
+    end, "{X} always attacks")),
     Item({
         key = "bagSort", group = "gamepad", label = "L3 cleans up the bags",
         tip = "While a bag is open, L3 (the left stick click) sorts the items in your bags. Once they close, "

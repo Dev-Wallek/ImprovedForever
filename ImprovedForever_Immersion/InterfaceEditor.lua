@@ -642,7 +642,7 @@ for i = 1, 4 do
             local get = C_Spell and C_Spell.GetSpellDescription
             local ok, text = pcall(get or function() end, id)
             return "Hold L1 and press this D-pad direction to pick this slot, then L1 + a face button casts its "
-                .. "spell on that party member (Square 1, Circle 2, Triangle 3, Cross 4). Out of combat only."
+                .. "spell on that party member ({X} 1, {B} 2, {Y} 3, {A} 4). Out of combat only."
                 .. (id and ok and type(text) == "string" and text ~= "" and ("\n\n" .. text) or "")
         end,
         cycle = false,

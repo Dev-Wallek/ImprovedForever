@@ -95,7 +95,7 @@ function menu.Disarm()
 end
 
 function menu.Toast(text, warn, seconds)
-    menu.toast = { text = text, color = warn and KC.warn or KC.info }
+    menu.toast = { text = IF.PadText(text), color = warn and KC.warn or KC.info }
     menu.toastToken = (menu.toastToken or 0) + 1
     local token = menu.toastToken
     C_Timer.After(seconds or 1.8, function()
