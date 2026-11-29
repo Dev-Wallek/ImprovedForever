@@ -169,7 +169,7 @@ function OW.Render()
     local active, sold, worth, undercut = 0, 0, 0, 0
     for _, a in ipairs(auctions) do
         if a.status == SOLD then sold = sold + 1 else active = active + 1 end
-        worth = worth + Total(a)
+        worth = worth + (Total(a) or 0)
         if Undercut(a) then undercut = undercut + 1 end
     end
     summary:SetText(active .. " up  ·  " .. sold .. " sold" .. (sold > 0 and " |cff9d917a(money in the mail)|r" or "")
@@ -196,7 +196,8 @@ function OW.Render()
             r.sub:SetText(a.quantity > 1 and unit and (A.Money(unit) .. " each") or "")
             local isSold = a.status == SOLD
             r.time:SetText(isSold and "" or TimeLeft(a))
-            r.price:SetText(A.Money(Total(a)))
+            local total = Total(a)
+            r.price:SetText(total and A.Money(total) or "...")
             local lower = Undercut(a)
             if isSold then
                 r.state:SetText("|cff5fd35fSold|r")

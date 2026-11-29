@@ -53,7 +53,6 @@ local DEFAULTS = {
 function A.Settings()
     local db = IF.db
     db.buyLog = nil   -- (a buying probe's, since removed)
-    if db.auction then db.auction.autoBidOff = nil end   -- (a batch's own bids, since removed)
     db.auction = db.auction or {}
     local settings = db.auction
     for k, v in pairs(DEFAULTS) do
@@ -867,7 +866,7 @@ end
 
 -- The setting "Bargains: now without": every item's Bargain made again
 function A.BargainsChanged()
-    for image in pairs(bargained) do bargained[image] = nil end
+    wipe(bargained)
 end
 
 -- The whole house browsed (the Buy tab's "Below vendor price" between full

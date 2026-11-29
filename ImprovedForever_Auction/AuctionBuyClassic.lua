@@ -859,10 +859,12 @@ function BY.RemakeOurs(swept)
     local had = {}
     for _, r in ipairs(BY.allResults or {}) do had[r.itemKey.itemID] = true end
     BY.allResults = ours.list()
+    local queued = 0
     for _, r in ipairs(BY.allResults) do
         if not had[r.itemKey.itemID] then
             A.Log("listed new", r.itemKey.itemID, r.minPrice)
-            if swept and ours.list == A.BelowVendor and #BY.toCheck < CHECK_MOST then
+            if swept and ours.list == A.BelowVendor and queued < CHECK_MOST then
+                queued = queued + 1
                 BY.toCheck[#BY.toCheck + 1] = r
             end
         end
@@ -895,8 +897,6 @@ function BY.Sweep()
     A.lastQuery = "browse"
 end
 
--- A part of the house's browse in: kept, the next asked for (once the
--- server takes it, the window's OnUpdate)
 -- A new offer looked up (its item's search, as its screen's): gone, out of
 -- the list; up, its auctions known (its screen opened before another
 -- message: ready at once, A.Fresh)
@@ -910,6 +910,8 @@ function CheckOffer(r)
     A.Search(itemID, info.isCommodity, nil, function() BY.RemakeOurs() end, not info.isCommodity and r.itemKey or nil)
 end
 
+-- A part of the house's browse in: kept, the next asked for (once the
+-- server takes it, the window's OnUpdate)
 function BY.Swept()
     local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
     A.BrowseHouse(AH.GetBrowseResults() or {}, full)
@@ -984,7 +986,7 @@ end
 function BY.SetMain(i)
     local n = #Mains()
     if n == 0 then return end
-    if BY.search and BY.search ~= "" then EndSearch() end
+    if Searching() then EndSearch() end
     local main = (i - 1) % n + 1
     if main ~= BY.main then
         -- a new main category: its filters start over
@@ -1661,11 +1663,7 @@ local function RenderResults()
     if #qualities > 0 then active[#active + 1] = table.concat(qualities, " / ") end
     if s.buyMyLevel then active[#active + 1] = "up to my level" end
     if s.buyUpgrades == "only" then active[#active + 1] = "upgrades only" end
-    if Searching() then
-        path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories"
-    elseif BY.search and BY.search ~= "" then
-        path = path .. "   ·   |cffd8ccb0\"" .. BY.search .. "\"|r"
-    end
+    if Searching() then path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories" end
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
         .. (ours and ("   ·   scanned " .. A.Ago(A.Store().scannedAt)
             .. ((BY.sweeping or BY.sweepMore) and ", |cffd8ccb0checking the whole house...|r"

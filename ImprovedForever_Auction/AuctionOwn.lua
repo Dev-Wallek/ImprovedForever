@@ -87,9 +87,10 @@ function A.OwnedUnit(a)
     return perUnit and price or math.floor(price / math.max(1, a.quantity or 1))
 end
 
--- What it asks (or brought) as a whole
+-- What it asks (or brought) as a whole (nil: its info not in yet)
 function A.OwnedTotal(a)
     local price, perUnit = Asked(a)
+    if perUnit == nil then return nil end
     return perUnit and price * math.max(1, a.quantity or 1) or price
 end
 
