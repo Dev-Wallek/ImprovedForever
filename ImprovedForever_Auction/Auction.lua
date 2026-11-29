@@ -889,7 +889,9 @@ end
 -- left band says how long it had at least: the end of the band below
 -- (auctions of 2, 8 and 24 hours; bands to 30 min, 2 h, 8 h, 24 h).
 -- A seller's auction gone as the same seller lists the item cheaper is a
--- cancel; one come back with fewer at its price was partly bought. Other
+-- cancel; one come back with fewer at its price was partly bought. One
+-- gone dearer than the item's cheapest still up wasn't bought (a buyer
+-- takes the cheapest first; the server sells a commodity so). Other
 -- cancels count as sales: an upper bound, good for fast against slow.
 -- Kept per house: sold[itemID][day] = units, watched[day] = seconds the
 -- scans compared covered.
@@ -944,11 +946,15 @@ local function SoldBetween(old, new, itemID, elapsed)
             table.insert(fresh[a[1]], a)
         end
     end
+    local cheapest = math.huge
+    for _, a in ipairs(now) do
+        if a[4] > 0 then cheapest = math.min(cheapest, a[4] / a[2]) end
+    end
     local sold, copper = 0, 0
     for _, a in ipairs(gone) do
         -- (one without a buyout gone early: cancelled, a bid wins only at its end)
         local least = a[5] and AT_LEAST[a[5]]
-        if a[4] > 0 and least and elapsed < least then
+        if a[4] > 0 and least and elapsed < least and a[4] / a[2] <= cheapest then
             local units, unit = a[2], a[4] / a[2]
             for _, f in ipairs(a[1] and fresh[a[1]] or {}) do
                 local each = f[4] / f[2]

@@ -1319,26 +1319,27 @@ local CHECKS = {
         local T = clock()
         local ok2, err2 = pcall(function()
             Scan(T, {
-                { 1, 120, 120, "Bob", -3, 2 },   -- gone with 2 h at least left: bought
+                { 1, 100, 100, "Bob", -3, 2 },   -- gone with 2 h at least left: bought
                 { 5, 500, 500, "Ann", -3, 3 },   -- 2 of 5 left at its price: 3 bought
                 { 1, 300, 300, "Cid", -3, 3 },   -- gone as Cid lists it cheaper: cancelled
                 { 1, 100, 100, "Dan", -3, 0 },   -- gone in its last 30 min: may have run out
                 { 1, 50, 0, "Eve", -3, 3 },      -- no buyout: cancelled
-                { 1, 80, 80, "Fay", -3, 3 },     -- still up
-                { 1, 90, 90, nil, -3, 3 },       -- still up, its seller given now
+                { 1, 150, 150, "Fay", -3, 3 },   -- still up
+                { 1, 190, 190, nil, -3, 3 },     -- still up, its seller given now
+                { 20, 4000, 4000, "Hal", -3, 3 }, -- gone dearer than the cheapest still up: not bought
             })
             assert(A.Sold(-3) == nil or A.Sold(-3) == 0, "sales from one scan")
             Scan(T + 3600, {
-                { 2, 200, 200, "Ann", -3, 3 }, { 1, 250, 250, "Cid", -3, 3 }, { 1, 80, 80, "Fay", -3, 3 },
-                { 1, 90, 90, "Gus", -3, 3 },
+                { 2, 200, 200, "Ann", -3, 3 }, { 1, 250, 250, "Cid", -3, 3 }, { 1, 150, 150, "Fay", -3, 3 },
+                { 1, 190, 190, "Gus", -3, 3 },
             })
             local units, hours = A.Sold(-3)
             assert(units == 4 and hours == 1, "sold " .. tostring(units) .. " in " .. tostring(hours) .. " h")
             assert(A.SaleText(-3) == nil, "a speed from 1 h watched")
-            Scan(T + 3600 + 9 * 3600, { { 1, 80, 80, "Fay", -3, 3 } })
+            Scan(T + 3600 + 9 * 3600, { { 1, 150, 150, "Fay", -3, 3 } })
             assert(A.Sold(-3) == 4, "scans 9 h apart compared")
             -- (4 sold in 2 h watched, 1 up: fast; 4 a day of 20 up: slowly)
-            Scan(T + 11 * 3600, { { 1, 80, 80, "Fay", -3, 3 } })
+            Scan(T + 11 * 3600, { { 1, 150, 150, "Fay", -3, 3 } })
             assert(A.SaleText(-3):find("sells fast", 1, true), "fast: " .. tostring(A.SaleText(-3)))
             local prices = A.Store()
             prices.watched = { [A.Today()] = 24 * 3600 }
