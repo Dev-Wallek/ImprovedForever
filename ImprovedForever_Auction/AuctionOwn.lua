@@ -162,18 +162,22 @@ local function Cancelled(auctionID)
     prices.mine[auctionID] = nil
 end
 
--- Asked as the house opens (after the scan's request: the server takes one at a time)
+-- Asked as the house opens (after the scan's request), in the background (A.Quiet)
+local function AskOwned()
+    if not (A.IsOpen() and AH.QueryOwnedAuctions) then return end
+    if not A.Quiet() then return C_Timer.After(1, AskOwned) end
+    A.Log("send owned (background)")
+    AH.QueryOwnedAuctions({ { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } })
+    A.lastQuery = "owned"
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "OWNED_AUCTIONS_UPDATED", "AUCTION_CANCELED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, arg)
     if event == "AUCTION_HOUSE_SHOW" then
-        C_Timer.After(2, function()
-            if A.IsOpen() and AH.QueryOwnedAuctions then
-                AH.QueryOwnedAuctions({ { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } })
-            end
-        end)
+        C_Timer.After(2, AskOwned)
     elseif event == "OWNED_AUCTIONS_UPDATED" then
         OwnedUpdated()
     elseif event == "AUCTION_CANCELED" then

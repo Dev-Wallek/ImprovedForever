@@ -58,12 +58,27 @@ local ITEMS = {
     Item({
         key = "buyTap", group = "auction", label = "Buy with one press",
         tip = "In the auction window's item screen a press of Cross buys, no hold (also in its filters, L3)."
-            .. " Off: hold Cross until the bar is full, but a press still buys what costs less than a vendor pays."
+            .. " Off: hold Cross until the bar is full."
             .. " A commodity dearer than its listings said is never bought.",
         mouseTip = "In the auction window's item screen a click of Buy buys, no hold (also in its Filters)."
-            .. " Off: hold it until the bar is full, but a click still buys what costs less than a vendor pays."
+            .. " Off: hold it until the bar is full."
             .. " A commodity dearer than its listings said is never bought.",
     }, OnOff(function() return S().buyTap end, function(on) S().buyTap = on end, "Buy with one press")),
+    Item({
+        key = "buyVendorTap", group = "auction", label = "Under vendor pay: one press",
+        tip = "What costs less than a vendor pays for it (each unit) is bought with a press of Cross, no hold"
+            .. " (also in the auction window's filters, L3).",
+        mouseTip = "What costs less than a vendor pays for it (each unit) is bought with a click, no hold"
+            .. " (also in the auction window's Filters).",
+    }, OnOff(function() return S().buyVendorTap end, function(on) S().buyVendorTap = on end,
+        "Under vendor pay: one press")),
+    Item({
+        key = "buyVendorAll", group = "auction", label = "Under vendor pay: all of it",
+        tip = "Under what a vendor pays, the amount to buy starts at all that is listed under it and affordable:"
+            .. " a commodity's units in one buy, an item's auctions one press each. Off: it starts at one;"
+            .. " left / right set it.",
+    }, OnOff(function() return S().buyVendorAll end, function(on) S().buyVendorAll = on end,
+        "Under vendor pay: all of it")),
     Item({
         key = "scan", group = "scan", label = "Scan on open",
         tip = "Reads every auction as the auction house opens, and keeps each item's lowest and now price"

@@ -34,6 +34,8 @@ local DEFAULTS = {
     buyMyLevel = false,
     buyAffordable = false, -- only what the player's money buys (a listing's lowest)
     buyTap = false,        -- a press of Cross buys (else held: "Hold to Buy")
+    buyVendorTap = true,   -- under a vendor's pay a press buys, no hold
+    buyVendorAll = false,  -- under a vendor's pay the amount starts at all of it there
     buySort = "price",
     tasksTracker = true,   -- tasks tracked in the objective tracker (Tasks.lua)
     buyUpgrades = "mark",  -- upgrades (Upgrades.lua) in it: off, mark (an arrow), only
@@ -639,6 +641,7 @@ function A.Scan(quiet)
     end
     scan.state, scan.started, scan.read, scan.total = "waiting", GetTime(), 0, nil
     DB().replicateAt = time()
+    A.Log("send scan")
     AH.ReplicateItems()
     if not quiet then IF.Print("scanning the auction house...") end
     Changed()
@@ -1098,8 +1101,9 @@ local function StartReading()
 end
 
 ---------------------------------------------------------------------------
--- /if ahprobe: the auction house's searches, answers, throttle and the
--- player's own auctions logged to IF.db.ahLog (a fresh log per run, at
+-- /if ahprobe: every message of ours to the auction house ("send ...",
+-- "buy: ..."), the answers, the throttle and the player's own auctions
+-- logged to IF.db.ahLog (a fresh log per run, at
 -- most PROBE_MAX lines; how often one item is answered, in its last line)
 ---------------------------------------------------------------------------
 local PROBE_MAX = 3000
@@ -1112,6 +1116,7 @@ local function Log(...)
     for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
     log[#log + 1] = table.concat(parts, " ")
 end
+A.Log = Log
 
 IF.AddCommand("ahprobe", function()
     if probe then
@@ -1180,11 +1185,36 @@ local function Finish(s, listings)
     for _, fn in ipairs(s.fns) do fn(listings) end
 end
 
+---------------------------------------------------------------------------
+-- The house's messages, buying first. The client sends one about every
+-- 0.7 s (A.Free: ready for the next); one sent before is queued and goes
+-- then, but a second queued drops one of them (/if ahprobe). The client
+-- takes a bid only on an auction of its last search (A.lastQuery: every
+-- message that asks for a list sets it).
+-- A buy goes once A.Takes(): free, or none queued (it waits its turn).
+-- Messages in the background (live refreshes, the house's browse, the
+-- player's own auctions) go only while A.Quiet(): free, and no buy under
+-- way or about to be (A.buying, the item screen's).
+---------------------------------------------------------------------------
+local queued   -- a message waits in the client's queue
+
+function A.Free()
+    return not (AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady())
+end
+
+function A.Takes()
+    return A.Free() or not queued
+end
+
+A.buying = function() return false end
+
+function A.Quiet()
+    return A.IsOpen() and A.Free() and not A.buying()
+end
+
 local function Send()
     if not search or search.sent then return end
-    if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
-        return -- (sent once it is: the poller asks each frame)
-    end
+    if not A.Free() then return end -- (sent once it is: the poller asks each frame)
     local key = search.itemKey or AH.MakeItemKey(search.itemID)
     if search.commodity then
         AH.SendSearchQuery(key, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }, false)
@@ -1223,6 +1253,7 @@ local function Read(s)
     if s.commodity then
         local id = s.itemID
         if AH.HasFullCommoditySearchResults and not AH.HasFullCommoditySearchResults(id) then
+            Log("send more", id)
             AH.RequestMoreCommoditySearchResults(id)
             return nil
         end
@@ -1240,6 +1271,7 @@ local function Read(s)
     else
         local key = s.heardKey or s.itemKey or AH.MakeItemKey(s.itemID)
         if AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(key) then
+            Log("send more", s.itemID)
             AH.RequestMoreItemSearchResults(key)
             return nil
         end
@@ -1349,9 +1381,8 @@ end
 
 local function WatchTick(now)
     local w = watch
-    if not w or not A.IsOpen() or (w.paused and w.paused()) then return end
+    if not w or not A.Quiet() or (w.paused and w.paused()) then return end
     if now - (w.last or 0) < REFRESH_EVERY then return end
-    if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then return end
     w.last = now
     A.Search(w.itemID, w.commodity, w.itemLevel, function(listings)
         if listings and watch == w then w.fn(listings) end
@@ -1683,7 +1714,12 @@ events:SetScript("OnEvent", function(_, event, arg)
             Log(event, arg)
         end
     end
-    if event == "AUCTION_HOUSE_SHOW" then
+    if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED" then
+        queued = true
+    elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT" or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
+        queued = false
+    elseif event == "AUCTION_HOUSE_SHOW" then
+        queued = false
         A.open = true
         -- (the auctioneer's faction: English tokens; a goblin's has none.
         -- No auctioneer to ask: the player's faction's)

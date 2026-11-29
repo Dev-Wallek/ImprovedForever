@@ -1660,43 +1660,76 @@ local CHECKS = {
         -- (the window taken as shown, not drawn: the stand-in frames can't lay out its legend)
         local isShown = BY.IsShown
         BY.IsShown = function() return true end
+        local getTime0 = GetTime
         local ok, err = pcall(function()
             DT.OpenResult({ itemKey = key })
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             local D = DT.Get()
             assert(D and #D.listings == 2, "the item's listings not in")
+            local A, S = IF.Auction, IF.Auction.Settings()
+            local getTime = GetTime
             -- (a refresh landing mid-hold, the held auction gone, a dearer one first: nothing bought)
+            S.buyVendorTap = false
             local info = AH.GetItemSearchResultInfo
             DT.Press("A")
+            assert(D.holdStart and not D.tap and #bids == 0, "with the setting off a press is a hold")
+            assert(A.buying(), "a live refresh may go during a hold")
             DT.Search()
             AH.GetItemSearchResultInfo = function(_, i)
                 return { buyoutAmount = 500, quantity = 1, auctionID = 400 + i, itemKey = key }
             end
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            GetTime = function() return getTime() + 2 end
             DT.Release("A")
+            GetTime = getTime
             assert(#bids == 0, "a refresh mid-hold bought another auction: " .. tostring(bids[1] and bids[1][1]))
+            S.buyVendorTap = true
             AH.GetItemSearchResultInfo = info
             DT.Search()
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             assert(D.listings[1].auctionID == 301, "the listings not back")
             DT.Press("RIGHT")
             assert(D.count == 2, "the amount alike not set: " .. tostring(D.count))
-            -- (a live refresh's search under way: the buy goes all the same)
+            -- (the house busy, a message queued: nothing sent on the press nor the release, said)
             ready = false
+            fire("AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED")
             DT.Press("A")
-            assert(D.holdStart and D.tap, "under a vendor's pay a press not a tap")
+            assert(D.holdStart and D.tap and #bids == 0, "a tap sent behind a queued message")
             DT.Release("A")
+            assert(#bids == 0 and D.message:find("Getting ready", 1, true), "busy: " .. tostring(D.message))
+            fire("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
+            fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+            assert(D.message == nil, "the house free, still said not ready")
+            -- (busy, none queued: the press buys, its bid queued behind)
+            DT.Press("A")
+            ready = true
             assert(#bids == 1 and bids[1][2] == 50 and D.state == "buying", "the first not bought")
+            DT.Release("A")
+            assert(#bids == 1, "the release bought again")
             -- (a message dropped well after the bid: another's, the bid still awaited)
-            local getTime = GetTime
             GetTime = function() return getTime() + 5 end
             fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
             GetTime = getTime
             assert(D.state == "buying", "a later drop reset the bid in flight")
             fire("AUCTION_HOUSE_PURCHASE_COMPLETED", bids[1][1])
-            assert(D.batch and D.count == 1 and D.message:find("1 more at that price", 1, true),
+            assert(D.batch and D.count == 1 and D.message:find("1 more", 1, true),
                 "the batch's next not waiting: " .. tostring(D.message))
+            assert(#D.listings == 1 and D.listings[1].auctionID == 302, "the bought auction still listed")
+            -- ("Under vendor pay: all of it": the amount starts at both left, 302 and 303)
+            DT.Close(true)
+            AH.GetNumItemSearchResults = function() return 3 end
+            S.buyVendorAll = true
+            DT.OpenResult({ itemKey = key })
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            S.buyVendorAll = false
+            assert(DT.Get().count == 2, "all under a vendor's pay not preset: " .. tostring(DT.Get().count))
+            GetTime = function() return getTime() + 5 end
+            local idle = not A.buying()
+            GetTime = getTime
+            assert(idle, "no buy near, the house still kept")
         end)
+        GetTime = getTime0
+        IF.Auction.Settings().buyVendorTap, IF.Auction.Settings().buyVendorAll = true, false
         DT.Close(true)
         BY.IsShown = isShown
         for _, n in ipairs(names) do AH[n] = saved[n] end
