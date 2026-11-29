@@ -510,6 +510,7 @@ local use = SecureButton("ImprovedForeverRingUse")
 use:RegisterForClicks("AnyDown", "AnyUp")
 SecureHandlerWrapScript(use, "OnClick", use, [[
     self:SetAttribute("type", nil)
+    self:SetAttribute("useOnKeyDown", nil)
     local ring = self:GetFrameRef("ring")
     if ring:GetAttribute("ic-waiting") then ring:RunAttribute("ic-take-pad") end
     if not ring:IsShown() then
@@ -526,6 +527,8 @@ SecureHandlerWrapScript(use, "OnClick", use, [[
         ring:Hide()
         self:SetAttribute("macrotext", "/reload")
         self:SetAttribute("type", "macro")
+        -- (a release acts only with this, whatever ActionButtonUseKeyDown says)
+        self:SetAttribute("useOnKeyDown", false)
         return
     end
     -- ("Use on release": the stick's let-go uses a slot, R2 just closes the wheel)
