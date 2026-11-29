@@ -69,16 +69,28 @@ function A.OwnSoldDays(itemID, house)
     return list
 end
 
--- An owned auction's unit price: its buyout, else its bid; a commodity's
--- is a unit's, an item's the auction's (ponytail: as retail's API says;
--- /if ahprobe logs both, Forever may differ)
-local function UnitOf(a)
-    local total = (a.buyoutAmount and a.buyoutAmount > 0) and a.buyoutAmount or a.bidAmount or 0
+-- An owned auction's price, its buyout, else its bid, and whether it is a
+-- unit's: a commodity up asks a unit's; one sold (some of it bought) and
+-- an item's say the whole (seen: 3 sold at 74c came as 222). Whether: nil
+-- while its info isn't in
+local function Asked(a)
+    local price = (a.buyoutAmount and a.buyoutAmount > 0) and a.buyoutAmount or a.bidAmount or 0
     local info = a.itemKey and AH.GetItemKeyInfo and AH.GetItemKeyInfo(a.itemKey)
-    -- (its info not in yet: none, asked again next update)
-    if AH.GetItemKeyInfo and not info then return 0 end
-    if info and info.isCommodity then return total end
-    return math.floor(total / math.max(1, a.quantity or 1))
+    if AH.GetItemKeyInfo and not info then return price, nil end
+    return price, info and info.isCommodity and a.status ~= SOLD or false
+end
+
+-- Its unit price (nil: its info not in yet, asked again next update)
+function A.OwnedUnit(a)
+    local price, perUnit = Asked(a)
+    if perUnit == nil then return nil end
+    return perUnit and price or math.floor(price / math.max(1, a.quantity or 1))
+end
+
+-- What it asks (or brought) as a whole
+function A.OwnedTotal(a)
+    local price, perUnit = Asked(a)
+    return perUnit and price * math.max(1, a.quantity or 1) or price
 end
 
 -- Auctions asked to be cancelled this session, by any window: gone, they
@@ -113,7 +125,7 @@ local function OwnedUpdated()
                 if how == BOUGHT then Earn(prices, itemID, -had, had * (unit or 0)) else Count(prices, itemID, how, -had) end
                 state = "0"
             end
-            unit = (unit and unit > 0) and unit or UnitOf(a)
+            unit = (unit and unit > 0) and unit or A.OwnedUnit(a) or 0
             local sold = a.status == SOLD
             if not kept and not sold then Count(prices, itemID, POSTED, qty) end
             if sold and state ~= "1" then

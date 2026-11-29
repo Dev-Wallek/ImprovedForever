@@ -1467,6 +1467,14 @@ local CHECKS = {
             List(T + 3010, { Auction(1, 2, 3990), Goods(3) })
             assert(select(5, A.Own(-12)) == 30, "a commodity's price divided by its quantity: "
                 .. tostring(select(5, A.Own(-12))))
+            -- (a commodity up asks a unit's: 3 at 30 are 90 as a whole; 2 of it sold, shown on
+            -- their own, say what they brought, 60: 30 each)
+            assert(A.OwnedUnit(Goods(3)) == 30 and A.OwnedTotal(Goods(3)) == 90, "a commodity up's unit or whole")
+            List(T + 3020, { Auction(1, 2, 3980), Goods(1), { auctionID = 10, itemKey = { itemID = -12 }, quantity = 2,
+                status = Enum.AuctionStatus.Sold, buyoutAmount = 60 } })
+            local goodsUnits, goodsCopper = 0, 0
+            for _, d in pairs(A.OwnSoldDays(-12)) do goodsUnits, goodsCopper = goodsUnits + d[1], goodsCopper + d[2] end
+            assert(goodsUnits > 0 and goodsCopper == goodsUnits * 30, "a commodity sold for: " .. goodsUnits .. " for " .. goodsCopper)
         end)
         time, AH.GetOwnedAuctions, AH.GetItemKeyInfo = clock, saved, savedInfo
         fire("AUCTION_HOUSE_CLOSED")
