@@ -1217,7 +1217,7 @@ end, ": log the auction house's searches (probe)")
 -- first, its auctions after). No event in POLL_AFTER: its results read
 -- (some clients send none, as Auctioneer found).
 ---------------------------------------------------------------------------
-local EMPTY_WAIT, POLL_AFTER = 0.4, 2
+local EMPTY_WAIT, POLL_AFTER = 0.4, 1
 local search
 local bought = {}   -- auctionID -> true: the server lists them a moment longer
 local listed = { A = {}, H = {}, N = {} }   -- [house][itemID] = its last search's listings
@@ -1323,7 +1323,10 @@ local function Read(s)
     local all, same, bidOnly = {}, {}, 0
     if s.commodity then
         local id = s.itemID
-        if AH.HasFullCommoditySearchResults and not AH.HasFullCommoditySearchResults(id) then
+        -- (more asked for only of a list begun: no event and none in, a gone
+        -- item's, is empty; asked for, the server never sends it)
+        if AH.HasFullCommoditySearchResults and not AH.HasFullCommoditySearchResults(id)
+            and (s.heard or (AH.GetNumCommoditySearchResults(id) or 0) > 0) then
             Log("send more", id)
             AH.RequestMoreCommoditySearchResults(id)
             return nil
@@ -1341,7 +1344,8 @@ local function Read(s)
         end
     else
         local key = s.heardKey or s.itemKey or AH.MakeItemKey(s.itemID)
-        if AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(key) then
+        if AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(key)
+            and (s.heard or (AH.GetNumItemSearchResults(key) or 0) > 0) then
             Log("send more", s.itemID)
             AH.RequestMoreItemSearchResults(key)
             return nil

@@ -1067,6 +1067,8 @@ local function ResultsIn()
     -- (each one's lowest kept: the tooltip and the Sell tab know it too)
     A.RecordBrowse(BY.allResults)
     BY.FilterResults()
+    local first = BY.allResults[1]
+    A.Log("browse shown", #BY.results, "first", first and first.itemKey.itemID, first and first.minPrice)
     BY.searching = false
     -- Only upgrades, and few among what came: the rest asked for
     if S().buyUpgrades == "only" and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
