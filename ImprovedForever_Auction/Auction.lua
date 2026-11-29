@@ -1796,6 +1796,10 @@ events:SetScript("OnEvent", function(_, event, arg)
                     "commodity", info and info.isCommodity)
             end
             Log(event)
+        elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
+            -- (a full scan's: thousands at once, the first logged)
+            if not probe.replicated then Log(event) end
+            probe.replicated = true
         else
             Log(event, arg)
         end

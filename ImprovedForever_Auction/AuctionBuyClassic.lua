@@ -847,7 +847,7 @@ local CheckOffer
 -- before it goes on (CheckOffer): their auctions known, the gone ones
 -- dropped before they are looked at
 BY.toCheck = {}
-local CHECK_MOST = 5                 -- ponytail: a long-unbrowsed house's many new ones: the first few only
+local CHECK_MOST = 2                 -- ponytail: a page's first few only, the browse's pace kept
 
 -- One of ours made again (a scan done, the house browsed: swept), the pick kept on its item
 function BY.RemakeOurs(swept)
@@ -889,19 +889,15 @@ end
 
 -- A part of the house's browse in: kept, the next asked for (once the
 -- server takes it, the window's OnUpdate)
-local CHECK_HOLD = 2                 -- a new offer found up: the browse held this long for its buy
-
 -- A new offer looked up (its item's search, as its screen's): gone, out of
--- the list; up, the browse held CHECK_HOLD
+-- the list; up, its auctions known (its screen opened before another
+-- message: ready at once, A.Fresh)
 function CheckOffer(r)
     local info = AH.GetItemKeyInfo(r.itemKey)
     if not (info and OursShown()) then return end
     local itemID = r.itemKey.itemID
     A.Log("check", itemID)
-    A.Search(itemID, info.isCommodity, nil, function(listings)
-        if listings and #listings > 0 then BY.holdSweep = GetTime() + CHECK_HOLD end
-        BY.RemakeOurs()
-    end, not info.isCommodity and r.itemKey or nil)
+    A.Search(itemID, info.isCommodity, nil, function() BY.RemakeOurs() end, not info.isCommodity and r.itemKey or nil)
 end
 
 function BY.Swept()
@@ -948,7 +944,7 @@ local function SendQuery()
             { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
         or { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false },
             { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } }
-    A.Log("send browse (list)")
+    A.Log("send browse (list)", "\"" .. (BY.search or "") .. "\"", A.Scanning() and "scanning" or "")
     AH.SendBrowseQuery({
         searchString = BY.search or "", sorts = sorts, filters = filters,
         itemClassFilters = cat and cat.filters or nil,
@@ -1057,6 +1053,7 @@ local function ResultsIn()
     -- (the client's own browse, a purchase's refresh: not this list's)
     if OursShown() then return DT().AfterBrowse(true) end
     BY.allResults = AH.GetBrowseResults() or {}
+    A.Log("browse in", #BY.allResults, "\"" .. (BY.search or "") .. "\"")
     -- (each one's lowest kept: the tooltip and the Sell tab know it too)
     A.RecordBrowse(BY.allResults)
     BY.FilterResults()
@@ -2136,13 +2133,12 @@ win:SetScript("OnUpdate", function()
         if not scanning then BY.RemakeOurs() end
         BY.Render()
     end
-    -- (a new offer under a vendor's pay looked up first; one found up: the
-    -- browse held a moment, its lookup the last search for a buy)
+    -- (a new offer under a vendor's pay looked up before the browse goes on)
     if BY.toCheck[1] and BY.tab == "buy" and A.Quiet() then
         CheckOffer(table.remove(BY.toCheck, 1))
     end
     -- (the house's browse: its next part, in the background)
-    if BY.sweepMore and BY.tab == "buy" and A.Quiet() and not BY.toCheck[1] and now >= (BY.holdSweep or 0) then
+    if BY.sweepMore and BY.tab == "buy" and A.Quiet() and not BY.toCheck[1] then
         BY.sweepMore = false
         A.Log("send browse more (whole house)")
         AH.RequestMoreBrowseResults()
@@ -2265,6 +2261,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
         ResultsIn()
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
+        A.Log("browse failed", "\"" .. (BY.search or "") .. "\"", A.Scanning() and "scanning" or "")
         BY.searching = false
         DT().AfterBrowse()
         BY.Render()
