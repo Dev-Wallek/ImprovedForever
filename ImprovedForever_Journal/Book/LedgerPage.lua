@@ -23,10 +23,12 @@ local J = ns.UI.Journal
 local BOOK = J.BOOK
 local LEFT_X, LEFT_W, RIGHT_X, RIGHT_W = BOOK.LEFT_X, BOOK.LEFT_W, BOOK.RIGHT_X, BOOK.RIGHT_W
 local TOP, RIGHT_H, BOOK_H = BOOK.TOP, BOOK.RIGHT_H, BOOK.BOOK_H
-local SCROLLBAR_WIDTH = ns.UI.SCROLLBAR_WIDTH or 12
 
 local LP = {}
 ns.LedgerPage = LP
+
+-- The page and its legend drawn again, after a click (BookPad.lua's Render)
+local function Redraw() ns.BookPages.RenderPad() end
 
 -- The ribbon's cloth: ochre, an account book's
 Style.RIBBONS.ochre = { cloth = { 0.55, 0.38, 0.10 }, edge = { 0.29, 0.19, 0.04 },
@@ -53,7 +55,6 @@ local SORTS = {
 }
 
 local state = { tab = "today", sel = { today = 1, history = 1, places = 1 }, day = nil, sort = 1, open = {} }
-LP.state = state
 local page = {}
 
 ---------------------------------------------------------------------------
@@ -129,7 +130,11 @@ local function Row(list)
     row.hover:SetAllPoints()
     row.hover:SetColorTexture(LOOT[1], LOOT[2], LOOT[3], Style.HOVER_ALPHA)
     row.cursor = IF.Focus.Cursor(row)
-    row:SetScript("OnClick", function(self) if self.item and self.item.onClick then self.item.onClick() end end)
+    row:SetScript("OnClick", function(self)
+        if not (self.item and self.item.onClick) then return end
+        self.item.onClick()
+        Redraw()
+    end)
     row:SetScript("OnEnter", function(self)
         local it = self.item
         if not (it and it.id) then return end
@@ -142,7 +147,7 @@ local function Row(list)
 end
 
 local function ItemLook(id)
-    local name, _, quality = (C_Item and C_Item.GetItemInfo or GetItemInfo)(id)
+    local name, _, quality = L.ItemInfo(id)
     local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or GetItemIcon(id)
     return name or ("item " .. id), quality, icon
 end
@@ -219,12 +224,11 @@ local function PlaceItems(places, key)
         return function()
             for _, it in ipairs(items) do if it.key == rowKey then state.sel[state.tab] = it.n0 end end
             state.open[rowKey] = not state.open[rowKey] or nil
-            LP.Draw()
         end
     end
     for _, z in ipairs(places) do
         local zk = key .. ":" .. z.zone
-        Add({ kind = "zone", p = z, key = zk, max = max, height = ROW.zone, onClick = Opens(zk, z) })
+        Add({ kind = "zone", p = z, key = zk, max = max, height = ROW.zone, onClick = Opens(zk) })
         if state.open[zk] then
             for _, it in ipairs(L.TopItems(key, z.items, ITEMS)) do
                 Add({ kind = "item", id = it.id, n = it.n, best = it.best, height = ROW.item })
@@ -233,7 +237,7 @@ local function PlaceItems(places, key)
         if #z.subs > 1 or (z.subs[1] and z.subs[1].sub) then
             for _, s in ipairs(z.subs) do
                 local sk = zk .. ":" .. (s.sub or "")
-                Add({ kind = "sub", p = s, key = sk, max = max, height = ROW.sub, onClick = Opens(sk, s) })
+                Add({ kind = "sub", p = s, key = sk, max = max, height = ROW.sub, onClick = Opens(sk) })
                 if state.open[sk] then
                     for _, it in ipairs(L.TopItems(key, s.items, ITEMS)) do
                         Add({ kind = "item", id = it.id, n = it.n, best = it.best, height = ROW.item })
@@ -252,8 +256,10 @@ local function Fill(list, items)
     local at
     for i, it in ipairs(items) do if it.picked then at = i end end
     if not at then return end
-    local offset, rows = list.offset or 0, math.floor((list.numRows or 20) * 18 / 34)
-    if at <= offset or at > offset + rows - 1 then list:SetOffset(math.max(0, at - 2)) end
+    local offset = list.offset or 0
+    local used = 0
+    for i = offset + 1, at do used = used + (items[i] and items[i].height or 18) end
+    if at <= offset or used > list.numRows * 18 then list:SetOffset(math.max(0, at - 2)) end
 end
 
 -- The rows that can be picked (the pad's up / down)
@@ -312,7 +318,7 @@ local function FillLive(b, sums, head, where)
     local max = math.max(1, sums.best, sums.sales, sums.quest, sums.spent)
     for i, spec in ipairs(LIVE) do
         local line, v = b.lines[i], sums[spec[1]]
-        line.value:SetText(Money(v, (spec[1] == "best" or spec[1] == "vendor") and sums.rough))
+        line.value:SetText(Money(v, spec[1] == "best" and sums.rough))
         line.rate:SetText(spec[3] and Hour(v, sums.s) or "")
         local share = v / max
         line.bar:Set(share, spec[1] == "best" and sums.vendor / max or share)
@@ -351,7 +357,11 @@ local function DayRow(list)
     row.hover:SetAllPoints()
     row.hover:SetColorTexture(LOOT[1], LOOT[2], LOOT[3], Style.HOVER_ALPHA)
     row.cursor = IF.Focus.Cursor(row)
-    row:SetScript("OnClick", function(self) if self.item and self.item.onClick then self.item.onClick() end end)
+    row:SetScript("OnClick", function(self)
+        if not (self.item and self.item.onClick) then return end
+        self.item.onClick()
+        Redraw()
+    end)
     return row
 end
 
@@ -426,7 +436,10 @@ local function BuildChart(parent)
         col.label:SetPoint("BOTTOM", col, "BOTTOM", 0, 0)
         col.mark = Style.Lozenge(col, "OVERLAY", 6, Style.RUBRIC)
         col.mark:SetPoint("TOP", col, "BOTTOM", 0, -2)
-        col:SetScript("OnClick", function(self) if self.key then LP.OpenDay(self.key) end end)
+        col:SetScript("OnClick", function(self)
+            LP.OpenDay(self.key)
+            Redraw()
+        end)
         Style.Tooltip(col, function(self)
             local d = self.key and L.Day(self.key)
             if not d then return nil end
@@ -567,7 +580,7 @@ local function DrawPlaces()
     local items = {}
     for i, p in ipairs(list) do
         items[i] = { p = p, max = max, picked = i == state.sel.places, height = PLACE_ROW,
-            onClick = function() state.sel.places = i LP.Draw() end }
+            onClick = function() state.sel.places = i end }
     end
     page.sortLink:SetText("by " .. SORTS[state.sort].label)
     Fill(page.places, items)
@@ -654,7 +667,10 @@ local function Build(container, panel)
     local v = page.views.today
     page.run = LiveBlock(v, 84)
     page.here = LiveBlock(v, 84 + 40 + #LIVE * 34 + 8)
-    page.restart = Style.Link(v, FONT.body, function() LP.Restart() end)
+    page.restart = Style.Link(v, FONT.body, function()
+        LP.Restart()
+        Redraw()
+    end)
     page.restart:SetPoint("BOTTOMLEFT", LEFT_X, 34)
     Heading(v, "TODAY'S PLACES", RIGHT_X + 4, TOP + 6)
     page.todayList = J.List(v, 18, 40, Row, UpdateRow, RIGHT_W, "TOPLEFT", RIGHT_X, -(TOP + 26))
@@ -684,7 +700,10 @@ local function Build(container, panel)
 
     -- Places
     v = page.views.places
-    page.sortLink = Style.Link(v, FONT.small, function() LP.Sort() end)
+    page.sortLink = Style.Link(v, FONT.small, function()
+        LP.Sort()
+        Redraw()
+    end)
     page.sortLink:SetPoint("TOPLEFT", LEFT_X, -70)
     page.places = J.List(v, 18, 30, PlaceRow, UpdatePlaceRow, LEFT_W, "TOPLEFT", LEFT_X, -92)
     page.places:SetNumRows(math.floor((BOOK_H - 92 - 34) / 18))
@@ -728,6 +747,7 @@ local function Build(container, panel)
             if not self.key then return end
             LP.SetTab("history")
             LP.OpenDay(self.key)
+            Redraw()
         end)
         r.cols[i] = col
     end
@@ -745,7 +765,10 @@ local function Build(container, panel)
     page.tabs = {}
     local glow = panel.FrameGlow
     for i, tab in ipairs(TABS) do
-        local t = Style.SideTab(container, "map", tab.tip, function() LP.SetTab(tab.key) end)
+        local t = Style.SideTab(container, "map", tab.tip, function()
+            LP.SetTab(tab.key)
+            Redraw()
+        end)
         t.icon:SetTexture(tab.icon)
         if glow then t:SetFrameLevel(glow:GetFrameLevel() + 2) end
         t:SetPoint("TOPLEFT", container, "TOPRIGHT", 0, -(70 + (i - 1) * 44))
@@ -765,7 +788,7 @@ function LP.Draw()
     else DrawPlaces() end
 end
 
--- The sums again now and then while the page is open
+-- Today's sums again now and then while they are open
 local ticker
 local function Tick()
     if not ns.UI.JournalShowing("ledger") then
@@ -773,7 +796,7 @@ local function Tick()
         ticker = nil
         return
     end
-    LP.Draw()
+    if state.tab == "today" then LP.Draw() end
 end
 
 local function Refresh()
@@ -782,15 +805,18 @@ local function Refresh()
 end
 
 ---------------------------------------------------------------------------
--- What the pad and the mouse do
+-- What the pad and the mouse do: each changes the state, then the book
+-- draws the page and its legend once (BookPad.lua's Render)
 ---------------------------------------------------------------------------
 function LP.PadOn() return ns.BookPages.PadOn and ns.BookPages.PadOn() end
+
+-- The book opened: on Today
+function LP.Opened() state.tab = "today" end
 
 function LP.SetTab(key)
     if key == state.tab then return end
     state.tab = key
     Style.PlaySound("pageTurn")
-    LP.Draw()
 end
 
 function LP.OpenDay(key)
@@ -798,13 +824,11 @@ function LP.OpenDay(key)
     state.day = key
     state.sel.history = 1
     Style.PlaySound("pageTurn")
-    LP.Draw()
 end
 
 function LP.Sort()
     state.sort = state.sort % #SORTS + 1
     state.sel.places = 1
-    LP.Draw()
 end
 
 function LP.Restart()
@@ -816,7 +840,6 @@ function LP.Restart()
         state.confirm = GetTime()
         C_Timer.After(CONFIRM_FOR, function() if ns.UI.JournalShowing("ledger") then LP.Draw() end end)
     end
-    LP.Draw()
 end
 
 local function Move(step)

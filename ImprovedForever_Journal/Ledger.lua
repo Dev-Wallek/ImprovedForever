@@ -29,6 +29,7 @@ local function ItemInfo(id)
     if C_Item and C_Item.GetItemInfo then return C_Item.GetItemInfo(id) end
     return GetItemInfo(id)
 end
+L.ItemInfo = ItemInfo
 
 -- A unit's worth now: vendor, best, and whether that is final (frozen):
 -- nil while the game hasn't sent the item's data
@@ -109,7 +110,6 @@ function L.Tick(seconds)
 end
 
 function L.Loot(id, count)
-    if not On() then return end
     local run, here = Live()
     local rec = Place()
     for _, t in ipairs({ run.i, here.i, rec.i }) do t[id] = (t[id] or 0) + count end
@@ -156,7 +156,7 @@ end
 -- A change in money: amount (+ earned, - spent), its source (Journal.lua's
 -- money sources) and who it was with (a letter's sender, a letter's addressee)
 function L.Money(amount, src, who)
-    if On() then Count(amount, src, who, 1) end
+    Count(amount, src, who, 1)
 end
 
 -- What a change in money was for, said after it was booked

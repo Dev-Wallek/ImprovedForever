@@ -1053,7 +1053,7 @@ end
 -- Registered with the copied book (UI/Journal/Pages.lua)
 ---------------------------------------------------------------------------
 J.RegisterPage("journey", {
-    order = 10, leaf = 1, buildOrder = 10,
+    order = 10, leaf = 2, buildOrder = 10,
     ribbon = { colour = "green", label = "Diary" },
     build = function(container)
         measure = measure or Style.Text(container, FONT.body)
@@ -1064,7 +1064,7 @@ J.RegisterPage("journey", {
 })
 
 J.RegisterPage("people", {
-    order = 20, leaf = 2, buildOrder = 20,
+    order = 20, leaf = 3, buildOrder = 20,
     ribbon = { colour = "red", label = "Companions" },
     build = function(container)
         measure = measure or Style.Text(container, FONT.body)

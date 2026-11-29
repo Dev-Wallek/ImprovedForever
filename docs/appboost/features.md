@@ -9,7 +9,7 @@
 - **Auction**: controller auction window, Buy/Sell/Owned pages, prices over time, tasks.
 - **Junk**: marks junk (quests, recipes, auction prices, class, soulbound), L2+L3 to mark, vendor Sell All Junk, Destroy panel, loot-window destroy when bags are full.
 - **Wiki**: hold R3 on an item (or the middle mouse button) for drops, vendors, recipes, quests, auction prices; search any item by name; fishing waters. Data from QuestieDB.
-- **Journal**: first-person diary of each day, per character, read as a leather book. Not released yet: its first page, the Ledger, shows the gold of the run going on and of the place you are in (loot at auction and vendor worth, sales, quests, spent, each per hour), every day as a stacked bar, and every place sorted by what it earned.
+- **Journal**: first-person diary of each day, per character, read as a leather book. Not released yet: its first page, the Ledger, shows the gold of the run going on and of the place you are in (loot at auction and vendor worth, sales and quests, each per hour, and spent), every day as a stacked bar, and every place sorted by what it earned.
 - **Fishing**: fishing mode (R2 twice or double right-click), per-cast scene, stringer, Fish Collection with first-catch cinematic, camera framing; mouse fishing.
 - **Camp**: sitting by a campfire as a cutscene.
 - **Immersion**: HUD rework: target header, player ring (movable and resizable), header (movable), spell-diamond gamepad bar, party/pet cards, nameplates (name font and size), debuffs and cast bars under nameplates, recent loot tiles, NPC subtitles (stay off when DialogueUI is installed), first-time tour (`/if tour`). Needs Journal and Spoken.
