@@ -95,13 +95,17 @@ local function Scan()
                     if e then
                         e.count = e.count + (info.stackCount or 1)
                     else
+                        local itemLevel = (auction and not commodity and C_Item.GetCurrentItemLevel)
+                            and C_Item.GetCurrentItemLevel(loc) or nil
                         e = {
                             key = key, bag = bag, slot = slot, loc = loc, itemID = info.itemID, link = info.hyperlink,
                             name = name or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
                             icon = info.iconFileID, quality = quality or info.quality, count = info.stackCount or 1,
                             stack = info.stackCount or 1, vendor = vendor or 0, auction = auction, commodity = commodity,
-                            itemLevel = (auction and not commodity and C_Item.GetCurrentItemLevel)
-                                and C_Item.GetCurrentItemLevel(loc) or nil,
+                            itemLevel = itemLevel,
+                            -- (searched as the Buy tab's browse keys it: a sell search,
+                            -- its level cleared, goes unanswered here, /if ahprobe)
+                            itemKey = itemLevel and AH.MakeItemKey(info.itemID, itemLevel),
                         }
                         byKey[key] = e
                         list[#list + 1] = e
@@ -584,7 +588,7 @@ end
 -- Its prices kept live once its first search is over (A.Watch), not while a post
 -- is held or asked, the keyboard is up or the page is away
 local function Watch(e)
-    P.watch = A.Watch({ itemID = e.itemID, commodity = e.commodity, itemLevel = e.itemLevel,
+    P.watch = A.Watch({ itemID = e.itemID, commodity = e.commodity, itemLevel = e.itemLevel, itemKey = e.itemKey,
         fn = function(listings) Listings(e, listings) end,
         paused = function()
             return not Picked(e) or P.holdStart ~= nil or P.pending ~= nil or BY.typing
@@ -607,7 +611,7 @@ local function Search(retried)
             P.warn = "No answer from the auction house: prices from history"
             BY.Render()
         end
-    end)
+    end, e.itemKey)
 end
 
 -- The picked item (R3 held: its Wiki page)
