@@ -229,6 +229,11 @@ function IF.HoldIcon(parent, size)
         f.icon:SetShown(atlas ~= nil)
     end
     function f:SetProgress(p) self.ring:SetProgress(p) end
+    -- (off: the glyph alone, a press that needs no hold)
+    function f:SetRing(on)
+        self.ring.frame:SetShown(on)
+        self.ring.disc:SetShown(on and hasAtlas(HOLD_DISC))
+    end
     return f
 end
 

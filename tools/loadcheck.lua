@@ -1686,6 +1686,41 @@ local CHECKS = {
         BY.allResults, BY.results = {}, {}
         if not ok then error(err, 0) end
     end },
+    -- (the house's browse under way: our list's rows kept still, only the gone
+    -- ones out; new ones once it is through)
+    { name = "auction list still while browsing", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
+        if not (BY and BY.RemakeOurs) then return end
+        local cats, main, sub, getInfo = rawget(_G, "AuctionCategories"), BY.main, BY.sub, C_Item.GetItemInfo
+        local makeKey = C_AuctionHouse.MakeItemKey
+        C_AuctionHouse.MakeItemKey = function(id) return { itemID = id } end
+        rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+        BY.main, BY.sub, BY.search = 3, 1, ""
+        C_Item.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100 end
+        local ok, err = pcall(function()
+            A.Store().image = { at = 1, owners = {}, items = { [-3] = "0,1,0,50,3", [-4] = "0,1,0,60,3" } }
+            local function Ids()
+                local ids = {}
+                for _, r in ipairs(BY.allResults) do ids[#ids + 1] = r.itemKey.itemID end
+                return table.concat(ids, " ")
+            end
+            BY.allResults = { { itemKey = { itemID = -77 } }, { itemKey = { itemID = -3 } } }
+            BY.results, BY.sweeping = {}, true
+            BY.RemakeOurs(true)
+            assert(Ids() == "-3", "rows changed while browsing: " .. Ids())
+            BY.sweeping = false
+            BY.RemakeOurs(true)
+            assert(Ids():find("-3", 1, true) and Ids():find("-4", 1, true) and not Ids():find("-77", 1, true), "the new one not in once browsed: " .. Ids())
+        end)
+        rawset(_G, "AuctionCategories", cats)
+        BY.main, BY.sub, BY.sweeping, C_Item.GetItemInfo = main, sub, false, getInfo
+        C_AuctionHouse.MakeItemKey = makeKey
+        wipe(BY.toCheck)
+        A.Store().image, A.Store().items[-3], A.Store().items[-4] = nil, nil, nil
+        BY.allResults, BY.results = {}, {}
+        if not ok then error(err, 0) end
+    end },
     -- (a search waiting or unanswered: no background message goes, A.Quiet)
     { name = "auction quiet behind a search", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction

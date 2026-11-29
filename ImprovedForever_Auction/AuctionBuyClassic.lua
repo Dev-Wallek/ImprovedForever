@@ -727,6 +727,7 @@ function BY.HoldBox(parent)
         self.fill:SetProgress(p)
         self.icon:SetKey(key)
         self.icon:SetProgress(p)
+        self.icon:SetRing(not tap)
         -- (with the mouse no glyph: the box itself is held)
         local pad = IF.Input.Pad()
         self.icon:SetShown(pad)
@@ -858,7 +859,18 @@ function BY.RemakeOurs(swept)
     local key = picked and picked.itemKey.itemID
     local had = {}
     for _, r in ipairs(BY.allResults or {}) do had[r.itemKey.itemID] = true end
-    BY.allResults = ours.list()
+    local made = ours.list()
+    if BY.sweeping then
+        -- (the house's browse under way: the rows kept still, only the gone
+        -- ones out; new ones and the order once it is through)
+        local up, kept = {}, {}
+        for _, r in ipairs(made) do up[r.itemKey.itemID] = true end
+        for _, r in ipairs(BY.allResults or {}) do
+            if up[r.itemKey.itemID] then kept[#kept + 1] = r end
+        end
+        made = kept
+    end
+    BY.allResults = made
     local queued = 0
     for _, r in ipairs(BY.allResults) do
         if not had[r.itemKey.itemID] then
