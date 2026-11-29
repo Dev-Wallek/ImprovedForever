@@ -1719,9 +1719,16 @@ local CHECKS = {
             GetTime = getTime
             assert(D.state == "buying", "a later drop reset the bid in flight")
             fire("AUCTION_HOUSE_PURCHASE_COMPLETED", bids[1][1])
-            assert(D.batch and D.count == 1 and D.message:find("1 more", 1, true),
-                "the batch's next not waiting: " .. tostring(D.message))
+            assert(D.batch and D.count == 1 and D.searching, "the batch's next not searched for")
             assert(#D.listings == 1 and D.listings[1].auctionID == 302, "the bought auction still listed")
+            -- (its search answered: the next bid by itself; refused by the game: a press each)
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            DT.Update(GetTime())
+            assert(#bids == 2 and bids[2][1] == 302 and D.state == "buying", "the batch's next not bid by itself")
+            fire("ADDON_ACTION_BLOCKED", "ImprovedForever", "C_AuctionHouse.PlaceBid()")
+            assert(D.state == nil and not D.batch.auto and S.autoBidOff and D.message:find("1 more", 1, true),
+                "a refused bid not handed to the press: " .. tostring(D.message))
+            S.autoBidOff = nil
             -- ("Under vendor pay: all of it": the amount starts at both left, 302 and 303)
             DT.Close(true)
             AH.GetNumItemSearchResults = function() return 3 end
