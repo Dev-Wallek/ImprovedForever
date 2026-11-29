@@ -1173,6 +1173,10 @@ local CHECKS = {
         now, kept = Now({ 1, 1 }, { 1, 2 }, { 10000, 9 })
         assert(now == 1 and kept == 1, "3 of 12 far under: the market")
         assert(Now({ 500, 4 }, { 500, 4 }, { 500, 4 }) == 500, "one price")
+        -- (the cut as a share under the median: 600 is 40% under 1000, 900 only 10%)
+        local cheap = { { 600, 1 }, { 900, 1 }, { 1000, 4 }, { 1000, 4 }, { 1000, 4 } }
+        assert(select(2, A.Market(cheap, 0.3)) == 2, "40% under: not cut at a 30% share")
+        assert(select(2, A.Market(cheap, 0.5)) == 1, "40% under: cut at a 50% share")
         local few
         now, kept, _, few = Now({ 700, 5 }, { 900, 20 })
         assert(now == 700 and few, "few listed: the lowest")
@@ -1726,6 +1730,11 @@ local CHECKS = {
             assert(D.batch and D.count == 1 and D.searching and D.message:find("1 more", 1, true),
                 "the batch's next not searched for: " .. tostring(D.message))
             assert(#D.listings == 1 and D.listings[1].auctionID == 302, "the bought auction still listed")
+            -- (the client's own refresh of the item: read, no search of ours)
+            local lastQuery = A.lastQuery
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            assert(not D.searching and not D.awaitClient and A.lastQuery == lastQuery,
+                "the client's refresh after a buy not read")
             -- ("Under vendor pay: all of it": the amount starts at both left, 302 and 303)
             DT.Close(true)
             AH.GetNumItemSearchResults = function() return 3 end
@@ -1753,6 +1762,14 @@ local CHECKS = {
             DT.Press("A")
             fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 500)
             assert(#D.listings == 1 and D.listings[1].count == 4, "the row gone after one of five bought")
+            -- ("Below vendor price": a press before the item is in held, its release says so, nothing bought)
+            DT.Close(true)
+            local n = #bids
+            DT.QuickBuy({ itemKey = key })
+            D = DT.Get()
+            assert(D and D.holdStart and D.quick, "a press before the item is in not held")
+            DT.Release("A")
+            assert(#bids == n and D.message:find("Getting ready", 1, true), "released early: " .. tostring(D.message))
         end)
         GetTime = getTime0
         IF.Auction.Settings().buyVendorTap, IF.Auction.Settings().buyVendorAll = true, false

@@ -59,6 +59,7 @@ local NAME_ROOM = MAIN_W - 50 - 200     -- a list row's name (the price on the r
 local PREVIEW_W = 360
 local SIDE_LIST_W = MAIN_W - PREVIEW_W - 10
 local PREVIEW_AFTER = 0.3          -- resting on an item this long: its screen beside the list
+local PREVIEW_FAST = 0.1           -- in "Below vendor price" (another may buy it first)
 local SIDE_ROWS = 16
 local STICK_ON, STICK_OFF = 0.6, 0.3
 local REPEAT_DELAY, REPEAT_EVERY, FAST_AFTER = 0.35, 0.1, 1.5
@@ -816,6 +817,19 @@ local function OursShown()
     return main and main.list and main or nil
 end
 
+-- The search view: a term typed, none of our lists chosen (those filter
+-- theirs by it): the whole house searched, no categories
+local function Searching()
+    return BY.search ~= nil and BY.search ~= "" and not OursShown()
+end
+
+-- The search ended (Circle, the box emptied, a category chosen): the
+-- categories again
+local function EndSearch()
+    BY.search = ""
+    BY.searchBox:SetText("")
+end
+
 local function Names(cat)
     local names = { "All" }
     for _, c in ipairs(Subs(cat)) do names[#names + 1] = c.name end
@@ -833,7 +847,12 @@ function BY.RemakeOurs()
     if not ours then return end
     local picked = BY.results[BY.index]
     local key = picked and picked.itemKey.itemID
+    local had = {}
+    for _, r in ipairs(BY.allResults or {}) do had[r.itemKey.itemID] = true end
     BY.allResults = ours.list()
+    for _, r in ipairs(BY.allResults) do
+        if not had[r.itemKey.itemID] then A.Log("listed new", r.itemKey.itemID, r.minPrice) end
+    end
     BY.FilterResults()
     for i, r in ipairs(BY.results) do
         if r.itemKey.itemID == key then BY.index = i end
@@ -885,6 +904,7 @@ local function SendQuery()
     if BY.sweeping or BY.sweepMore then BY.swept = false end
     BY.sweeping, BY.sweepMore = false, false
     local main, sub, subsub = Chosen()
+    if Searching() then main, sub, subsub = nil, nil, nil end
     local cat = subsub or sub or main
     local filters = {}
     if cat and cat.implicitFilter then filters[#filters + 1] = cat.implicitFilter end
@@ -928,6 +948,7 @@ end
 function BY.SetMain(i)
     local n = #Mains()
     if n == 0 then return end
+    if BY.search and BY.search ~= "" then EndSearch() end
     local main = (i - 1) % n + 1
     if main ~= BY.main then
         -- a new main category: its filters start over
@@ -1073,6 +1094,26 @@ local versionCache = {}   -- key string (KeyString) -> { versions, pending }
 
 local function KeyString(key)
     return key.itemID .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0)
+end
+
+-- An item's row from its listings now (a search's, a buy's refresh): its
+-- lowest and how many up, the row gone with none (ours: made again instead)
+function BY.SyncRow(itemKey, listings)
+    if OursShown() or not listings then return end
+    local key = KeyString(itemKey)
+    for i, r in ipairs(BY.allResults or {}) do
+        if KeyString(r.itemKey) == key then
+            if #listings == 0 then
+                table.remove(BY.allResults, i)
+                BY.FilterResults()
+            else
+                local n = 0
+                for _, l in ipairs(listings) do n = n + l.count end
+                r.minPrice, r.totalQuantity = listings[1].unit, n
+            end
+            return
+        end
+    end
 end
 
 local TRIGGERS = {}
@@ -1379,7 +1420,8 @@ local function Preview(now)
         BY.previewOn, BY.previewSince = key, now
         return
     end
-    if now - BY.previewSince < PREVIEW_AFTER then return end
+    local ours = OursShown()
+    if now - BY.previewSince < (ours and ours.list == A.BelowVendor and PREVIEW_FAST or PREVIEW_AFTER) then return end
     if D then DT().Close() end
     DT().OpenResult(result)
     BY.Render()
@@ -1476,7 +1518,9 @@ local function RenderSide()
     local mains = Mains()
     -- (with the mouse, or the pad without the keyboard: the search box in its place)
     local box = Mouse() or not Keyboard()
-    sideTitle:SetText(box and "" or (Glyph("LS", 18) .. " Category"))
+    sideTitle:SetText(box and ""
+        or Searching() and (Glyph("BACK", 18) .. " |cffd8ccb0\"" .. BY.search .. "\"|r")
+        or (Glyph("LS", 18) .. " Category"))
     BY.searchBox:SetShown(box)
     local top = math.max(1, math.min(BY.main - math.floor(SIDE_ROWS / 2), #mains - SIDE_ROWS + 1))
     local fr, fg, fb = FocusColor()
@@ -1486,7 +1530,7 @@ local function RenderSide()
         r:SetShown(cat ~= nil)
         if cat then
             r.index = index
-            local on = index == BY.main
+            local on = index == BY.main and not Searching()
             r.text:SetText(cat.name)
             r.text:SetTextColor(on and 1 or 0.8, on and 0.95 or 0.74, on and 0.8 or 0.6)
             r.focus:SetShown(on)
@@ -1559,7 +1603,11 @@ local function RenderResults()
     if #qualities > 0 then active[#active + 1] = table.concat(qualities, " / ") end
     if s.buyMyLevel then active[#active + 1] = "up to my level" end
     if s.buyUpgrades == "only" then active[#active + 1] = "upgrades only" end
-    if BY.search and BY.search ~= "" then path = path .. "   ·   |cffd8ccb0\"" .. BY.search .. "\"|r" end
+    if Searching() then
+        path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories"
+    elseif BY.search and BY.search ~= "" then
+        path = path .. "   ·   |cffd8ccb0\"" .. BY.search .. "\"|r"
+    end
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
         .. (ours and ("   ·   scanned " .. A.Ago(A.Store().scannedAt)
             .. ((BY.sweeping or BY.sweepMore) and ", |cffd8ccb0checking the whole house...|r"
@@ -1716,6 +1764,8 @@ function BY.Render()
     titleText:SetText("Auction House  ·  Buy")
     RenderSide()
     local main, sub = Chosen()
+    bar2:SetShown(not Searching())
+    bar3:SetShown(not Searching())
     bar2:Render(Names(main), BY.sub)
     local names3 = Names(sub)
     if not sub then names3 = { "—" } end
@@ -1735,7 +1785,8 @@ function BY.Render()
         text = Glyph("A") .. (DT().BelowVendorShown()
             and (" Buy   " .. Glyph("DPAD_LR") .. " Amount   " .. Glyph("DPAD_UD") .. " Move   ")
             or (" Open   " .. Glyph("DPAD") .. " Move   ")) .. Glyph("LS") .. " Filters   "
-            .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("B") .. " Close"
+            .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   "
+            .. Glyph("B") .. (Searching() and " End search" or " Close")
     end
     local mouseList
     if filterBox:IsShown() then
@@ -1843,10 +1894,10 @@ function BY.Press(name, fast)
     elseif name == "UP" or name == "DOWN" then
         MoveResults(name, fast)
     elseif name == "LB" or name == "RB" then
-        BY.SetSub(BY.sub + (name == "RB" and 1 or -1))
+        if not Searching() then BY.SetSub(BY.sub + (name == "RB" and 1 or -1)) end
         return
     elseif name == "LT" or name == "RT" then
-        BY.SetSubSub(BY.subsub + (name == "RT" and 1 or -1))
+        if not Searching() then BY.SetSubSub(BY.subsub + (name == "RT" and 1 or -1)) end
         return
     elseif name == "A" then
         -- (the list view: into the screen beside it, opened now if not yet)
@@ -1873,6 +1924,10 @@ function BY.Press(name, fast)
         filterBox:Show()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
     elseif name == "B" then
+        if Searching() then
+            EndSearch()
+            return BY.Query()
+        end
         if AH.CloseAuctionHouse then AH.CloseAuctionHouse() end
         return
     end
