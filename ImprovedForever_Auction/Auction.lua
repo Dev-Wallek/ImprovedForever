@@ -227,6 +227,35 @@ local function Migrate(realm)
     return true
 end
 
+-- Sales days counted before a gone auction dearer than the cheapest still
+-- up stopped counting (SoldBetween): of goods that stack (the last scan
+-- has one of more than one), a day whose sales averaged over twice its
+-- lowest dropped, once a realm (realm.soldChecked)
+local function Stacks(prices, itemID)
+    local image = prices.image and prices.image.items and prices.image.items[itemID]
+    for entry in (image or ""):gmatch("[^;]+") do
+        local _, count = strsplit(",", entry)
+        if (tonumber(count) or 0) > 1 then return true end
+    end
+    return false
+end
+
+local function DropUnsold(realm)
+    if realm.soldChecked then return end
+    realm.soldChecked = true
+    for _, prices in pairs(realm.houses or {}) do
+        for itemID, days in pairs(prices.sold or {}) do
+            local stacks = Stacks(prices, itemID)
+            for day, v in pairs(days) do
+                local units, copper = SoldDay(v)
+                local seen = prices.items and prices.items[itemID] and prices.items[itemID][day]
+                local lowest = seen and tonumber((strsplit(":", seen)))
+                if stacks and copper and units > 0 and lowest and copper / units > 2 * lowest then days[day] = nil end
+            end
+        end
+    end
+end
+
 -- Realms kept under no name (the game named none): they join the realm's
 -- once it has one, house by house. false: the faction not known yet
 local UNNAMED = { "", "?" }
@@ -291,6 +320,7 @@ local function Realm()
     store.realms[name] = store.realms[name] or { houses = {} }
     local realm = store.realms[name]
     Migrate(realm)
+    DropUnsold(realm)
     -- (Bargains and Below vendor price are made from the image: saved lists
     -- go, once a session)
     if not swept[realm] then
@@ -476,9 +506,10 @@ function A.MarketPrice(itemID, days, house)
 end
 
 -- Its latest day's "now" against the median of the days before it, over the chart's days:
--- "rising +12%" / "falling -8%" in its colour, "steady +2%" in grey within 5%; nil when known for under 4 days
+-- "rising +12%" / "falling -8%" in its colour, "steady +2%" in grey within 5%; nil when known for under 4 days.
+-- short: the percent alone, "+12%" green, "-8%" red, grey within 5%
 local TREND_DAYS, TREND_MIN = 4, 5
-function A.TrendText(itemID)
+function A.TrendText(itemID, short)
     local days = A.History(itemID)
     if #days < TREND_DAYS then return nil end
     local values = {}
@@ -488,6 +519,11 @@ function A.TrendText(itemID)
     local before = (values[math.floor(mid)] + values[math.ceil(mid)]) / 2
     if before <= 0 then return nil end
     local pct = math.floor((days[#days].now / before - 1) * 100 + 0.5)
+    if short then
+        local text = (pct >= 0 and "+" or "") .. pct .. "%"
+        if math.abs(pct) < TREND_MIN then return "|cff9d917a" .. text .. "|r" end
+        return (pct > 0 and "|cff5fd35f" or "|cffff5f5f") .. text .. "|r"
+    end
     if math.abs(pct) < TREND_MIN then return "|cff9d917asteady " .. (pct >= 0 and "+" or "") .. pct .. "%|r" end
     return pct > 0 and ("|cffe0a050rising +" .. pct .. "%|r") or ("|cff7fb0e0falling " .. pct .. "%|r")
 end
@@ -890,9 +926,9 @@ end
 -- left band says how long it had at least: the end of the band below
 -- (auctions of 2, 8 and 24 hours; bands to 30 min, 2 h, 8 h, 24 h).
 -- A seller's auction gone as the same seller lists the item cheaper is a
--- cancel; one come back with fewer at its price was partly bought. One
--- gone dearer than the item's cheapest still up wasn't bought (a buyer
--- takes the cheapest first; the server sells a commodity so). Other
+-- cancel; one come back with fewer at its price was partly bought. Of
+-- goods that stack, one gone dearer than the cheapest still up wasn't
+-- bought (the server sells a commodity cheapest first). Other
 -- cancels count as sales: an upper bound, good for fast against slow.
 -- Kept per house: sold[itemID][day] = units, watched[day] = seconds the
 -- scans compared covered.
@@ -947,10 +983,14 @@ local function SoldBetween(old, new, itemID, elapsed)
             table.insert(fresh[a[1]], a)
         end
     end
-    local cheapest = math.huge
+    -- (goods that stack: gear's versions differ, a dearer one can be the one wanted)
+    local cheapest, stacks = math.huge, false
     for _, a in ipairs(now) do
         if a[4] > 0 then cheapest = math.min(cheapest, a[4] / a[2]) end
+        stacks = stacks or a[2] > 1
     end
+    for _, a in ipairs(gone) do stacks = stacks or a[2] > 1 end
+    if not stacks then cheapest = math.huge end
     local sold, copper = 0, 0
     for _, a in ipairs(gone) do
         -- (one without a buyout gone early: cancelled, a bid wins only at its end)
