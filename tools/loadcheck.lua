@@ -381,7 +381,8 @@ local CHECKS = {
                 n = n + 1
                 -- (the line's code only, its comment cut; textures and the minimap's shape aside)
                 local code = line:gsub("%-%-.*$", "")
-                if not code:find("Atlas") and not code:find("Texture") and not code:find("ButtonHilight")
+                local lower = code:lower()
+                if not lower:find("atlas") and not lower:find("texture") and not code:find("ButtonHilight")
                     and not code:find("Square minimap") then
                     for text in code:gmatch('"[^"]*"') do
                         for _, word in ipairs({ "Cross", "Circle", "Square", "Triangle" }) do
