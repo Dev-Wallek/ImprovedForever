@@ -25,8 +25,8 @@ local ITEMS = {
     Item({
         key = "enabled", group = "lines", label = "Chat lines",
         tip = "While the chat has the controller (its edit box open), D-pad Up goes up into its lines: the D-pad "
-            .. "picks a line, left / right a link in it (its tooltip shows). Cross opens an item in the Wiki, "
-            .. "Square puts the link in your message, Circle goes back to the edit box.",
+            .. "picks a line, left / right a link in it (its tooltip shows). {A} opens an item in the Wiki, "
+            .. "{X} puts the link in your message, {B} goes back to the edit box.",
         -- (with the mouse the chat's own links do it: the Wiki's click, the core's)
         note = function()
             if IF.Input.Pad() then return nil end
@@ -41,11 +41,11 @@ local ITEMS = {
     end, "Chat lines")),
     Item({
         key = "keyboard", group = "lines", section = "Keyboard", label = "Inline keyboard",
-        tip = "LB + RB held, Cross (the Chat keyboard binding, Bindings tab) opens a keyboard anywhere, the chat's "
+        tip = "LB + RB held, {A} (the Chat keyboard binding, Bindings tab) opens a keyboard anywhere, the chat's "
             .. "edit box not needed; so does D-pad Down while the chat has the controller. It sits low in the "
-            .. "middle of the screen, laid out as the PS5's: the D-pad picks a key, Cross types it, Square "
-            .. "deletes, Triangle is a space, LB / RB move the cursor, LT / RT pick the channel (Say, Party, "
-            .. "Guild, Whisper, General...), Start sends to the channel, Circle closes. The sticks stay the game's.",
+            .. "middle of the screen, laid out as the PS5's: the D-pad picks a key, {A} types it, {X} "
+            .. "deletes, {Y} is a space, LB / RB move the cursor, LT / RT pick the channel (Say, Party, "
+            .. "Guild, Whisper, General...), Start sends to the channel, {B} closes. The sticks stay the game's.",
         note = function()
             if IF.Input.Pad() then return nil end
             return "For the controller. With the mouse, type on the keyboard."

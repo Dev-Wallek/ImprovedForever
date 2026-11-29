@@ -109,7 +109,7 @@ local ITEMS = {
     })),
     Item({
         key = "pricing", group = "sell", label = "Start at",
-        tip = "The price the Sell tab suggests first; Triangle goes through the others. With none listed,"
+        tip = "The price the Sell tab suggests first; {Y} goes through the others. With none listed,"
             .. " the market price; with nothing known, three times what a vendor pays. A price you set by"
             .. " hand for an item comes first next time (Your last price).",
         mouseTip = "The price the Sell tab suggests first; a click on its name goes through the others. With none"
@@ -169,9 +169,9 @@ end, "Bag arrows"))
 ITEMS[#ITEMS + 1] = Item({
     key = "tasksTracker", group = "tasks", label = "Tasks panel",
     tip = "A Tasks panel on top of the quest tracker (the game stacks it there, the tracker made shorter), in its look: each task (a recipe's More options,"
-        .. " Triangle, in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
-        .. " where from. With the tracker focused, L2 moves into it: Cross opens a recipe, Square crafts."
-        .. " The auction house's Tasks tab and a vendor's (Triangle) buy what is missing.",
+        .. " {Y}, in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
+        .. " where from. With the tracker focused, L2 moves into it: {A} opens a recipe, {X} crafts."
+        .. " The auction house's Tasks tab and a vendor's ({Y}) buy what is missing.",
     mouseTip = "A Tasks panel on top of the quest tracker, in its look: each task (Add Task, under a profession"
         .. " window) with its reagents for all its crafts, had and needed, where from. Click a task to craft it,"
         .. " right-click it to set its quantity or remove it. The auction house's Tasks tab and a vendor's (Tasks,"

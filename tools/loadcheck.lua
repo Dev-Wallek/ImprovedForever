@@ -370,6 +370,30 @@ end
 
 -- After loading: open each panel the modules give (what a player does first)
 local CHECKS = {
+    -- (a face button in a text the player reads: {A} / {B} / {X} / {Y}, named for the pad in use, IF.PadText)
+    { name = "button names for the pad", fn = function()
+        local found = {}
+        local p = io.popen("cd " .. ROOT .. " && grep -rlE 'Cross|Circle|Square|Triangle' --include='*.lua' ImprovedForever*"
+            .. " | grep -vE 'WorldData|WikiItems|/Pad\\.lua$'")
+        for file in p:lines() do
+            local n = 0
+            for line in io.lines(ROOT .. file) do
+                n = n + 1
+                -- (the line's code only, its comment cut; textures and the minimap's shape aside)
+                local code = line:gsub("%-%-.*$", "")
+                if not code:find("Atlas") and not code:find("Texture") and not code:find("ButtonHilight")
+                    and not code:find("Square minimap") then
+                    for text in code:gmatch('"[^"]*"') do
+                        for _, word in ipairs({ "Cross", "Circle", "Square", "Triangle" }) do
+                            if text:find("%f[%a]" .. word .. "%f[%A]") then found[#found + 1] = file .. ":" .. n .. ": " .. text end
+                        end
+                    end
+                end
+            end
+        end
+        p:close()
+        assert(#found == 0, "a face button named in a text, not {A}..{Y}:\n" .. table.concat(found, "\n"))
+    end },
     { name = "config panel", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if IF and IF.Menu and IF.Menu.Open then

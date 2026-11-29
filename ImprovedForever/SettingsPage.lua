@@ -379,7 +379,7 @@ local function FieldRow(parent, width, onClick, onStep, onSlide)
         c.text:SetJustifyH("CENTER")
         if kind == "button" then
             c.box:SetColors(KC.pressed, 0.95, edge, 1)
-            c.text:SetText(item.button or item.label)
+            c.text:SetText(IF.PadText(item.button or item.label))
         elseif kind == "binding" then
             c.box:SetColors(KC.controlBg, 0.95, edge, 1)
             -- (with the mouse its keyboard / mouse press, when it takes one)
@@ -895,7 +895,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         -- (a key or a click too, when it takes one: its keyboard / mouse press)
         local keyed = B.TakesKey(def)
         IF.Recorder.Start({
-            title = "Bind " .. item.label, chord = item.chord and true or false,
+            title = IF.PadText("Bind " .. item.label), chord = item.chord and true or false,
             accept = def and def.accepts, reject = item.label .. " can't go on that press",
             onDone = function(spec) G:Offer(item, spec) end,
             keys = keyed and (def.run ~= nil or def.button ~= nil or def.click ~= nil),
@@ -1085,7 +1085,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         if note then return note end
         local rest = item.text and (item.text():match("^.-|n(.*)$"))
         if rest and Kind(item) == "info" then return (rest:gsub("|n", "  ·  ")) end
-        return (Resolve(item.tip) or "") .. KeyNote(item) .. MouseNote(item)
+        return IF.PadText(Resolve(item.tip) or "") .. KeyNote(item) .. MouseNote(item)
     end
 
     -- A field's row's height: its description wrapped to the row's width
@@ -1190,7 +1190,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
                 r.slot = slot
                 local on = slot == index
                 local disabled = Resolve(it.disabled)
-                r.name:SetText(it.label)
+                r.name:SetText(IF.PadText(it.label))
                 r.name:SetTextColor(unpack(disabled and KC.disabled or (on and KC.focusText or KC.cream)))
                 r.line:SetText(self:Line(it))
                 r:SetControl(it, Kind(it), on and self.zone ~= "dropdown", on and self.zone == "dropdown")

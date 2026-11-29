@@ -297,7 +297,7 @@ end
 local function Words(p)
     local t = {}
     for _, line in ipairs(p.lines or {}) do t[#t + 1] = line end
-    return table.concat(t, " ")
+    return IF.PadText(table.concat(t, " "))
 end
 
 local function IconOf(module)

@@ -245,7 +245,7 @@ function IF.StartPadTest()
             IF.Print("padtest: done.")
         end
     end)
-    IF.Print("padtest: press Cross, then slide to each touchpad edge (15 seconds).")
+    IF.Print("padtest: press {A}, then slide to each touchpad edge (15 seconds).")
 end
 
 -- /if escprobe: until /reload, logs into ImprovedForeverDB.escLog every Escape press (kept going to

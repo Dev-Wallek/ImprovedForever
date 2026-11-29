@@ -99,6 +99,7 @@ focus the way Forever's native windows do. The shared code is
 - The look follows the input used last: `IF.Input.Pad()` (`ImprovedForever/Input.lua`),
   re-render on `IF.Input.OnChange`. Don't read `C_GamePad.IsEnabled()` for this.
 - Pad-only visuals (FrameGlow, cursor, DimNative) already go dark with the mouse.
+- A face button in a text the player reads is `{A}` / `{B}` / `{X}` / `{Y}`, named for the pad in use by `IF.PadText` (settings labels and tips, toasts, `IF.Print` do it themselves); never "Cross" or "A" written out. A check in `tools/loadcheck.lua` fails on a written-out one.
 - Legends: `legend:SetPress(catcher)` turns an `IF.InputLegend` into the game's
   buttons with the mouse (a click presses the pad key; held = held). Mark the
   pad's own entries `pad = true`.

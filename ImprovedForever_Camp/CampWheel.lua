@@ -96,5 +96,5 @@ IF.AddBuiltInWheel({
     key = "camping", label = "Camping", build = BuildCamping,
     info = "Fills itself with the camping gear: the campfire kits, Camp Tent, Camp Chair, Fish Bowl, Fishing Rack"
         .. " and Hut, Incense Candle, First Aid Kit and Cookie's Feast in your bags, and any you know how to"
-        .. " make. R2 uses one; Square shows its recipe to craft (out of combat). Nothing to set here but its hotkey.",
+        .. " make. R2 uses one; {X} shows its recipe to craft (out of combat). Nothing to set here but its hotkey.",
 })

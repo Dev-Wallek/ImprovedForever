@@ -52,7 +52,7 @@ end
 
 -- (the labels' help, for the pad or the mouse and keyboard: IF.Input)
 local LABELS_TIP_PAD = "Each dot on the minimap of the kinds chosen below gets its name beside it."
-    .. " Square records a hotkey that shows / hides them: one button, or hold one"
+    .. " {X} records a hotkey that shows / hides them: one button, or hold one"
     .. " and press another (recording the same one again unbinds it). The buttons keep their own"
     .. " actions too. Also a touchpad corner or override action, or a key (recorded here too)."
 local LABELS_TIP_MOUSE = "Each dot on the minimap of the kinds chosen below gets its name beside it."

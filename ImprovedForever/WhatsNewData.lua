@@ -152,7 +152,7 @@ WN.Add("Fishing", "0.1.0", {
         {
             name = "Fish Collection", icon = ICON .. "INV_Misc_Fish_02",
             lines = { "Every fish and item you've caught, when and where first, with a filter.",
-                "D-pad up, a key, or the Improved Forever wheel; Cross opens its Wiki page." },
+                "D-pad up, a key, or the Improved Forever wheel; {A} opens its Wiki page." },
         },
     },
 })

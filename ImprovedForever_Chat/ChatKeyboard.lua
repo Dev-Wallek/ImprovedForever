@@ -866,7 +866,7 @@ IF.Binds.Add({
     icon = IF.TEX .. "ic_mod_chat", context = "world", order = 38,
     desc = "Opens the chat keyboard",
     tip = "Opens the on-screen keyboard anywhere, the chat's edit box not needed: type a message, pick its "
-        .. "channel (LT / RT), Start sends it. Watched only: the buttons keep their own actions too (Cross "
+        .. "channel (LT / RT), Start sends it. Watched only: the buttons keep their own actions too ({A} "
         .. "still jumps), so pick a combination you don't mind.",
     accepts = IF.Binds.NotDouble,
     specs = function() return IF.Binds.One(CK.Key()) end,

@@ -18,8 +18,8 @@ local ITEMS = {
     Item({
         key = "guide", group = "fishing", label = "Start / stop guide",
         tip = "A fishing pole in hand doesn't start fishing: a line on the screen says how. R2 twice, or a "
-            .. "double right-click on the world, starts it (R2 then casts, R2 twice puts a lure on); Circle "
-            .. "or Esc stops it, D-pad up (or Up) opens the Fish Collection, Triangle (or Alt + F) frames the "
+            .. "double right-click on the world, starts it (R2 then casts, R2 twice puts a lure on); {B} "
+            .. "or Esc stops it, D-pad up (or Up) opens the Fish Collection, {Y} (or Alt + F) frames the "
             .. "camera, when no window is open (else they're the window's). Off: no line, the presses still "
             .. "work.",
     }, Toggle("guide", "Start / stop guide", function() end)),
@@ -67,7 +67,7 @@ local ITEMS = {
     Item({
         key = "book", group = "fishing", label = "Fish Collection",
         tip = "What you've fished up, recorded: every fish and item (junk left out) by rarity, a tick on "
-            .. "each you've caught, when and where first. Cross on one reads its Wiki page. /if fishbook "
+            .. "each you've caught, when and where first. {A} on one reads its Wiki page. /if fishbook "
             .. "opens it too.",
     }, { button = "Open", run = function() F.Book.Open() end }),
     Item({
@@ -93,7 +93,7 @@ local ITEMS = {
         tip = "With the fishing view: the camera at your fishing distance, over your shoulder and pitched "
             .. "down, so you stand low on the left (the game's ActionCam settings: the game asks once to "
             .. "allow them, Accept). Your camera comes back when you stop fishing. To frame it: in fishing "
-            .. "mode, Triangle (or Alt + F) and move it as the line top left says.",
+            .. "mode, {Y} (or Alt + F) and move it as the line top left says.",
     }, Toggle("camera", "Fishing camera", function() F.ApplyView() end)),
     Item({
         key = "chat", group = "view", label = "Fishing chat",
