@@ -1275,6 +1275,24 @@ local CHECKS = {
         A.Store().image = nil
         assert(type(got) == "table" and #got == 0 and A.NoneListed(-9), "an empty answer not taken as none listed")
         A.Store().items[-9] = nil
+        -- (no event at all, none in and not "full": empty, no more asked for, a gone item's)
+        local more, asked = AH.RequestMoreCommoditySearchResults, 0
+        AH.IsThrottledMessageSystemReady = function() return true end
+        AH.HasFullCommoditySearchResults = function() return false end
+        AH.GetNumCommoditySearchResults = function() return 0 end
+        AH.RequestMoreCommoditySearchResults = function() asked = asked + 1 end
+        got = false
+        GetTime = function() return now end
+        A.Search(-9, true, nil, function(l) got = l end)
+        now = now + 1.1
+        poller()
+        now = now + 0.5
+        poller()
+        GetTime = getTime
+        AH.HasFullCommoditySearchResults, AH.GetNumCommoditySearchResults = full, num
+        AH.IsThrottledMessageSystemReady, AH.RequestMoreCommoditySearchResults = ready, more
+        A.Store().items[-9] = nil
+        assert(asked == 0 and type(got) == "table" and #got == 0, "an unanswered search asked for more: " .. asked)
     end },
     -- (the house from its auctioneer's faction, none: the player's; the neutral one's cut 15%)
     { name = "auction house and cut", fn = function()
