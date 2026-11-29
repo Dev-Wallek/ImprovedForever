@@ -891,7 +891,8 @@ end
 function A.BrowseHouse(results, all)
     local house = A.House()
     local image = Store().image or NO_IMAGE
-    for id, item in pairs(ByItem(results)) do
+    local items = ByItem(results)
+    for id, item in pairs(items) do
         local price = item[1]
         if Browsed(house)[id] ~= price then
             Browsed(house)[id] = price
@@ -899,9 +900,14 @@ function A.BrowseHouse(results, all)
             if bargained[image] then bargained[image][id] = nil end
         end
     end
-    if all and not Store(house).browsedAll then
+    if all then
+        -- (results: all of the browse's so far; complete, what a browse before
+        -- kept and this one lacks is gone now)
+        local kept = Browsed(house)
+        for id in pairs(kept) do
+            if not items[id] then kept[id] = nil end
+        end
         Store(house).browsedAll = true
-        -- (those gone since the image: made again)
         belowMade[image], bargained[image] = nil, nil
     end
 end
