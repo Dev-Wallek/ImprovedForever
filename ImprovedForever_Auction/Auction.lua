@@ -1257,8 +1257,9 @@ end
 -- message that asks for a list sets it).
 -- A buy goes once A.Takes(): free, or none queued (it waits its turn).
 -- Messages in the background (live refreshes, the house's browse, the
--- player's own auctions) go only while A.Quiet(): free, and no buy under
--- way or about to be (A.buying, the item screen's).
+-- player's own auctions) go only while A.Quiet(): free, no buy under
+-- way or about to be (A.buying, the item screen's), no search waiting or
+-- unanswered. So a buy goes first, then a search, then the background.
 ---------------------------------------------------------------------------
 local queued   -- a message waits in the client's queue
 
@@ -1273,7 +1274,7 @@ end
 A.buying = function() return false end
 
 function A.Quiet()
-    return A.IsOpen() and A.Free() and not A.buying()
+    return A.IsOpen() and A.Free() and not A.buying() and not search
 end
 
 local function Send()
@@ -1391,6 +1392,7 @@ local function Answer(s, all, shown)
         probe.lastItem, probe.lastAt = s.itemID, GetTime()
     end
     Log("answer", s.itemID, #all, "listings", all.bidOnly, "bid only", ("%.2f s"):format(GetTime() - s.sentAt))
+    s.answeredAt, s.shown = GetTime(), shown
     Finish(s, shown)
 end
 
@@ -1405,6 +1407,16 @@ local function Heard(s)
         return
     end
     Answer(s, all, shown)
+end
+
+-- The last search sent, if it is this one's and answered within the last
+-- `within` seconds: its listings (a bid on them goes), else nil
+function A.Fresh(itemID, commodity, itemKey, within)
+    local q = A.lastQuery
+    if type(q) == "table" and q.answeredAt and Same(q, itemID, commodity, nil, itemKey)
+        and GetTime() - q.answeredAt < within then
+        return q.shown
+    end
 end
 
 -- The client's own results of an item, none asked for (a purchase's
