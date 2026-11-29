@@ -636,7 +636,7 @@ local function Nothing(parent, x, y, w, text)
     return t
 end
 
-local function Build(container)
+local function Build(container, panel)
     page.views = {}
     for _, tab in ipairs(TABS) do
         local view = CreateFrame("Frame", nil, container)
@@ -741,11 +741,13 @@ local function Build(container)
         r.items[i] = row
     end
 
-    -- The index tabs, down the right edge
+    -- The index tabs, down the right edge, over the window's focus glow
     page.tabs = {}
+    local glow = panel.FrameGlow
     for i, tab in ipairs(TABS) do
         local t = Style.SideTab(container, "map", tab.tip, function() LP.SetTab(tab.key) end)
         t.icon:SetTexture(tab.icon)
+        if glow then t:SetFrameLevel(glow:GetFrameLevel() + 2) end
         t:SetPoint("TOPLEFT", container, "TOPRIGHT", 0, -(70 + (i - 1) * 44))
         page.tabs[tab.key] = t
     end
