@@ -514,7 +514,19 @@ SecureHandlerWrapScript(use, "OnClick", use, [[
     if ring:GetAttribute("ic-waiting") then ring:RunAttribute("ic-take-pad") end
     if not ring:IsShown() then
         self:SetAttribute("ic-pressed", nil)
+        self:SetAttribute("ic-reload", nil)
         return false
+    end
+    -- (a reload picked on the press: done on R2's release, the wheel up
+    -- till then; reloaded on the press, the game never hears R2 let go and
+    -- keeps it held after the reload)
+    if self:GetAttribute("ic-reload") then
+        if down then return false end
+        self:SetAttribute("ic-reload", nil)
+        ring:Hide()
+        self:SetAttribute("macrotext", "/reload")
+        self:SetAttribute("type", "macro")
+        return
     end
     -- ("Use on release": the stick's let-go uses a slot, R2 just closes the wheel)
     if (ring:GetAttribute("ic-release") or 0) == 1 then
@@ -534,9 +546,13 @@ SecureHandlerWrapScript(use, "OnClick", use, [[
     if not pick then
         return false
     end
-    ring:Hide()
     local actionType = ring:GetAttribute(key .. "-type-" .. pick)
     local value = ring:GetAttribute(key .. "-value-" .. pick)
+    if down and actionType == "macro" and value == "/reload" then
+        self:SetAttribute("ic-reload", true)
+        return false
+    end
+    ring:Hide()
     -- (a chat phrase: on the channel picked, unless that is its own)
     local text = ring:GetAttribute(key .. "-phrase-" .. pick)
     local channel = ring:GetAttribute("ic-channel") or 1
