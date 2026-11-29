@@ -43,6 +43,8 @@ local DEFAULTS = {
     share = 25,            -- "sells better here": by this many percent over a vendor's pay
     minGain = 100,         -- and by at least this much (copper)
     bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under now or the usual price
+    bargainCut = 0,        -- Bargains' "now": listings this many percent or more under the rest's median
+                           -- left out of it (0: those A.Market's statistical cut leaves out)
     belowMin = 0,          -- Buy's Below vendor price: gaining this much copper or more an item
     keepDays = 30,         -- days of prices kept
     chartDays = 14,        -- days the charts show (and the usual price covers)
@@ -436,17 +438,23 @@ local function Median(list, total)
     return (UnitAt(list, math.floor((total + 1) / 2)) + UnitAt(list, math.ceil((total + 1) / 2))) / 2
 end
 
--- now, the first listing the cut keeps (its index), the units, few
-function A.Market(list)
+-- now, the first listing the cut keeps (its index), the units, few.
+-- cutShare: step 1 cuts units this share or more under the median instead
+function A.Market(list, cutShare)
     local total = 0
     for _, l in ipairs(list) do total = total + l[2] end
     if #list < FEW_LISTINGS or total < FEW_UNITS then return list[1][1], 1, total, true end
     -- 1.
     local median = Median(list, total)
-    local off = {}
-    for i, l in ipairs(list) do off[i] = { math.abs(l[1] - median), l[2] } end
-    table.sort(off, function(a, b) return a[1] < b[1] end)
-    local under = median - CUT_MADS * math.max(Median(off, total), median * MAD_MIN)
+    local under
+    if cutShare then
+        under = median * (1 - cutShare)
+    else
+        local off = {}
+        for i, l in ipairs(list) do off[i] = { math.abs(l[1] - median), l[2] } end
+        table.sort(off, function(a, b) return a[1] < b[1] end)
+        under = median - CUT_MADS * math.max(Median(off, total), median * MAD_MIN)
+    end
     local kept, cut = 1, 0
     while kept <= #list and list[kept][1] < under do
         cut, kept = cut + list[kept][2], kept + 1
@@ -832,7 +840,8 @@ local function Bargain(itemID, list)
     table.sort(list, function(a, b) return a[1] < b[1] end)
     local usual, days = A.MarketPrice(itemID)
     if usual and days < BARGAIN_DAYS then usual = nil end
-    local now, kept, _, few = A.Market(list)
+    local cut = A.Settings().bargainCut
+    local now, kept, _, few = A.Market(list, cut > 0 and cut / 100 or nil)
     local b = { usual = usual, now = not few and kept > 1 and now or nil, kept = list[kept][1], listings = {} }
     for _, l in ipairs(list) do
         if Against(b, l[1], BARGAIN_KEEP) then b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2] } end
@@ -853,6 +862,11 @@ local function Bargained(itemID)
         made[itemID] = list and #list > 0 and Bargain(itemID, list) or false
     end
     return made[itemID] or nil
+end
+
+-- The setting "Bargains: now without": every item's Bargain made again
+function A.BargainsChanged()
+    for image in pairs(bargained) do bargained[image] = nil end
 end
 
 -- The whole house browsed (the Buy tab's "Below vendor price" between full
@@ -1391,6 +1405,18 @@ local function Heard(s)
         return
     end
     Answer(s, all, shown)
+end
+
+-- The client's own results of an item, none asked for (a purchase's
+-- refresh): read and kept as an answer, fn(listings); false: a search
+-- under way (it answers), or not all there
+function A.Reread(itemKey, fn)
+    if search then return false end
+    local s = { itemID = itemKey.itemID, itemKey = itemKey, heardKey = itemKey, fns = { fn }, sentAt = GetTime() }
+    local all, shown = Read(s)
+    if not all then return false end
+    Answer(s, all, shown)
+    return true
 end
 
 -- (results come before ours is sent too: the client's own, a purchase's

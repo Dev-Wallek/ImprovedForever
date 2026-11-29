@@ -34,6 +34,7 @@ IF.AuctionDetail = DT
 local BUY_TIMEOUT = 10                -- a buy the server hasn't answered by then: given up
 local DROP_WINDOW = 1                -- a dropped message this soon after a bid: the bid's
 local INTENT = 1.5                   -- the house kept for buying this long after a press on the screen
+local CLIENT_WAIT = 0.6              -- an item bought: the client's own refresh of it awaited this long, then searched
 local Log = A.Log
 
 local Glyph, Panel, FocusStroke, ItemIcon, ItemRow = BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.ItemRow
@@ -174,8 +175,8 @@ dRefresh:Hide()
 
 ---------------------------------------------------------------------------
 -- An item: D = { result, info, itemID, commodity, listings, row, qty,
--- count (alike to buy), batch ({ unit, under, total }), listStale (the
--- Buy list not refreshed since a batch's buy), ready, searching, state (nil, "quote": waiting
+-- count (alike to buy), batch ({ unit, under, total }), awaitClient (an
+-- item bought: since when its client's refresh is awaited), ready, searching, state (nil, "quote": waiting
 -- for the price, "confirm": priced, its popup up, "buying"), quote (unit,
 -- total), held (the auctionID a hold began on), message, watch }
 ---------------------------------------------------------------------------
@@ -188,7 +189,7 @@ end
 -- A buy under way or about to be: no background messages (A.Quiet)
 A.buying = function()
     return D ~= nil and (D.holdStart ~= nil or D.state ~= nil or D.batch ~= nil or D.afterBrowse ~= nil
-        or GetTime() - (D.input or 0) < INTENT)
+        or D.awaitClient ~= nil or GetTime() - (D.input or 0) < INTENT)
 end
 
 -- What qty of a commodity costs from the listings, cheapest first (nil: not that many)
@@ -247,6 +248,8 @@ local function Listings(itemID, listings)
     D.searching = false
     D.listings = listings or {}
     Log("listings", itemID, #D.listings)
+    -- (the Buy list's row as its listings say: no browse needed for it)
+    BY.SyncRow(D.result.itemKey, D.listings)
     -- (the pick kept on its auction, wherever it is now; gone, not by our buy: said)
     if picked and listings and not (D.bought and D.bought.auctionID == picked.auctionID) then
         local found
@@ -326,7 +329,6 @@ function DT.Close(quiet)
         if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
     end
     if D then A.StopWatch(D.watch) end
-    if D and D.listStale then BY.Query(true) end
     D = nil
     detail:Hide()
     if not quiet then BY.Render() end
@@ -570,7 +572,7 @@ end
 -- no hold
 local function BuyStart()
     if not D or D.state == "buying" or IF.InCombat() then return end
-    D.input = GetTime()
+    D.input, D.quick = GetTime(), nil
     -- (nothing listed yet; a commodity's listings from before its last buy: their cost unknown)
     if D.searching and (D.commodity or #D.listings == 0) then
         D.message = "Getting ready..."
@@ -627,6 +629,15 @@ end
 -- short of full, nothing
 function DT.Release(name)
     if name ~= "A" or not (D and D.holdStart) then return end
+    if D.quick then
+        D.quick, D.holdStart = nil, nil
+        if D.searching or #D.listings == 0 then
+            D.message = NOT_READY
+            Log("buy: not ready", D.itemID, "quick")
+            return BY.Render()
+        end
+        return DT.QuickBuy(D.result, true)
+    end
     local full = BY.HoldProgress(D.holdStart) >= 1 or D.tap
     if not full or IF.InCombat() then
         D.holdStart = nil
@@ -646,13 +657,20 @@ end
 -- In "Below vendor price", Cross on a row (a click with the mouse): its
 -- amount (left / right, or all of it under a vendor's pay: "Under vendor
 -- pay: all of it") bought from its cheapest, no screen to go into; its
--- screen not in yet: said, pressed again. click: the mouse's, let go
--- already
+-- screen not in yet: opened, the press held, its release buying once it
+-- is in (with the mouse: clicked again). click: the mouse's, let go already
 function DT.QuickBuy(result, click)
     if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
         if D then DT.Close() end
         Open(result)
-        if D then D.message = "Loading... press again" end
+        if not D then return BY.Render() end
+        -- (the pad's press held: its release buys once the item is in, DT.Release;
+        -- the mouse's let go already)
+        if click then
+            D.message = "Loading... press again"
+        else
+            D.holdStart, D.quick = GetTime(), true
+        end
         return BY.Render()
     end
     if not D.batch then
@@ -678,8 +696,10 @@ local function Bought(what, paid, planned)
     end
     IF.Print(line .. ".")
     if D then
-        -- (looked up again after the list's refresh, DT.AfterBrowse)
-        D.state, D.searching, D.afterBrowse = nil, true, GetTime()
+        -- (a commodity looked up again after the list's refresh, DT.AfterBrowse;
+        -- an item from the client's own refresh of it, else searched, DT.Update)
+        D.state, D.searching = nil, true
+        if D.commodity then D.afterBrowse = GetTime() else D.awaitClient = GetTime() end
         D.message = "|cff5fd35fBought " .. what .. "|r"
         -- (an item bought: one fewer in its row now, the row gone with its
         -- last; the next of a batch picked from the rest while they are
@@ -697,15 +717,12 @@ local function Bought(what, paid, planned)
             end
             D.row = math.max(1, math.min(D.row, #Auctions()))
         end
-        -- (a batch: one fewer to go, the next a press away; searched for at
-        -- once, no list refresh between: the Buy list's waits for its end)
+        -- (a batch: one fewer to go, the next a press away)
         if D.batch then
             D.count = D.count - 1
             if D.count < 1 then
                 D.batch, D.count = nil, 1
             else
-                D.afterBrowse = nil
-                DT.Search()
                 D.message = "|cff5fd35fBought " .. what .. ":|r " .. D.count .. " more, Cross buys the next"
             end
         end
@@ -1028,9 +1045,12 @@ function DT.Update(now)
         D.ready = ready
         if ready then Log("ready", D.itemID) end
     end
-    if D.listStale and not D.batch then
-        D.listStale = nil
-        BY.Query(true)
+    if D.awaitClient and now - D.awaitClient > CLIENT_WAIT then
+        D.awaitClient = nil
+        Log("buy: no client refresh", D.itemID)
+        local message = D.message
+        DT.Search()
+        D.message = message
     end
     -- (a hold or a batch's next waiting for the house: shown as it changes)
     local waiting = (D.holdStart ~= nil or D.batch ~= nil) and D.state ~= "buying" and not BuyReady()
@@ -1117,7 +1137,7 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({ "ITEM_KEY_ITEM_INFO_RECEIVED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",
     "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE", "COMMODITY_PURCHASE_SUCCEEDED",
     "COMMODITY_PURCHASE_FAILED", "AUCTION_HOUSE_PURCHASE_COMPLETED", "AUCTION_HOUSE_SHOW_ERROR",
-    "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" }) do
+    "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "ITEM_SEARCH_RESULTS_UPDATED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -1165,8 +1185,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         local auctionID = ...
         if auctionID then A.MarkBought(auctionID) end
         if D and D.state == "buying" then Bought(D.info.itemName or "item") end
-        -- (a batch going on: the Buy list refreshed once it ends, DT.Update)
-        if D and D.batch then D.listStale = true else BY.Query(true) end
+        -- (its row kept in step by its listings instead, Listings)
+        if not (D and D.awaitClient) then BY.Query(true) end
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
         -- (the server's queue full: what was sent never goes; said, hold again.
         -- The event doesn't say which message: a bid counts as dropped only
@@ -1176,6 +1196,17 @@ events:SetScript("OnEvent", function(_, event, ...)
             Log("buy: dropped", D.itemID, D.state)
             D.state, D.quote, D.holdStart, D.buyOnQuote, D.message = nil, nil, nil, nil, BUSY
             BY.Render()
+        end
+    elseif event == "ITEM_SEARCH_RESULTS_UPDATED" then
+        -- (the client's own refresh after a buy: read, no search sent;
+        -- the bid's search stays the last one sent)
+        local key = ...
+        if D and D.awaitClient and key and key.itemID == D.itemID then
+            local itemID = D.itemID
+            if A.Reread(key, function(listings) Listings(itemID, listings) end) then
+                Log("buy: client refresh", itemID)
+                D.awaitClient = nil
+            end
         end
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
         if D and D.state == "buying" then

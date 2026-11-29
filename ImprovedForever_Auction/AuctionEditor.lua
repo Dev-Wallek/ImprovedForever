@@ -207,8 +207,20 @@ ITEMS[#ITEMS + 1] = Item({
         .. " (known for " .. A.BARGAIN_DAYS .. " days at least: \"usual\"). A badge \"-40% now\" or"
         .. " \"-40% usual\": that much under which of the two.",
 }, Choice("bargainShare", "Bargains at", {
-    { 20, "20% under" }, { 30, "30% under" }, { 50, "50% under" },
+    { 20, "20% under" }, { 30, "30% under" }, { 40, "40% under" }, { 50, "50% under" }, { 60, "60% under" },
+    { 70, "70% under" }, { 80, "80% under" }, { 90, "90% under" }, { 95, "95% under" },
 }))
+
+ITEMS[#ITEMS + 1] = Item({
+    key = "bargainCut", group = "use", label = "Bargains: now without",
+    tip = "What an item sells for \"now\" leaves out the odd few listed far under all the rest: those are"
+        .. " the bargains against it. \"Statistical\": far under by the spread of all its prices; a share:"
+        .. " that much or more under the middle price of all its listings (at most a fifth of its units).",
+}, Choice("bargainCut", "Bargains: now without", {
+    { 0, "Statistical" }, { 20, "20% under the rest" }, { 30, "30% under the rest" },
+    { 50, "50% under the rest" }, { 70, "70% under the rest" }, { 90, "90% under the rest" },
+    { 95, "95% under the rest" },
+}, A.BargainsChanged))
 
 ITEMS[#ITEMS + 1] = Item({
     key = "belowMin", group = "use", label = "Below vendor: at least",
