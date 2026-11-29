@@ -1327,14 +1327,17 @@ local CHECKS = {
                 { 1, 150, 150, "Fay", -3, 3 },   -- still up
                 { 1, 190, 190, nil, -3, 3 },     -- still up, its seller given now
                 { 20, 4000, 4000, "Hal", -3, 3 }, -- gone dearer than the cheapest still up: not bought
+                { 1, 300, 300, "Ivy", -6, 3 },   -- gear (none stack): gone dearer, bought all the same
+                { 1, 100, 100, "Jo", -6, 3 },
             })
             assert(A.Sold(-3) == nil or A.Sold(-3) == 0, "sales from one scan")
             Scan(T + 3600, {
                 { 2, 200, 200, "Ann", -3, 3 }, { 1, 250, 250, "Cid", -3, 3 }, { 1, 150, 150, "Fay", -3, 3 },
-                { 1, 190, 190, "Gus", -3, 3 },
+                { 1, 190, 190, "Gus", -3, 3 }, { 1, 100, 100, "Jo", -6, 3 },
             })
             local units, hours = A.Sold(-3)
             assert(units == 4 and hours == 1, "sold " .. tostring(units) .. " in " .. tostring(hours) .. " h")
+            assert(A.Sold(-6) == 1, "gear gone dearer: " .. tostring(A.Sold(-6)))
             assert(A.SaleText(-3) == nil, "a speed from 1 h watched")
             Scan(T + 3600 + 9 * 3600, { { 1, 150, 150, "Fay", -3, 3 } })
             assert(A.Sold(-3) == 4, "scans 9 h apart compared")
@@ -1665,6 +1668,29 @@ local CHECKS = {
         fire("AUCTION_HOUSE_CLOSED")
         IF.Auction.Store().items[-20] = nil
         if not ok then error(err, 0) end
+    end },
+    -- (sales days from before the cheapest rule: a stacking good's far over its lowest dropped, gear's kept)
+    { name = "auction unsold days dropped", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local prices = A.Store()
+        local realm
+        for _, r in pairs(ImprovedForeverAuctionDB.realms) do
+            for _, p in pairs(r.houses or {}) do
+                if p == prices then realm = r end
+            end
+        end
+        local day, saved = A.Today() - 1, { prices.image, prices.sold, prices.items[-7], prices.items[-8] }
+        prices.image = { at = 0, owners = {}, items = { [-7] = "0,20,0,40,3", [-8] = "0,1,0,100,3" } }
+        prices.sold = { [-7] = { [day] = "60:1920" }, [-8] = { [day] = "1:900" } }
+        prices.items[-7], prices.items[-8] = { [day] = "2:3:800" }, { [day] = "100:100:3" }
+        realm.soldChecked = nil
+        A.Store()
+        local stacked, gear = prices.sold[-7][day], prices.sold[-8][day]
+        prices.image, prices.sold, prices.items[-7], prices.items[-8] = unpack(saved)
+        assert(stacked == nil, "60 × 32c kept where 2c was the lowest")
+        assert(gear == "1:900", "gear's dearer sale dropped")
+        assert(realm.soldChecked, "not marked done")
     end },
     -- (the Destroy panel's press unbound: only the press goes, the panel stays on)
     { name = "destroy press unbound", fn = function()
