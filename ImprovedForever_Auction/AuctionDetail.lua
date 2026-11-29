@@ -36,6 +36,8 @@ local DROP_WINDOW = 1                -- a dropped message this soon after a bid:
 local INTENT = 1.5                   -- the house kept for buying this long after a press on the screen
 local CLIENT_WAIT = 0.6              -- an item bought: the client's own refresh of it awaited this long, then searched
 local Log = A.Log
+-- None up when looked at (someone bought it since the list's browse)
+local GONE = "None up any more: bought by someone"
 
 local Glyph, Panel, FocusStroke, ItemIcon, ItemRow = BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.ItemRow
 local FocusColor, Mouse, KeyString = BY.FocusColor, BY.Mouse, BY.KeyString
@@ -275,7 +277,9 @@ local function Listings(itemID, listings)
     -- (one of ours shown: its row from what is listed now, the pick kept
     -- on it; gone once none is cheap enough)
     local lowest = D.listings[1] and D.listings[1].unit
-    if BY.OursShown() and lowest ~= before then return BY.RemakeOurs() end
+    -- (none up any more, the list's row from a browse before: gone from it too)
+    if listings and #listings == 0 then D.message = GONE end
+    if BY.OursShown() and lowest ~= (before or D.result.minPrice) then return BY.RemakeOurs() end
     BY.Render()
 end
 
@@ -575,6 +579,7 @@ local function BuyStart()
     D.input, D.quick = GetTime(), nil
     -- (nothing listed yet; a commodity's listings from before its last buy: their cost unknown)
     if D.searching and (D.commodity or #D.listings == 0) then
+        Log("buy: press", D.itemID, "not in yet")
         D.message = "Getting ready..."
         return BY.Render()
     end
@@ -677,7 +682,13 @@ function DT.QuickBuy(result, click)
         D.row = 1
         PresetAll()
     end
+    if #D.listings == 0 and not D.searching then
+        Log("buy: press", D.itemID, "none up")
+        D.message = GONE
+        return BY.Render()
+    end
     if not UnderVendor() then
+        Log("buy: press", D.itemID, "not under vendor", #D.listings, "listed")
         D.message = "No longer under a vendor's pay"
         return BY.Render()
     end
