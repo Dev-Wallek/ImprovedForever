@@ -70,7 +70,9 @@ the core, **Improved Forever**:
 - **Journal**: a diary of each day you play, per character: the lands you passed through, the quests you
   finished, your fights and falls, what you looted, earned and made, written in your own words. Read it in
   a book like the Wiki's (`/if journal`, a key binding or a wheel); with the Wiki, a quest, creature or item
-  in it opens its page.
+  in it opens its page. The book opens on the **Ledger**: the gold of the run going on and of the place
+  you're in (loot at its auction and its vendor worth, sales, quests, spent, each an hour), every day as a
+  stacked bar, and every place over every day sorted by what it earned, with what it gave most.
 
 **Bindings**: every binding has a controller press and a keyboard / mouse press, both working, set
 on the Bindings tab (or the module's own tab): record either, it goes on the press of the input you
