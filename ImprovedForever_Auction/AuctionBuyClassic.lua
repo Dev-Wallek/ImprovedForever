@@ -926,10 +926,12 @@ local function SendQuery()
     BY.queryWaiting = false
     local ours = OursShown()
     if ours then
-        -- ponytail: the server's filters don't narrow these lists (the search box and "Affordable only" do: FilterResults)
+        -- ponytail: the server's filters don't narrow these lists ("Affordable only" does: FilterResults)
         BY.allResults = ours.list()
         BY.FilterResults()
         BY.browseSent, BY.searching = true, false
+        -- (no browse sent: a buy's item looked up again now, DT.AfterBrowse)
+        DT().AfterBrowse()
         if not BY.swept and not A.Scanning() then BY.Sweep() end
         BY.Render()
         return
