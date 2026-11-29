@@ -57,8 +57,8 @@ local ITEMS = {
     }, OnOff(function() return S().buy end, function(on) S().buy = on end, "Auction window")),
     Item({
         key = "buyTap", group = "auction", label = "Buy with one press",
-        tip = "In the auction window's item screen a press of Cross buys, no hold (also in its filters, L3)."
-            .. " Off: hold Cross until the bar is full."
+        tip = "In the auction window's item screen a press of {A} buys, no hold (also in its filters, L3)."
+            .. " Off: hold {A} until the bar is full."
             .. " A commodity dearer than its listings said is never bought.",
         mouseTip = "In the auction window's item screen a click of Buy buys, no hold (also in its Filters)."
             .. " Off: hold it until the bar is full."
@@ -66,7 +66,7 @@ local ITEMS = {
     }, OnOff(function() return S().buyTap end, function(on) S().buyTap = on end, "Buy with one press")),
     Item({
         key = "buyVendorTap", group = "auction", label = "Under vendor pay: one press",
-        tip = "What costs less than a vendor pays for it (each unit) is bought with a press of Cross, no hold"
+        tip = "What costs less than a vendor pays for it (each unit) is bought with a press of {A}, no hold"
             .. " (also in the auction window's filters, L3).",
         mouseTip = "What costs less than a vendor pays for it (each unit) is bought with a click, no hold"
             .. " (also in the auction window's Filters).",
@@ -126,7 +126,7 @@ local ITEMS = {
     })),
     Item({
         key = "pricing", group = "sell", label = "Start at",
-        tip = "The price the Sell tab suggests first; Triangle goes through the others. With none listed,"
+        tip = "The price the Sell tab suggests first; {Y} goes through the others. With none listed,"
             .. " the usual price; with nothing known, three times what a vendor pays. A price you set by"
             .. " hand for an item comes first next time (Your last price).",
         mouseTip = "The price the Sell tab suggests first; a click on its name goes through the others. With none"
@@ -244,9 +244,9 @@ end, "Bag arrows"))
 ITEMS[#ITEMS + 1] = Item({
     key = "tasksTracker", group = "tasks", label = "Tasks panel",
     tip = "A Tasks panel on top of the quest tracker (the game stacks it there, the tracker made shorter), in its look: each task (a recipe's More options,"
-        .. " Triangle, in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
-        .. " where from. With the tracker focused, L2 moves into it: Cross opens a recipe, Square crafts."
-        .. " The auction house's Tasks tab and a vendor's (Triangle) buy what is missing.",
+        .. " {Y}, in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
+        .. " where from. With the tracker focused, L2 moves into it: {A} opens a recipe, {X} crafts."
+        .. " The auction house's Tasks tab and a vendor's ({Y}) buy what is missing.",
     mouseTip = "A Tasks panel on top of the quest tracker, in its look: each task (Add Task, under a profession"
         .. " window) with its reagents for all its crafts, had and needed, where from. Click a task to craft it,"
         .. " right-click it to set its quantity or remove it. The auction house's Tasks tab and a vendor's (Tasks,"
