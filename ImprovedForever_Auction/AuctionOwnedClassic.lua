@@ -51,10 +51,7 @@ local function TimeLeft(a)
     return a.timeLeft and BANDS[a.timeLeft] or ""
 end
 
-local function Unit(a)
-    local price = a.buyoutAmount or a.bidAmount
-    return price and price / math.max(1, a.quantity) or nil
-end
+local Unit, Total = A.OwnedUnit, A.OwnedTotal
 
 -- Someone asks less (the latest lowest seen today), or nil
 local function Undercut(a)
@@ -172,7 +169,7 @@ function OW.Render()
     local active, sold, worth, undercut = 0, 0, 0, 0
     for _, a in ipairs(auctions) do
         if a.status == SOLD then sold = sold + 1 else active = active + 1 end
-        worth = worth + (a.buyoutAmount or a.bidAmount or 0)
+        worth = worth + Total(a)
         if Undercut(a) then undercut = undercut + 1 end
     end
     summary:SetText(active .. " up  ·  " .. sold .. " sold" .. (sold > 0 and " |cff9d917a(money in the mail)|r" or "")
@@ -199,7 +196,7 @@ function OW.Render()
             r.sub:SetText(a.quantity > 1 and unit and (A.Money(unit) .. " each") or "")
             local isSold = a.status == SOLD
             r.time:SetText(isSold and "" or TimeLeft(a))
-            r.price:SetText(A.Money(a.buyoutAmount or a.bidAmount or 0))
+            r.price:SetText(A.Money(Total(a)))
             local lower = Undercut(a)
             if isSold then
                 r.state:SetText("|cff5fd35fSold|r")

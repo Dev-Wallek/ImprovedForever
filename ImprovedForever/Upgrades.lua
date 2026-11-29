@@ -318,6 +318,11 @@ end
 
 -- An upgrade now (false, true: not known yet). later: or once its level
 -- is reached (an auction's)
+-- Usable by the character (no red line in its tooltip, its level apart)
+function UP.Usable(link)
+    return Wearable(link, nil, nil, true)
+end
+
 function UP.IsUpgrade(link, bag, slot, later)
     if not link then return false end
     local c = Check(link, bag, slot, later)

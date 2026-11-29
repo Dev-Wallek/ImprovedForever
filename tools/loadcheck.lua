@@ -1541,6 +1541,14 @@ local CHECKS = {
             List(T + 3010, { Auction(1, 2, 3990), Goods(3) })
             assert(select(5, A.Own(-12)) == 30, "a commodity's price divided by its quantity: "
                 .. tostring(select(5, A.Own(-12))))
+            -- (a commodity up asks a unit's: 3 at 30 are 90 as a whole; 2 of it sold, shown on
+            -- their own, say what they brought, 60: 30 each)
+            assert(A.OwnedUnit(Goods(3)) == 30 and A.OwnedTotal(Goods(3)) == 90, "a commodity up's unit or whole")
+            List(T + 3020, { Auction(1, 2, 3980), Goods(1), { auctionID = 10, itemKey = { itemID = -12 }, quantity = 2,
+                status = Enum.AuctionStatus.Sold, buyoutAmount = 60 } })
+            local goodsUnits, goodsCopper = 0, 0
+            for _, d in pairs(A.OwnSoldDays(-12)) do goodsUnits, goodsCopper = goodsUnits + d[1], goodsCopper + d[2] end
+            assert(goodsUnits > 0 and goodsCopper == goodsUnits * 30, "a commodity sold for: " .. goodsUnits .. " for " .. goodsCopper)
         end)
         time, AH.GetOwnedAuctions, AH.GetItemKeyInfo = clock, saved, savedInfo
         fire("AUCTION_HOUSE_CLOSED")
@@ -1620,6 +1628,39 @@ local CHECKS = {
     end },
     -- (Below vendor price between scans: the house browsed since the image
     -- wins; dearer now, gone since, or new)
+    -- (our lists, which the server doesn't filter: "Up to my level", the qualities and "Usable only" here)
+    { name = "auction our lists filtered", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
+        if not (BY and IF.Upgrades) then return end
+        local cats, main, info, usable = rawget(_G, "AuctionCategories"), BY.main, C_Item.GetItemInfo, IF.Upgrades.Usable
+        local s = A.Settings()
+        local saved = { s.buyUsable, s.buyMyLevel, s.buyQualities }
+        rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+        BY.main, BY.search = 2, ""
+        -- (-51: level 70, -52: level 1 and poor, -53: level 1, can't be used)
+        C_Item.GetItemInfo = function(id)
+            return "x", nil, id == -52 and 0 or 2, nil, id == -51 and 70 or 1
+        end
+        IF.Upgrades.Usable = function(link) return link ~= "item:-53" end
+        local ok, err = pcall(function()
+            BY.allResults = { { itemKey = { itemID = -51 } }, { itemKey = { itemID = -52 } }, { itemKey = { itemID = -53 } } }
+            s.buyUsable, s.buyMyLevel, s.buyQualities = false, true, {}
+            BY.FilterResults()
+            assert(#BY.results == 2, "a level 70 item kept up to my level: " .. #BY.results)
+            s.buyMyLevel, s.buyQualities = false, { [2] = true }
+            BY.FilterResults()
+            assert(#BY.results == 2 and BY.results[1].itemKey.itemID == -51, "a poor item kept, uncommon ticked")
+            s.buyUsable, s.buyQualities = true, {}
+            BY.FilterResults()
+            assert(#BY.results == 2, "an unusable item kept with usable only: " .. #BY.results)
+        end)
+        rawset(_G, "AuctionCategories", cats)
+        BY.main, C_Item.GetItemInfo, IF.Upgrades.Usable = main, info, usable
+        s.buyUsable, s.buyMyLevel, s.buyQualities = saved[1], saved[2], saved[3]
+        BY.allResults, BY.results = {}, {}
+        if not ok then error(err, 0) end
+    end },
     -- (a search waiting or unanswered: no background message goes, A.Quiet)
     { name = "auction quiet behind a search", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
