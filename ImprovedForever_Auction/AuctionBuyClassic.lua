@@ -926,7 +926,7 @@ local function SendQuery()
     BY.queryWaiting = false
     local ours = OursShown()
     if ours then
-        -- ponytail: the server's filters don't narrow these lists ("Affordable only" does: FilterResults)
+        -- (the server's filters don't narrow these lists: FilterResults applies them)
         BY.allResults = ours.list()
         BY.FilterResults()
         BY.browseSent, BY.searching = true, false
@@ -1014,8 +1014,33 @@ end
 
 -- What is shown of what came: with "Upgrades only", the upgrades (those
 -- not known yet join as their data come)
+-- Our lists' items by the filters the server applies to its browse:
+-- "Usable only", "Up to my level", the qualities ticked (one not known
+-- yet stays). Usable: its tooltip read once a session
+local usable = {}
+local function OwnFiltered(all)
+    local s = S()
+    local any = next(s.buyQualities) == nil
+    if not (s.buyUsable or s.buyMyLevel or not any) then return all end
+    local level, info = UnitLevel("player") or 1, C_Item and C_Item.GetItemInfo or GetItemInfo
+    local found = {}
+    for _, result in ipairs(all) do
+        local id = result.itemKey.itemID
+        local _, _, quality, _, minLevel = info(id)
+        local keep = not (s.buyMyLevel and minLevel and minLevel > level)
+            and (any or quality == nil or s.buyQualities[quality])
+        if keep and s.buyUsable and quality ~= nil then
+            if usable[id] == nil then usable[id] = IF.Upgrades.Usable("item:" .. id) end
+            keep = usable[id]
+        end
+        if keep then found[#found + 1] = result end
+    end
+    return found
+end
+
 function BY.FilterResults()
     local all = BY.allResults or {}
+    if OursShown() then all = OwnFiltered(all) end
     if S().buyAffordable then
         local money, found = GetMoney(), {}
         for _, result in ipairs(all) do

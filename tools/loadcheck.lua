@@ -1546,6 +1546,39 @@ local CHECKS = {
     end },
     -- (Below vendor price between scans: the house browsed since the image
     -- wins; dearer now, gone since, or new)
+    -- (our lists, which the server doesn't filter: "Up to my level", the qualities and "Usable only" here)
+    { name = "auction our lists filtered", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
+        if not (BY and IF.Upgrades) then return end
+        local cats, main, info, usable = rawget(_G, "AuctionCategories"), BY.main, C_Item.GetItemInfo, IF.Upgrades.Usable
+        local s = A.Settings()
+        local saved = { s.buyUsable, s.buyMyLevel, s.buyQualities }
+        rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+        BY.main, BY.search = 2, ""
+        -- (-51: level 70, -52: level 1 and poor, -53: level 1, can't be used)
+        C_Item.GetItemInfo = function(id)
+            return "x", nil, id == -52 and 0 or 2, nil, id == -51 and 70 or 1
+        end
+        IF.Upgrades.Usable = function(link) return link ~= "item:-53" end
+        local ok, err = pcall(function()
+            BY.allResults = { { itemKey = { itemID = -51 } }, { itemKey = { itemID = -52 } }, { itemKey = { itemID = -53 } } }
+            s.buyUsable, s.buyMyLevel, s.buyQualities = false, true, {}
+            BY.FilterResults()
+            assert(#BY.results == 2, "a level 70 item kept up to my level: " .. #BY.results)
+            s.buyMyLevel, s.buyQualities = false, { [2] = true }
+            BY.FilterResults()
+            assert(#BY.results == 2 and BY.results[1].itemKey.itemID == -51, "a poor item kept, uncommon ticked")
+            s.buyUsable, s.buyQualities = true, {}
+            BY.FilterResults()
+            assert(#BY.results == 2, "an unusable item kept with usable only: " .. #BY.results)
+        end)
+        rawset(_G, "AuctionCategories", cats)
+        BY.main, C_Item.GetItemInfo, IF.Upgrades.Usable = main, info, usable
+        s.buyUsable, s.buyMyLevel, s.buyQualities = saved[1], saved[2], saved[3]
+        BY.allResults, BY.results = {}, {}
+        if not ok then error(err, 0) end
+    end },
     -- (a search waiting or unanswered: no background message goes, A.Quiet)
     { name = "auction quiet behind a search", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
