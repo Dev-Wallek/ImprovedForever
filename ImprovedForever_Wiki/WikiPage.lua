@@ -778,12 +778,14 @@ function Page:heading()
     if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(p.id) end
     local q = quality or 1
     local carried = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(p.id, true) or 0
+    local buy = IF.RecipeData and IF.RecipeData.buy and IF.RecipeData.buy[p.id]
     return {
         icon = LB.ItemIcon(p.id), round = false, title = name or ("Item " .. p.id),
         kind = LB.Join({ (QUALITY_INK[q] or "") .. (QUALITY_NAMES[q] or "") .. "|r"
             .. ((subType or itemType) and (" " .. (subType or itemType)) or ""),
             level and level > 1 and ("Item Level " .. level), need and need > 1 and ("Requires Level " .. need) }),
         owned = LB.Join({ carried > 0 and ("You carry " .. carried) or "You carry none",
+            buy and ("costs " .. Money(math.max(1, math.floor(buy + 0.5)))),
             sell and sell > 0 and ("sells for " .. Money(sell)) }),
         chapter = chapter,
     }
