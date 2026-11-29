@@ -51,6 +51,7 @@ local DEFAULTS = {
 function A.Settings()
     local db = IF.db
     db.buyLog = nil   -- (a buying probe's, since removed)
+    if db.auction then db.auction.autoBidOff = nil end   -- (a batch's own bids, since removed)
     db.auction = db.auction or {}
     local settings = db.auction
     for k, v in pairs(DEFAULTS) do
@@ -353,9 +354,14 @@ A.Store = Store
 
 -- What a search found this session, newer than the image: [house][itemID] = { { unit, count } }
 local searched = { A = {}, H = {}, N = {} }
--- The whole house browsed since the image (A.BrowseHouse): [house][itemID] = its lowest now
-local browsed = { A = {}, H = {}, N = {} }
-local browsedAll = {}   -- [house] = true: all of it came
+-- The whole house browsed since the image (A.BrowseHouse), kept with it
+-- (a close or a reload between): [itemID] = its lowest now; the house's
+-- browsedAll: all of it came
+local function Browsed(house)
+    local prices = Store(house)
+    prices.browsed = prices.browsed or {}
+    return prices.browsed
+end
 
 -- A day the item was searched for and none were up
 local NONE = "-"
@@ -727,9 +733,9 @@ local function Listings(itemID)
     local found = searched[A.House()][itemID]
     if found then return found end
     local image = Store().image
-    local lowest = browsed[A.House()][itemID]
+    local lowest = Browsed()[itemID]
     -- (the whole house browsed, it not among them: none up now)
-    if not lowest and browsedAll[A.House()] then return nil end
+    if not lowest and Store().browsedAll then return nil end
     if not (image and image.items[itemID]) then return lowest and { { lowest, 1 } } or nil end
     local list, at = {}, false
     for _, a in ipairs(Auctions(image, itemID)) do
@@ -750,7 +756,7 @@ local function ImageItems()
     local ids = {}
     for itemID in pairs(image and image.items or {}) do ids[itemID] = true end
     for itemID in pairs(searched[A.House()]) do ids[itemID] = true end
-    for itemID in pairs(browsed[A.House()]) do ids[itemID] = true end
+    for itemID in pairs(Browsed()) do ids[itemID] = true end
     return ids
 end
 
@@ -873,14 +879,14 @@ function A.BrowseHouse(results, all)
     local image = Store().image or NO_IMAGE
     for id, item in pairs(ByItem(results)) do
         local price = item[1]
-        if browsed[house][id] ~= price then
-            browsed[house][id] = price
+        if Browsed(house)[id] ~= price then
+            Browsed(house)[id] = price
             if belowMade[image] then belowMade[image][id] = nil end
             if bargained[image] then bargained[image][id] = nil end
         end
     end
-    if all and not browsedAll[house] then
-        browsedAll[house] = true
+    if all and not Store(house).browsedAll then
+        Store(house).browsedAll = true
         -- (those gone since the image: made again)
         belowMade[image], bargained[image] = nil, nil
     end
@@ -1090,8 +1096,7 @@ local function FinishScan()
         RecordSales(prices, new)
         prices.image = new
         wipe(searched[A.House()])
-        wipe(browsed[A.House()])
-        browsedAll[A.House()] = nil
+        prices.browsed, prices.browsedAll = nil, nil
     end
     IF.Print("auction scan done: " .. (scan.read or 0) .. " auctions, " .. items .. " items priced.")
     scan.state, scan.byItem, scan.image, scan.owners, scan.ownerOf = "idle", nil, nil, nil, nil
@@ -1787,8 +1792,6 @@ events:SetScript("OnEvent", function(_, event, arg)
         if s then Finish(s, nil) end
         wipe(bought)
         for _, byItem in pairs(listed) do wipe(byItem) end
-        for _, byItem in pairs(browsed) do wipe(byItem) end
-        wipe(browsedAll)
         belowMade[NO_IMAGE] = nil
         -- A scan the server hasn't answered won't be now; one being read is finished
         if scan.state == "waiting" then scan.state = "idle" end

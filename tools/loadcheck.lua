@@ -1618,6 +1618,10 @@ local CHECKS = {
             assert(not Has(-3) and Has(-2) and Has(-2).minPrice == 40 and Has(-4), "browsed: dearer or new")
             A.BrowseHouse({ { itemKey = { itemID = -3 }, minPrice = 150 }, { itemKey = { itemID = -2 }, minPrice = 40 } }, true)
             assert(not Has(-4), "gone since, all browsed: still listed")
+            -- (the browse kept over a close: the image made again, -4 still gone)
+            fire("AUCTION_HOUSE_CLOSED")
+            A.Store().image = { at = 1, owners = {}, items = A.Store().image.items }
+            assert(not Has(-4) and Has(-2), "the browse lost with a close")
             -- (no image yet: browsed, then searched dearer, it goes)
             A.Store().image = nil
             A.BrowseHouse({ { itemKey = { itemID = -5 }, minPrice = 40 } })
@@ -1636,7 +1640,7 @@ local CHECKS = {
         end)
         CI.GetItemInfo, AH.MakeItemKey = getInfo, makeKey
         fire("AUCTION_HOUSE_CLOSED")
-        A.Store().image = nil
+        A.Store().image, A.Store().browsed, A.Store().browsedAll = nil, nil, nil
         for id = -5, -2 do A.Store().items[id] = nil end
         if not ok then error(err, 0) end
     end },
@@ -1719,16 +1723,9 @@ local CHECKS = {
             GetTime = getTime
             assert(D.state == "buying", "a later drop reset the bid in flight")
             fire("AUCTION_HOUSE_PURCHASE_COMPLETED", bids[1][1])
-            assert(D.batch and D.count == 1 and D.searching, "the batch's next not searched for")
+            assert(D.batch and D.count == 1 and D.searching and D.message:find("1 more", 1, true),
+                "the batch's next not searched for: " .. tostring(D.message))
             assert(#D.listings == 1 and D.listings[1].auctionID == 302, "the bought auction still listed")
-            -- (its search answered: the next bid by itself; refused by the game: a press each)
-            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
-            DT.Update(GetTime())
-            assert(#bids == 2 and bids[2][1] == 302 and D.state == "buying", "the batch's next not bid by itself")
-            fire("ADDON_ACTION_BLOCKED", "ImprovedForever", "C_AuctionHouse.PlaceBid()")
-            assert(D.state == nil and not D.batch.auto and S.autoBidOff and D.message:find("1 more", 1, true),
-                "a refused bid not handed to the press: " .. tostring(D.message))
-            S.autoBidOff = nil
             -- ("Under vendor pay: all of it": the amount starts at both left, 302 and 303)
             DT.Close(true)
             AH.GetNumItemSearchResults = function() return 3 end
