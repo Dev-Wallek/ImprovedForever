@@ -37,8 +37,8 @@ local INTENT = 1.5                   -- the house kept for buying this long afte
 local FRESH = 10                     -- an item's lookup this recent (and the last sent) taken by its screen
 local CLIENT_WAIT = 0.6              -- an item bought: the client's own refresh of it awaited this long, then searched
 local Log = A.Log
--- None up when looked at (someone bought it since the list's browse)
-local GONE = "None up any more: bought by someone"
+-- None up when looked at (bought, cancelled or run out since the list's browse)
+local GONE = "None up any more"
 
 local Glyph, Panel, FocusStroke, ItemIcon, ItemRow = BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.ItemRow
 local FocusColor, Mouse, KeyString = BY.FocusColor, BY.Mouse, BY.KeyString
@@ -252,7 +252,7 @@ local function Listings(itemID, listings)
     D.listings = listings or {}
     Log("listings", itemID, #D.listings)
     -- (the Buy list's row as its listings say: no browse needed for it)
-    BY.SyncRow(D.result.itemKey, D.listings)
+    BY.SyncRow(D.result.itemKey, listings)
     -- (the pick kept on its auction, wherever it is now; gone, not by our buy: said)
     if picked and listings and not (D.bought and D.bought.auctionID == picked.auctionID) then
         local found
