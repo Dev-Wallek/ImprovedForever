@@ -1590,6 +1590,9 @@ local CHECKS = {
             fire("AUCTION_HOUSE_CLOSED")
             A.Store().image = { at = 1, owners = {}, items = A.Store().image.items }
             assert(not Has(-4) and Has(-2), "the browse lost with a close")
+            -- (a later complete browse without -2: gone, not kept from the one before)
+            A.BrowseHouse({ { itemKey = { itemID = -3 }, minPrice = 150 } }, true)
+            assert(not Has(-2), "an item a complete browse lacks still listed")
             -- (no image yet: browsed, then searched dearer, it goes)
             A.Store().image = nil
             A.BrowseHouse({ { itemKey = { itemID = -5 }, minPrice = 40 } })
@@ -1742,6 +1745,13 @@ local CHECKS = {
             assert(D and D.holdStart and D.quick, "a press before the item is in not held")
             DT.Release("A")
             assert(#bids == n and D.message:find("Getting ready", 1, true), "released early: " .. tostring(D.message))
+            -- (its screen up already, its search under way: the press held too)
+            DT.Close(true)
+            A.lastQuery = "browse"
+            DT.OpenResult({ itemKey = key })
+            D = DT.Get()
+            DT.QuickBuy({ itemKey = key })
+            assert(D.holdStart and D.quick, "a press while its search is under way not held: " .. tostring(D.message))
         end)
         GetTime = getTime0
         IF.Auction.Settings().buyVendorTap, IF.Auction.Settings().buyVendorAll = true, false

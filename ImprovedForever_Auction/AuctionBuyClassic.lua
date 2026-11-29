@@ -848,6 +848,7 @@ local CheckOffer
 -- dropped before they are looked at
 BY.toCheck = {}
 local CHECK_MOST = 2                 -- ponytail: a page's first few only, the browse's pace kept
+local CHECK_SHOWN = 5                -- the rows shown at a browse's start looked up, the top ones
 
 -- One of ours made again (a scan done, the house browsed: swept), the pick kept on its item
 function BY.RemakeOurs(swept)
@@ -878,6 +879,13 @@ end
 -- lowest prices over the last full scan's (the server allows one in 15
 -- minutes), what has gone since left out (A.BrowseHouse)
 function BY.Sweep()
+    -- (the rows shown looked up first: those gone since the browse before
+    -- leave before it is through)
+    local ours = OursShown()
+    if ours and ours.list == A.BelowVendor then
+        wipe(BY.toCheck)
+        for i = 1, math.min(CHECK_SHOWN, #BY.results) do BY.toCheck[i] = BY.results[i] end
+    end
     local filters = {}
     for q = 0, 5 do filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
     BY.swept, BY.sweeping = true, true
@@ -896,6 +904,8 @@ function CheckOffer(r)
     local info = AH.GetItemKeyInfo(r.itemKey)
     if not (info and OursShown()) then return end
     local itemID = r.itemKey.itemID
+    -- (its screen up already: searched by it)
+    if DT().ItemID() == itemID then return end
     A.Log("check", itemID)
     A.Search(itemID, info.isCommodity, nil, function() BY.RemakeOurs() end, not info.isCommodity and r.itemKey or nil)
 end

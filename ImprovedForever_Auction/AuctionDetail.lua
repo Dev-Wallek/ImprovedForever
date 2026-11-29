@@ -672,8 +672,12 @@ function DT.QuickBuy(result, click)
         if D then DT.Close() end
         Open(result)
         if not D then return BY.Render() end
-        -- (the pad's press held: its release buys once the item is in, DT.Release;
-        -- the mouse's let go already)
+    end
+    -- (its auctions not in yet, opened now or its search under way: the
+    -- pad's press held, its release buying once they are, DT.Release; the
+    -- mouse's let go already)
+    if D.searching and #D.listings == 0 then
+        Log("buy: press", D.itemID, "held till in")
         if click then
             D.message = "Loading... press again"
         else
