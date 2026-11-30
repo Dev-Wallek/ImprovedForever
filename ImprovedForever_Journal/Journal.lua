@@ -777,8 +777,6 @@ local function Source(gain)
         return hint
     end
     local function who(w) return type(w) == "string" and w or nil end
-    -- (a merchant, a trainer, a flight master first: the mailbox may not say
-    -- it has closed)
     if open.merchant then return { src = gain and "sell" or "buy", from = who(open.merchant) } end
     if open.trainer then return { src = "training", from = who(open.trainer) } end
     if open.taxi then return { src = "flight", from = who(open.taxi) } end
@@ -1407,6 +1405,8 @@ for event, w in pairs(WINDOWS) do
         open[w[1]] = name and not Secret(name) and name or true
     end
 end
+-- (walking away from the mailbox hides its window without MAIL_CLOSED)
+MailFrame:HookScript("OnHide", function() if open.mail then HANDLERS.MAIL_CLOSED() end end)
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, ...)
