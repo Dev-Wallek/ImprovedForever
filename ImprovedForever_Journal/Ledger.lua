@@ -223,16 +223,31 @@ local function PlaceSums(day, zone, sub, rec)
     return out
 end
 
-local function ByBest(a, b)
-    if a.best ~= b.best then return a.best > b.best end
-    return (a.sub or a.zone) < (b.sub or b.zone)
+-- A place's loot an hour: from a minute there, but where the player is today from RATE_FROM, as
+-- its first minutes swing it. `today`: p's time includes today's. p: a zone's sums (with subs)
+-- or a sub's.
+local RATE_FROM = 600
+function L.Rate(p, today)
+    if today and p.s < RATE_FROM and p.zone == (J.Zone() or "?")
+        and (p.subs or (p.sub or "") == (J.Sub() or "")) then
+        return nil
+    end
+    return L.PerHour(p.best, p.s)
+end
+
+local function ByRate(today)
+    return function(a, b)
+        local ra, rb = L.Rate(a, today) or -1, L.Rate(b, today) or -1
+        if ra ~= rb then return ra > rb end
+        return (a.sub or a.zone) < (b.sub or b.zone)
+    end
 end
 
 -- A past day's sums once all its worth is frozen: they no longer change
 local settled = {}
 
 -- A day's ledger read back, or nil: { places = { zone's sums, subs = {
--- sub's sums } } (the most looted first), best, vendor, coin, s, rough,
+-- sub's sums } } (the most looted an hour first), best, vendor, coin, s, rough,
 -- sell, sale, trade, mail, sales, quest, spent }. Shared: read, never written.
 function L.Day(key)
     local day = J.Day(key)
@@ -243,6 +258,7 @@ function L.Day(key)
         sale = led.sale or 0, trade = led.trade or 0, mail = led.mail or 0, quest = led.quest or 0,
         spent = led.spent or 0 }
     out.sales = out.sell + out.sale + out.trade + out.mail
+    local byRate = ByRate(key == J.TodayKey())
     for zone, subs in pairs(led.p) do
         local z = { zone = zone, subs = {}, best = 0, vendor = 0, coin = 0, s = 0, rough = false, items = {} }
         for sub, rec in pairs(subs) do
@@ -252,12 +268,12 @@ function L.Day(key)
             z.rough = z.rough or p.rough
             for id, n in pairs(rec.i) do z.items[id] = (z.items[id] or 0) + n end
         end
-        table.sort(z.subs, ByBest)
+        table.sort(z.subs, byRate)
         out.places[#out.places + 1] = z
         out.best, out.vendor, out.coin, out.s = out.best + z.best, out.vendor + z.vendor, out.coin + z.coin, out.s + z.s
         out.rough = out.rough or z.rough
     end
-    table.sort(out.places, ByBest)
+    table.sort(out.places, byRate)
     if key and key ~= J.TodayKey() and not out.rough then settled[key] = out end
     return out
 end

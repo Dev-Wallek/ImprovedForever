@@ -2,7 +2,8 @@
 -- where (Ledger.lua's sums), in three index tabs on the right edge.
 --   Today: the run going on and the place now on the left page (looted,
 --     at the auction house's worth and at a vendor's, sold, quests, spent,
---     and each an hour), today's places on the right, each a bar its loot.
+--     and each an hour), today's places on the right (the most an hour
+--     first), each a bar its loot.
 --   History: the days down the left page; on the right the last fourteen
 --     a stacked bar each (loot, quests, sales), the open day's sums and
 --     its places.
@@ -38,7 +39,6 @@ Style.RIBBONS.ochre = { cloth = { 0.55, 0.38, 0.10 }, edge = { 0.29, 0.19, 0.04 
 local LOOT, QUEST, SALES = Style.INK, Style.LAPIS, Style.TAG_COLORS.friend
 local CHART_DAYS = 14
 local ITEMS = 10               -- what a place gave most, shown
-local RATE_FROM = 600          -- a place's per hour counts from this long there
 local REFRESH = 15             -- the open page's sums again (seconds)
 local CONFIRM_FOR = 4          -- a new run asked for twice within this
 
@@ -54,7 +54,7 @@ local SORTS = {
     { key = "s", label = "time" },
 }
 
-local state = { tab = "today", sel = { today = 1, history = 1, places = 1 }, day = nil, sort = 1, open = {} }
+local state = { tab = "today", sel = { today = 1, history = 1, places = 1 }, pick = {}, day = nil, sort = 1, open = {} }
 local page = {}
 
 ---------------------------------------------------------------------------
@@ -194,58 +194,66 @@ local function UpdateRow(row, item)
         local I = zone and Style.INK_STRONG or Style.INK
         row.name:SetTextColor(I[1], I[2], I[3])
         row.name:SetText((state.open[item.key] and "- " or "+ ") .. PlaceName(p))
-        row.name:SetPoint("TOPLEFT", indent, -2)
-        row.name:SetWidth(width - indent - 90)
         row.value:SetFontObject(zone and FONT.strong or FONT.body)
-        row.value:SetText(Money(p.best, p.rough))
+        local rate = L.Rate(p, item.today)
+        row.value:SetText(rate and (Money(rate) .. "/h") or "-")
         row.value:SetPoint("TOPRIGHT", -4, -2)
+        -- (worth at a vendor's to the auction house's)
+        local worth = p.best > p.vendor and (Money(p.vendor) .. " \226\128\147 " .. Money(p.best, p.rough))
+            or Money(p.vendor, p.rough)
+        row.meta:SetText(worth .. " \194\183 " .. Jn.Played(p.s))
+        row.meta:SetPoint("BOTTOMRIGHT", row.value, "BOTTOMLEFT", -12, 1)
+        row.name:SetPoint("TOPLEFT", indent, -2)
+        row.name:SetWidth(math.max(40, width - indent - 4 - row.value:GetStringWidth() - row.meta:GetStringWidth() - 24))
         row.bar:SetHeight(zone and 7 or 5)
         row.bar:SetPoint("TOPLEFT", indent, zone and -20 or -17)
-        row.bar:SetWidth(width - indent - 150)
+        row.bar:SetWidth(width - indent - 4)
         local max = math.max(1, item.max)
         row.bar:Set(p.best / max, p.vendor / max)
-        row.meta:SetPoint("TOPRIGHT", -4, zone and -19 or -16)
-        row.meta:SetText(table.concat({ "vendor " .. Money(p.vendor), Jn.Played(p.s), Hour(p.best, p.s) }, " \194\183 "))
     end
     if item.picked and LP.PadOn() then row.cursor:Point(row.name) else row.cursor:Hide() end
 end
 
--- The rows for `places` (L.Day's), on `key`'s day
+-- The rows for `places` (L.Day's), on `key`'s day. The picked row is kept by its key
+-- (state.pick), as the places' order changes with their time.
 local function PlaceItems(places, key)
     local items, max, n = {}, 0, 0
+    local today = key == Jn.TodayKey()
     for _, z in ipairs(places) do max = math.max(max, z.best) end
-    local sel = state.sel[state.tab]
     local function Add(item)
         n = n + 1
-        item.picked, item.n0 = n == sel, n
+        item.n0 = n
         items[#items + 1] = item
     end
     local function Opens(rowKey)
         return function()
-            for _, it in ipairs(items) do if it.key == rowKey then state.sel[state.tab] = it.n0 end end
+            state.pick[state.tab] = rowKey
             state.open[rowKey] = not state.open[rowKey] or nil
+        end
+    end
+    local function AddItems(parent, list)
+        for _, it in ipairs(L.TopItems(key, list, ITEMS)) do
+            Add({ kind = "item", key = parent .. "#" .. it.id, id = it.id, n = it.n, best = it.best, height = ROW.item })
         end
     end
     for _, z in ipairs(places) do
         local zk = key .. ":" .. z.zone
-        Add({ kind = "zone", p = z, key = zk, max = max, height = ROW.zone, onClick = Opens(zk) })
-        if state.open[zk] then
-            for _, it in ipairs(L.TopItems(key, z.items, ITEMS)) do
-                Add({ kind = "item", id = it.id, n = it.n, best = it.best, height = ROW.item })
-            end
-        end
+        Add({ kind = "zone", p = z, key = zk, max = max, today = today, height = ROW.zone, onClick = Opens(zk) })
+        if state.open[zk] then AddItems(zk, z.items) end
         if #z.subs > 1 or (z.subs[1] and z.subs[1].sub) then
             for _, s in ipairs(z.subs) do
                 local sk = zk .. ":" .. (s.sub or "")
-                Add({ kind = "sub", p = s, key = sk, max = max, height = ROW.sub, onClick = Opens(sk) })
-                if state.open[sk] then
-                    for _, it in ipairs(L.TopItems(key, s.items, ITEMS)) do
-                        Add({ kind = "item", id = it.id, n = it.n, best = it.best, height = ROW.item })
-                    end
-                end
+                Add({ kind = "sub", p = s, key = sk, max = max, today = today, height = ROW.sub, onClick = Opens(sk) })
+                if state.open[sk] then AddItems(sk, s.items) end
             end
         end
         items[#items + 1] = { kind = "gap", height = ROW.gap }
+    end
+    local sel, want = state.sel[state.tab], state.pick[state.tab]
+    for _, it in ipairs(items) do if want and it.key == want then sel = it.n0 end end
+    for _, it in ipairs(items) do
+        it.picked = it.n0 ~= nil and it.n0 == sel
+        if it.picked then state.sel[state.tab], state.pick[state.tab] = sel, it.key end
     end
     return items
 end
@@ -521,8 +529,15 @@ end
 ---------------------------------------------------------------------------
 local PLACE_ROW = 34
 
+-- A place over every day: its per hour, today's time in it
+local function PlaceRate(p)
+    local today = false
+    for _, d in ipairs(p.days) do today = today or d.key == Jn.TodayKey() end
+    return L.Rate(p, today)
+end
+
 local function SortValue(p, key)
-    if key == "rate" then return p.s >= RATE_FROM and L.PerHour(p.best, p.s) or -1 end
+    if key == "rate" then return PlaceRate(p) or -1 end
     return p[key]
 end
 
@@ -594,7 +609,7 @@ local function DrawPlaces()
     local stats = {
         { "Loot (auction)", Money(p.best, p.rough) }, { "Loot (vendor)", Money(p.vendor) },
         { "Coin", Money(p.coin) }, { "Time", Jn.Played(p.s) },
-        { "An hour", p.s >= RATE_FROM and Hour(p.best, p.s) or "-" }, { "Days", tostring(#p.days) },
+        { "An hour", PlaceRate(p) and (Money(PlaceRate(p)) .. "/h") or "-" }, { "Days", tostring(#p.days) },
     }
     for i, s in ipairs(stats) do
         r.stats[i].label:SetText(s[1])
@@ -822,7 +837,7 @@ end
 function LP.OpenDay(key)
     if not key or key == state.day then return end
     state.day = key
-    state.sel.history = 1
+    state.sel.history, state.pick.history = 1, nil
     Style.PlaySound("pageTurn")
 end
 
@@ -851,6 +866,7 @@ local function Move(step)
     local items = state.tab == "today" and page.todayItems or page.historyItems
     local n = Pickable(items)
     state.sel[state.tab] = math.max(1, math.min(n, state.sel[state.tab] + step))
+    state.pick[state.tab] = nil
 end
 
 local function Picked()
