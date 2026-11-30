@@ -1293,6 +1293,51 @@ local CHECKS = {
         Forget()
         if not ok then error(err, 0) end
     end },
+    -- (a house without copper rounds to silver, never under the vendor floor)
+    { name = "auction price over the vendor floor", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local AH = C_AuctionHouse
+        local copper, price, house = AH.SupportsCopperValues, A.MarketPrice, A.house
+        AH.SupportsCopperValues = function() return false end
+        A.MarketPrice = function() return nil end
+        A.house = "N"
+        local ok, err = pcall(function()
+            -- (floor: 1049 / 0.85 = 1235; undercut 1200 - 1 = 1199, rounded down to 1200 under it)
+            local asked = A.Suggest(-71, { { unit = 1200, count = 5, own = 0 } }, 1049)
+            assert(asked >= 1235 and asked % 100 == 0, "under the vendor floor: " .. tostring(asked))
+            A.SetMyPrice(-71, 1000)
+            asked = A.Suggest(-71, { { unit = 1200, count = 5, own = 0 } }, 1049)
+            assert(asked >= 1235, "the last price set by hand under the vendor floor: " .. tostring(asked))
+        end)
+        AH.SupportsCopperValues, A.MarketPrice, A.house = copper, price, house
+        if A.Store("N").myPrices then A.Store("N").myPrices[-71] = nil end
+        if not ok then error(err, 0) end
+    end },
+    -- (gone from today's full scan: none listed, its prices kept; bargains from a browse alone)
+    { name = "auction none listed and bargains without a scan", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local prices = A.Store()
+        local image, browsed, all, price = prices.image, prices.browsed, prices.browsedAll, A.MarketPrice
+        local ok, err = pcall(function()
+            A.Record(-61, 100, 100, 5)
+            prices.image = { at = time(), owners = {}, items = { [-63] = "0,1,0,0," } }
+            assert(A.NoneListed(-61), "missing from today's scan, not none listed")
+            assert(select(3, A.Latest(-61)) == 100, "its prices not kept")
+            prices.image.items[-61] = "0,1,50,0,"
+            assert(not A.NoneListed(-61), "bids only in the scan taken as none listed")
+            assert(not A.NoneListed(-64), "an item never seen taken as none listed")
+            prices.image, prices.browsed, prices.browsedAll = nil, nil, nil
+            A.MarketPrice = function(id) if id == -62 then return 1000, 5 end end
+            A.BrowseHouse({ { itemKey = { itemID = -62 }, minPrice = 500, totalQuantity = 1 } })
+            local found
+            for _, b in ipairs(A.Bargains()) do found = found or b.minPrice == 500 end
+            assert(found, "a browsed bargain without a full scan")
+        end)
+        prices.items[-61], prices.image, prices.browsed, prices.browsedAll, A.MarketPrice = nil, image, browsed, all, price
+        if not ok then error(err, 0) end
+    end },
     -- (a full scan keeps its image: every auction, no buyout too, sellers once each)
     { name = "auction scan image", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
