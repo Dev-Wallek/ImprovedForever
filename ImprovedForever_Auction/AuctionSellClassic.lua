@@ -127,13 +127,14 @@ local function Scan()
     -- By section, then the most worth first
     local order = {}
     for i, sec in ipairs(SECTIONS) do order[sec.key] = i end
-    local function Worth(e)
-        local unit = A.UnitNet(e.itemID)
-        return math.max((unit or 0) * e.count, e.vendor * e.count)
+    -- (worked out once an entry: a usual price reads its days)
+    local worth = {}
+    for _, e in ipairs(list) do
+        worth[e] = math.max((A.UnitNet(e.itemID) or 0) * e.count, e.vendor * e.count)
     end
     table.sort(list, function(a, b)
         if a.section ~= b.section then return order[a.section] < order[b.section] end
-        local wa, wb = Worth(a), Worth(b)
+        local wa, wb = worth[a], worth[b]
         if wa ~= wb then return wa > wb end
         return (a.name or "") < (b.name or "")
     end)
