@@ -400,10 +400,15 @@ function A.Browsed(itemID, lowest, qty)
     return A.Record(itemID, lowest, now or lowest, qty or 1, few == nil and true or few)
 end
 
--- Searched for today and none up
+-- None up now: searched for today and none found, or missing from today's
+-- full scan and not found since (its prices stay: they are its estimate)
 function A.NoneListed(itemID)
     local days = Store().items[itemID]
-    return days ~= nil and days[Today()] == NONE
+    if days == nil then return false end
+    if days[Today()] == NONE then return true end
+    local image = Store().image
+    return image ~= nil and math.floor(image.at / DAY) == Today() and not image.items[itemID]
+        and not searched[A.House()][itemID] and not Browsed()[itemID]
 end
 
 ---------------------------------------------------------------------------
@@ -627,12 +632,6 @@ function A.Ago(at)
     return math.floor(s / 86400) .. " days ago"
 end
 
-function A.Clear()
-    local prices = Store()
-    prices.items, prices.scannedAt, prices.image, prices.sold, prices.watched = {}, nil, nil, nil, nil
-    wipe(searched[A.House()])
-end
-
 ---------------------------------------------------------------------------
 -- Listeners: told when prices change (a scan done, a search in)
 ---------------------------------------------------------------------------
@@ -822,7 +821,7 @@ end
 -- Bargains: listings well under what the item sells for. Against "now":
 -- the odd few A.Market leaves out, far under the rest (a first scan
 -- shows them); against its usual price: any, once that is known for
--- BARGAIN_DAYS days. Made from the image and searches, kept this session
+-- BARGAIN_DAYS days. Made from the image, the browse and searches, kept this session
 -- (Bargained): { usual, now, kept (the price the cut keeps from), listings
 -- BARGAIN_KEEP or more under either }, so A.Bargains can take any of the
 -- setting's shares. nil: none.
@@ -853,8 +852,7 @@ end
 -- bargain or false; weak: a replaced image's go)
 local bargained = setmetatable({}, { __mode = "k" })
 local function Bargained(itemID)
-    local image = Store().image
-    if not image then return nil end
+    local image = Store().image or NO_IMAGE
     bargained[image] = bargained[image] or {}
     local made = bargained[image]
     if made[itemID] == nil then
@@ -1238,6 +1236,16 @@ function A.Listed(itemID, itemLevel)
     return #same > 0 and same or all
 end
 
+-- The house's market data gone (the player's own prices and sales stay)
+function A.Clear()
+    local prices = Store()
+    prices.items, prices.scannedAt, prices.image, prices.sold, prices.watched = {}, nil, nil, nil, nil
+    prices.browsed, prices.browsedAll = nil, nil
+    wipe(searched[A.House()])
+    wipe(listed[A.House()])
+    belowMade[NO_IMAGE], bargained[NO_IMAGE] = nil, nil
+end
+
 local function KeyText(key)
     return key and (key.itemID .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0)) or ""
 end
@@ -1546,7 +1554,8 @@ function A.RecordBrowse(results)
     local changed = false
     for id, item in pairs(ByItem(results)) do
         if not A.Listed(id) then changed = A.Browsed(id, item[1], item[2]) or changed end
-    end    if changed then Changed() end
+    end
+    if changed then Changed() end
 end
 
 -- The price last set by hand for an item (a unit), per house: where its
@@ -1600,6 +1609,13 @@ function A.Suggest(itemID, listings, vendor)
         if not others and l.own < l.count then others = l.unit end
     end
     local market = A.MarketPrice(itemID)
+    -- (rounded to the house's step, up where that would go under the vendor floor)
+    local floor = A.Floor(vendor)
+    local function Ask(price)
+        local asked = A.Round(math.max(price, floor))
+        if asked < floor then asked = asked + 100 end
+        return asked
+    end
     local prices = {
         -- (the lowest is ours: matched, never undercut)
         undercut = others and ((lowest < others) and lowest or Undercut(others)),
@@ -1609,7 +1625,7 @@ function A.Suggest(itemID, listings, vendor)
     local presets = {}
     for _, p in ipairs(A.PRESETS) do
         if prices[p.key] then
-            presets[#presets + 1] = { key = p.key, label = p.label, price = A.Round(math.max(prices[p.key], A.Floor(vendor))) }
+            presets[#presets + 1] = { key = p.key, label = p.label, price = Ask(prices[p.key]) }
         end
     end
     -- The setting's, else the first there is: undercut, match, market;
@@ -1618,7 +1634,7 @@ function A.Suggest(itemID, listings, vendor)
     -- The last price set by hand for it: first, and where it starts
     local mine = A.MyPrice(itemID)
     if mine then
-        table.insert(presets, 1, { key = "mine", label = "Your last price", price = mine })
+        table.insert(presets, 1, { key = "mine", label = "Your last price", price = Ask(mine) })
         want = "mine"
     end
     local chosen
@@ -1626,7 +1642,7 @@ function A.Suggest(itemID, listings, vendor)
         if p.key == want then chosen = p end
     end
     chosen = chosen or presets[1]
-    local price = chosen and chosen.price or A.Round(math.max((vendor or 0) * 3, A.Floor(vendor), 1))
+    local price = chosen and chosen.price or Ask(math.max((vendor or 0) * 3, 1))
     local warn
     if others and market and others < market * 0.7 then
         warn = "Lowest is " .. math.floor((1 - others / market) * 100 + 0.5) .. "% under its usual price"
@@ -1775,14 +1791,14 @@ local function ProbeRealm(at)
 end
 IF.OnLogin(function()
     IF.db.realmLog = IF.db.realmLog or {}
-    IF.db.realmLog[#IF.db.realmLog + 1] = date("%Y-%m-%d %H:%M:%S") .. " login"
+    if #IF.db.realmLog < 100 then IF.db.realmLog[#IF.db.realmLog + 1] = date("%Y-%m-%d %H:%M:%S") .. " login" end
     ProbeRealm("login")
 end)
-local probe = CreateFrame("Frame")
-probe:RegisterEvent("PLAYER_ENTERING_WORLD")
-probe:RegisterEvent("AUCTION_HOUSE_SHOW")
-probe:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
-probe:SetScript("OnEvent", function(_, event) ProbeRealm(event) end)
+local realmProbe = CreateFrame("Frame")
+realmProbe:RegisterEvent("PLAYER_ENTERING_WORLD")
+realmProbe:RegisterEvent("AUCTION_HOUSE_SHOW")
+realmProbe:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+realmProbe:SetScript("OnEvent", function(_, event) ProbeRealm(event) end)
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "REPLICATE_ITEM_LIST_UPDATE",
@@ -1843,7 +1859,7 @@ events:SetScript("OnEvent", function(_, event, arg)
         if s then Finish(s, nil) end
         wipe(bought)
         for _, byItem in pairs(listed) do wipe(byItem) end
-        belowMade[NO_IMAGE] = nil
+        belowMade[NO_IMAGE], bargained[NO_IMAGE] = nil, nil
         -- A scan the server hasn't answered won't be now; one being read is finished
         if scan.state == "waiting" then scan.state = "idle" end
         Changed()
