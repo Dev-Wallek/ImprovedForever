@@ -10,7 +10,8 @@
 -- and beside the days (IF.charDB.journal.ledger) the run going on and the
 -- place it is in now, each { from, last, s, c, i, sales, quest, spent }
 -- (and the place's zone, sub). A unit's worth: `best` the auction house's
--- latest price after its cut where that is more than a vendor pays, else
+-- usual price (A.UnitNet, as the bag verdict weighs it; else its latest)
+-- after its cut where that is more than a vendor pays, else
 -- the vendor's; one never priced there yet is worth the vendor's for now,
 -- frozen once the auction house has priced it or, at the latest, once its
 -- day is over (the first time that day is read after). Loot is what is looted
@@ -40,9 +41,13 @@ local function Worth(id)
     local A = IF.Auction
     -- (grey, bound on pickup, quest items: no auction house for them)
     if not A or quality == 0 or bind == 1 or bind == 4 then return vendor, vendor, true end
-    local _, _, now = A.Latest(id)
-    if not now then return vendor, vendor, false end
-    return vendor, math.max(vendor, math.floor(now * (1 - A.Cut()))), true
+    local net = A.UnitNet(id)
+    if not net then
+        local _, _, now = A.Latest(id)
+        net = now and now * (1 - A.Cut())
+    end
+    if not net then return vendor, vendor, false end
+    return vendor, math.max(vendor, math.floor(net)), true
 end
 
 -- A day's ledger (today's made when asked)
