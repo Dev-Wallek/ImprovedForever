@@ -118,6 +118,9 @@ local function Bind()
     local want = F.InMode and F.InMode() and IF.Binds.InGame()
         and not (F.CameraEditing and F.CameraEditing()) or false
     if want == bound then return end
+    -- (not while R2 is held: its release would reach another binding than its press,
+    -- and the game's crossbar would stay paged; the next look after the release does it)
+    if IsKeyDown(KEY) then return end
     bound = want
     ClearOverrideBindings(owner)
     if want then
