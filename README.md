@@ -68,8 +68,9 @@ the core, **Improved Forever**:
   it, who sells it, the recipes that make or use it, its quests and auction prices. Drops, vendors and
   quests come from [QuestieDB](https://github.com/Questie/QuestieDB)'s data: the addon when installed, else
   a copy that ships with the core.
-- **Fishing**: with a pole in hand, R2 twice (or a double right-click) starts fishing mode: R2 casts, R2
-  twice puts your best lure on, Circle or Esc stops. Each cast is its own scene (the HUD steps back, the
+- **Fishing**: with a pole in hand or in your bags, R2 twice (or a double right-click) starts fishing mode,
+  putting the pole on: R2 casts, R2 twice puts your best lure on, Circle or Esc stops and puts your weapons
+  back on (a fight does too). Each cast is its own scene (the HUD steps back, the
   camera comes in, the fish of that water swim round your bobber), the catches hang on a stringer under
   the minimap, and the **Fish Collection** (D-pad up) keeps every fish you've caught, with a cinematic
   for each new one. Triangle frames the fishing camera.
