@@ -17,9 +17,10 @@ end
 local ITEMS = {
     Item({
         key = "guide", group = "fishing", label = "Start / stop guide",
-        tip = "A fishing pole in hand doesn't start fishing: a line on the screen says how. R2 twice, or a "
-            .. "double right-click on the world, starts it (R2 then casts, R2 twice puts a lure on); {B} "
-            .. "or Esc stops it, D-pad up (or Up) opens the Fish Collection, {Y} (or Alt + F) frames the "
+        tip = "A fishing pole in hand or in the bags doesn't start fishing: a line on the screen says how. R2 "
+            .. "twice, or a double right-click on the world, starts it, putting the pole on (R2 then casts, R2 "
+            .. "twice puts a lure on); {B} or Esc stops it and puts your weapons back on, D-pad up (or Up) "
+            .. "opens the Fish Collection, {Y} (or Alt + F) frames the "
             .. "camera, when no window is open (else they're the window's). Off: no line, the presses still "
             .. "work.",
     }, Toggle("guide", "Start / stop guide", function() end)),
