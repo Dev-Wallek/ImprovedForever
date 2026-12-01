@@ -63,10 +63,11 @@ end
 -- The weapons: a start with the pole in the bags puts it on and keeps the
 -- weapons it replaced (IF.charDB.fishingWeapons, item links); the mode left
 -- with the pole still in hand puts them back. Any other change of the main
--- hand out of the mode forgets them.
+-- hand forgets them.
 ---------------------------------------------------------------------------
-local OFF_HAND = INVSLOT_OFFHAND or 17
+local MAIN_HAND, OFF_HAND = INVSLOT_MAINHAND or 16, INVSLOT_OFFHAND or 17
 local wielding = false    -- (the pole asked for, not on yet)
+local starts = 0          -- (each start's number: a later start's wait isn't ended by an earlier one's)
 local offHand             -- (the off-hand to put back once the main hand is back)
 
 local function Equip(link, slot)
@@ -79,14 +80,16 @@ local function Start()
     local pole = F.PoleInBags()
     if not pole then return end
     IF.charDB.fishingWeapons = {
-        main = GetInventoryItemLink("player", INVSLOT_MAINHAND or 16),
+        main = GetInventoryItemLink("player", MAIN_HAND),
         off = GetInventoryItemLink("player", OFF_HAND),
     }
     wielding = true
-    Equip(pole, INVSLOT_MAINHAND or 16)
+    starts = starts + 1
+    local this = starts
+    Equip(pole, MAIN_HAND)
     -- (refused, e.g. bags too full for the off-hand: nothing to put back)
     C_Timer.After(3, function()
-        if not wielding then return end
+        if not wielding or this ~= starts then return end
         wielding = false
         IF.charDB.fishingWeapons = nil
     end)
@@ -94,11 +97,12 @@ end
 
 local function PutBack()
     local kept = IF.charDB and IF.charDB.fishingWeapons
-    if not kept or on or not F.PoleEquipped() or UnitIsDeadOrGhost("player") then return end
+    -- (in a lockdown: once the fight is over)
+    if not kept or on or not F.PoleEquipped() or UnitIsDeadOrGhost("player") or IF.InCombat() then return end
     IF.charDB.fishingWeapons = nil
     if kept.main then
         offHand = kept.off
-        Equip(kept.main, INVSLOT_MAINHAND or 16)
+        Equip(kept.main, MAIN_HAND)
     elseif kept.off then
         Equip(kept.off, OFF_HAND)
     end
@@ -109,7 +113,8 @@ local function MainHandChanged()
     if wielding then
         if not F.PoleEquipped() then return end
         wielding = false
-        Set(true)
+        -- (on in a fight begun meanwhile: straight back)
+        if CanFish() then Set(true) else PutBack() end
     elseif offHand then
         local link = offHand
         offHand = nil
@@ -269,11 +274,13 @@ events:RegisterEvent("PLAYER_DEAD")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("PLAYER_UNGHOST")
 events:RegisterEvent("PLAYER_ALIVE")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event, slot)
-    if event == "PLAYER_EQUIPMENT_CHANGED" and slot == (INVSLOT_MAINHAND or 16) then MainHandChanged() end
+    if event == "PLAYER_EQUIPMENT_CHANGED" and slot == MAIN_HAND then MainHandChanged() end
     -- (the fight's start comes just before its lockdown: the weapons go back while they still can)
     if on and (event == "PLAYER_REGEN_DISABLED" or not CanFish()) then Set(false) end
-    if event == "PLAYER_UNGHOST" or event == "PLAYER_ALIVE" then PutBack() end
+    -- (alive again, or a fight over that a /reload in the mode fell into)
+    if event == "PLAYER_UNGHOST" or event == "PLAYER_ALIVE" or event == "PLAYER_REGEN_ENABLED" then PutBack() end
 end)
 
 -- (in it at a /reload: still, with the pole in hand)
@@ -282,11 +289,12 @@ IF.OnLogin(function()
         Set(true)
     elseif IF.charDB then
         IF.charDB.fishingMode = nil
+        PutBack()
     end
 end)
 
 ---------------------------------------------------------------------------
--- The guide line: how to start, a pole in hand; how to stop, in the mode
+-- The guide line: how to start, a pole in hand or in the bags; how to stop, in the mode
 ---------------------------------------------------------------------------
 local guide = CreateFrame("Frame", "ImprovedForeverFishingGuide", UIParent)
 guide:SetSize(10, 48)

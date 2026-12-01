@@ -1,4 +1,4 @@
--- In fishing mode (Mode.lua: a pole in hand, R2 twice), R2 is ours: pressed, it casts
+-- In fishing mode (Mode.lua: a pole in hand or in the bags, R2 twice), R2 is ours: pressed, it casts
 -- Fishing; pressed twice quickly, it puts the best lure in your bags on
 -- the pole (Aquadynamic Fish Attractor, Flesh Eating Worm, Bright Baubles,
 -- Aquadynamic Fish Lens, Nightcrawlers, Shiny Bauble), stopping the cast
