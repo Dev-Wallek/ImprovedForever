@@ -72,12 +72,34 @@ end
 local button = CastButton("ImprovedForeverFishingCast")
 local mouseButton = CastButton("ImprovedForeverFishingCastMouse")
 
--- A fishing pole in the main hand
-function F.PoleEquipped()
-    local id = GetInventoryItemID("player", MAIN_HAND)
+local function IsPole(id)
     if not id or not (C_Item and C_Item.GetItemInfoInstant) then return false end
     local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(id)
     return classID == POLE_CLASS and subclassID == POLE_SUBCLASS
+end
+
+-- A fishing pole in the main hand
+function F.PoleEquipped()
+    return IsPole(GetInventoryItemID("player", MAIN_HAND))
+end
+
+-- (the first pole in the bags, as a link; looked up as the bags change, not each frame)
+local bagPole
+local function FindBagPole()
+    bagPole = nil
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) do
+            if IsPole(C_Container.GetContainerItemID(bag, slot)) then
+                bagPole = C_Container.GetContainerItemLink(bag, slot)
+                return
+            end
+        end
+    end
+end
+
+-- A fishing pole in the bags (its link), or nil
+function F.PoleInBags()
+    return bagPole
 end
 
 -- The best lure in the bags, or nil
@@ -166,7 +188,8 @@ owner:RegisterEvent("BAG_UPDATE_DELAYED")
 owner:RegisterEvent("PLAYER_REGEN_ENABLED")
 owner:RegisterEvent("CVAR_UPDATE")
 owner:RegisterEvent("PLAYER_ENTERING_WORLD")
-owner:SetScript("OnEvent", function()
+owner:SetScript("OnEvent", function(_, event)
+    if event ~= "CVAR_UPDATE" then FindBagPole() end
     SetMacros()
     Bind()
 end)

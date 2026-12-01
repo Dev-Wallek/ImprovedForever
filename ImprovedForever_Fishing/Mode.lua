@@ -4,6 +4,8 @@
 -- the camera comes in (View.lua), the session runs (Session.lua), auto
 -- loot is on (AutoLoot.lua); the line then says how to stop: Circle or
 -- Esc. Out of it by those, the pole put away, a fight, or dying.
+-- Started with the pole in the bags, it puts the pole on; left, the weapons
+-- go back on.
 -- In it, nothing else open (a window, the bags, a dialog, one of ours, the
 -- game's pad focus on a window), its presses are ours: Circle / Esc stop
 -- it, D-pad up / Up the Fish Collection, Triangle / Alt-F the camera edit
@@ -42,11 +44,84 @@ local function Set(want)
 end
 F.SetMode = Set
 
--- (fishing can begin: a pole in hand, out of a fight, alive, not in Edit Mode)
-local function CanFish()
-    return IF.db ~= nil and F.PoleEquipped() and not IF.InCombat() and not F.EditMode()
-        and not UnitIsDeadOrGhost("player")
+-- (out of a fight, alive, not in Edit Mode)
+local function Ready()
+    return IF.db ~= nil and not IF.InCombat() and not F.EditMode() and not UnitIsDeadOrGhost("player")
 end
+
+-- (fishing goes on: ready, a pole in hand)
+local function CanFish()
+    return Ready() and F.PoleEquipped()
+end
+
+-- (fishing can begin: ready, a pole in hand or in the bags)
+local function CanStart()
+    return Ready() and (F.PoleEquipped() or F.PoleInBags() ~= nil)
+end
+
+---------------------------------------------------------------------------
+-- The weapons: a start with the pole in the bags puts it on and keeps the
+-- weapons it replaced (IF.charDB.fishingWeapons, item links); the mode left
+-- with the pole still in hand puts them back. Any other change of the main
+-- hand out of the mode forgets them.
+---------------------------------------------------------------------------
+local OFF_HAND = INVSLOT_OFFHAND or 17
+local wielding = false    -- (the pole asked for, not on yet)
+local offHand             -- (the off-hand to put back once the main hand is back)
+
+local function Equip(link, slot)
+    local equip = (C_Item and C_Item.EquipItemByName) or EquipItemByName
+    equip(link, slot)
+end
+
+local function Start()
+    if F.PoleEquipped() then return Set(true) end
+    local pole = F.PoleInBags()
+    if not pole then return end
+    IF.charDB.fishingWeapons = {
+        main = GetInventoryItemLink("player", INVSLOT_MAINHAND or 16),
+        off = GetInventoryItemLink("player", OFF_HAND),
+    }
+    wielding = true
+    Equip(pole, INVSLOT_MAINHAND or 16)
+    -- (refused, e.g. bags too full for the off-hand: nothing to put back)
+    C_Timer.After(3, function()
+        if not wielding then return end
+        wielding = false
+        IF.charDB.fishingWeapons = nil
+    end)
+end
+
+local function PutBack()
+    local kept = IF.charDB and IF.charDB.fishingWeapons
+    if not kept or on or not F.PoleEquipped() or UnitIsDeadOrGhost("player") then return end
+    IF.charDB.fishingWeapons = nil
+    if kept.main then
+        offHand = kept.off
+        Equip(kept.main, INVSLOT_MAINHAND or 16)
+    elseif kept.off then
+        Equip(kept.off, OFF_HAND)
+    end
+end
+
+-- The main hand changed
+local function MainHandChanged()
+    if wielding then
+        if not F.PoleEquipped() then return end
+        wielding = false
+        Set(true)
+    elseif offHand then
+        local link = offHand
+        offHand = nil
+        Equip(link, OFF_HAND)
+    elseif not F.PoleEquipped() and IF.charDB then
+        IF.charDB.fishingWeapons = nil
+    end
+end
+
+F.OnMode(function(now)
+    if not now then PutBack() end
+end)
 
 -- Something else open: Esc and Circle are its
 local function Shown(f)
@@ -180,11 +255,11 @@ watch:SetScript("OnUpdate", function()
     if on then
         r2.down, r2.taps, right.down, right.taps = IsKeyDown(ENTER_KEY), 0, false, 0
     else
-        local can = free and CanFish()
-        if Tap(r2, IsKeyDown(ENTER_KEY), now, can) then Set(true) end
+        local can = free and CanStart()
+        if Tap(r2, IsKeyDown(ENTER_KEY), now, can) then Start() end
         local x, y = GetCursorPosition()
         local clicked = IsMouseButtonDown and IsMouseButtonDown("RightButton") or false
-        if Tap(right, clicked, now, can and OverWorld(), x, y) then Set(true) end
+        if Tap(right, clicked, now, can and OverWorld(), x, y) then Start() end
     end
 end)
 
@@ -192,8 +267,13 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_DEAD")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-events:SetScript("OnEvent", function()
-    if on and not CanFish() then Set(false) end
+events:RegisterEvent("PLAYER_UNGHOST")
+events:RegisterEvent("PLAYER_ALIVE")
+events:SetScript("OnEvent", function(_, event, slot)
+    if event == "PLAYER_EQUIPMENT_CHANGED" and slot == (INVSLOT_MAINHAND or 16) then MainHandChanged() end
+    -- (the fight's start comes just before its lockdown: the weapons go back while they still can)
+    if on and (event == "PLAYER_REGEN_DISABLED" or not CanFish()) then Set(false) end
+    if event == "PLAYER_UNGHOST" or event == "PLAYER_ALIVE" then PutBack() end
 end)
 
 -- (in it at a /reload: still, with the pole in hand)
@@ -306,7 +386,7 @@ end)
 F.Watcher("fishing guide", 0.1, function()
     local fishing = on
     local editing = F.CameraEditing and F.CameraEditing()
-    local want = (editing or F.Settings().guide and (fishing or CanFish()) and not OtherOpen())
+    local want = (editing or F.Settings().guide and (fishing or CanStart()) and not OtherOpen())
         and not (F.BarBusy and F.BarBusy() and not fishing) or false
     if not want then
         guide.goal = 0
