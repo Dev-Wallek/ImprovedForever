@@ -45,7 +45,7 @@ local DEFAULTS = {
     bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under now or the usual price
     bargainCut = 0,        -- Bargains' "now": listings this many percent or more under the rest's median
                            -- left out of it (0: those A.Market's statistical cut leaves out)
-    belowMin = 0,          -- Buy's Below vendor price: gaining this much copper or more an item
+    belowMin = 0,          -- Buy's Below vendor price: gaining this much copper or more (A.VendorGain)
     keepDays = 30,         -- days of prices kept
     chartDays = 14,        -- days the charts show (and the usual price covers)
 }
@@ -731,21 +731,22 @@ local function Auctions(image, itemID)
     return list
 end
 
--- The item's listings with a buyout, { { unit, count } }: its search's,
--- else the house's image's (nil: neither has it)
+-- The item's listings with a buyout, not the player's, { { unit, count } }:
+-- its search's, else the house's image's (nil: neither has it)
 -- (browsed since: the image's cheaper ones gone, one at its lowest now
 -- at least; one the image hasn't, that one alone)
 local function Listings(itemID)
     local found = searched[A.House()][itemID]
     if found then return found end
     local image = Store().image
+    -- ponytail: the browse's lowest may be the player's own, the browse doesn't say whose; the item's search corrects it
     local lowest = Browsed()[itemID]
     -- (the whole house browsed, it not among them: none up now)
     if not lowest and Store().browsedAll then return nil end
     if not (image and image.items[itemID]) then return lowest and { { lowest, 1 } } or nil end
-    local list, at = {}, false
+    local list, at, me = {}, false, UnitName("player")
     for _, a in ipairs(Auctions(image, itemID)) do
-        local unit = a[4] > 0 and a[4] / a[2]
+        local unit = a[4] > 0 and a[1] ~= me and a[4] / a[2]
         if unit and (not lowest or unit >= lowest) then
             list[#list + 1] = { unit, a[2] }
             at = at or unit == lowest
@@ -767,24 +768,43 @@ local function ImageItems()
 end
 
 -- What of listings { { unit, count } } is under a vendor's pay: { units,
--- lowest, each (an item's gain at the lowest), count (the cheapest
--- listing's) }; nil: none. Second: whether that is known (false: its
+-- sell (a vendor's pay), under ({ unit, count } listings, the cheapest
+-- first), stacks }; nil: none. Second: whether that is known (false: its
 -- vendor price not known yet, asked again next time)
 local function BelowVendor(itemID, list)
-    local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID))
+    local _, _, _, _, _, _, _, stack, _, _, sell = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID)
     if not sell then return nil, false end
     if sell <= 0 then return nil, true end
-    local units, cheapest = 0, nil
+    local units, under = 0, {}
     -- (none: gone since the image)
     for _, l in ipairs(list or {}) do
-        if l[1] < sell then
+        local unit = math.ceil(l[1])
+        if unit < sell then
             units = units + l[2]
-            if not cheapest or l[1] < cheapest[1] then cheapest = l end
+            under[#under + 1] = { unit, l[2] }
         end
     end
-    if not cheapest then return nil, true end
-    local lowest = math.ceil(cheapest[1])
-    return { units = units, lowest = lowest, each = sell - lowest, count = cheapest[2] }, true
+    if #under == 0 then return nil, true end
+    table.sort(under, function(a, b) return a[1] < b[1] end)
+    return { units = units, sell = sell, under = under, stacks = stack > 1 }, true
+end
+
+-- What a "Below vendor price" row gains, and how many it buys for that: a
+-- stackable item all its units under a vendor's pay, any other one item
+-- (bought singly). With money: only what it pays for, the cheapest first
+function A.VendorGain(r, money)
+    if not r.stacks then
+        if money and money < r.minPrice then return 0, 0 end
+        return r.each, 1
+    end
+    local gain, units = 0, 0
+    for _, l in ipairs(r.under) do
+        local n = money and math.min(l[2], math.floor(money / l[1])) or l[2]
+        if n <= 0 then break end
+        gain, units = gain + (r.sell - l[1]) * n, units + n
+        if money then money = money - n * l[1] end
+    end
+    return gain, units
 end
 
 -- Each item's BelowVendor, made once per image and search ([image][itemID]
@@ -796,7 +816,7 @@ local NO_IMAGE = {}
 
 -- The Buy tab's "Below vendor price": the last full scan's, the house's
 -- browse since and the items' searches, as browse results, those gaining
--- the setting's copper or more an item, the most an item first
+-- the setting's copper or more (A.VendorGain), the most first
 function A.BelowVendor()
     local list, least = {}, A.Settings().belowMin
     local image = Store().image or NO_IMAGE
@@ -809,12 +829,15 @@ function A.BelowVendor()
             b, known = BelowVendor(itemID, Listings(itemID))
             if known then made[itemID] = b or false end
         end
-        if b and b.each > 0 and b.each >= least then
-            list[#list + 1] = { itemKey = AH.MakeItemKey(itemID), totalQuantity = b.units, minPrice = b.lowest,
-                each = b.each, count = b.count }
+        if b then
+            local lowest = b.under[1][1]
+            local r = { itemKey = AH.MakeItemKey(itemID), totalQuantity = b.units, minPrice = lowest,
+                each = b.sell - lowest, sell = b.sell, under = b.under, stacks = b.stacks }
+            r.gain, r.units = A.VendorGain(r)
+            if r.gain >= least then list[#list + 1] = r end
         end
     end
-    table.sort(list, function(a, b) return a.each > b.each end)
+    table.sort(list, function(a, b) return a.gain > b.gain end)
     return list
 end
 
@@ -1388,9 +1411,12 @@ local function Answer(s, all, shown)
     table.sort(all, function(a, b) return a.unit < b.unit end)
     if shown ~= all then table.sort(shown, function(a, b) return a.unit < b.unit end) end
     listed[A.House()][s.itemID] = all
-    local plain = {}
-    for i, l in ipairs(all) do plain[i] = { l.unit, l.count } end
-    searched[A.House()][s.itemID] = plain
+    local plain, others = {}, {}
+    for i, l in ipairs(all) do
+        plain[i] = { l.unit, l.count }
+        if l.count > l.own then others[#others + 1] = { l.unit, l.count - l.own } end
+    end
+    searched[A.House()][s.itemID] = others
     local image = Store().image or NO_IMAGE
     if bargained[image] then bargained[image][s.itemID] = nil end
     if belowMade[image] then belowMade[image][s.itemID] = nil end

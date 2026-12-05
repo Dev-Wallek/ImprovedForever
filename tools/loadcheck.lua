@@ -1642,7 +1642,7 @@ local CHECKS = {
         AH.GetItemSearchResultInfo = function(_, i)
             return { buyoutAmount = i == 1 and 50 or 80, quantity = 1, auctionID = 100 + i, itemKey = key }
         end
-        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100 end
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 100 end
         CI.IsEquippableItem = function() return true end
         A.Store().image = { at = 1, owners = {}, items = {} }
         A.MarkBought(101)
@@ -1742,7 +1742,7 @@ local CHECKS = {
         C_AuctionHouse.MakeItemKey = function(id) return { itemID = id } end
         rawset(_G, "AuctionCategories", { { name = "Weapons" } })
         BY.main, BY.sub, BY.search = 3, 1, ""
-        C_Item.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100 end
+        C_Item.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 100 end
         local ok, err = pcall(function()
             A.Store().image = { at = 1, owners = {}, items = { [-3] = "0,1,0,50,3", [-4] = "0,1,0,60,3" } }
             local function Ids()
@@ -1811,7 +1811,7 @@ local CHECKS = {
         if not A then return end
         local CI, getInfo, AH = C_Item, C_Item.GetItemInfo, C_AuctionHouse
         local makeKey = AH.MakeItemKey
-        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100 end
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 100 end
         AH.MakeItemKey = function(id) return { itemID = id } end
         local ok, err = pcall(function()
             -- (-3 and -4 under a vendor's pay in the image)
@@ -1877,7 +1877,7 @@ local CHECKS = {
             return { buyoutAmount = 50, quantity = 1, auctionID = 300 + i, itemKey = key }
         end
         AH.PlaceBid = function(id, price) bids[#bids + 1] = { id, price } end
-        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 100 end
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 100 end
         rawset(_G, "GetMoney", function() return 100000 end)
         -- (the window taken as shown, not drawn: the stand-in frames can't lay out its legend)
         local isShown = BY.IsShown

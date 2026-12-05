@@ -245,10 +245,10 @@ local BADGE_PRICE = "|T" .. K.TEX .. "ic_badge_price:0:0:0:0|t "
 local BADGE_UP = "|T" .. K.TEX .. "ic_badge_up:0:0:0:0|t "
 
 -- Listed under what a vendor pays, an item's gain at the lowest price as a
--- badge; in "Below vendor price" the cheapest stack's too ("+5c each ·
--- +1s for 20"); nil: none
+-- badge; in "Below vendor price" a stackable item's gain in all too
+-- (A.VendorGain: "+5c each · +1s for 20"); nil: none
 local function VendorBadge(result)
-    local each, count = result.each, result.count
+    local each, count = result.each, result.stacks and result.units
     if not each then
         local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(result.itemKey.itemID))
         local price = result.minPrice
@@ -257,7 +257,7 @@ local function VendorBadge(result)
     if not each then return nil end
     local text = BADGE_PRICE .. "+" .. A.Money(each)
     if count and count > 1 then
-        text = text .. " each · +" .. A.Money(each * count) .. " for " .. count
+        text = text .. " each · +" .. A.Money(result.gain) .. " for " .. count
     end
     return { text, "good" }
 end
@@ -1054,11 +1054,20 @@ end
 
 function BY.FilterResults()
     local all = BY.allResults or {}
-    if OursShown() then all = OwnFiltered(all) end
-    if S().buyAffordable then
-        local money, found = GetMoney(), {}
+    local ours = OursShown()
+    if ours then all = OwnFiltered(all) end
+    local below = ours and ours.list == A.BelowVendor
+    local money = S().buyAffordable and GetMoney()
+    if below then
+        -- (the gains again: those of what the gold pays for with "Affordable only")
+        for _, result in ipairs(all) do result.gain, result.units = A.VendorGain(result, money) end
+    end
+    if money then
+        local found, least = {}, S().belowMin
         for _, result in ipairs(all) do
-            if (result.minPrice or 0) <= money then found[#found + 1] = result end
+            local keep = (result.minPrice or 0) <= money
+            if below then keep = result.gain > 0 and result.gain >= least end
+            if keep then found[#found + 1] = result end
         end
         all = found
     end
@@ -1069,14 +1078,22 @@ function BY.FilterResults()
             if BY.GroupUpgrade(result.itemKey) then list[#list + 1] = result end
         end
     end
+    local Rank
     if S().buySort == "level" then
         -- (by the item's required level, the server's order kept within one; those
-        -- not known yet last, sorted in as their data come, the picked one kept)
+        -- not known yet last, sorted in as their data come)
+        Rank = function(result) return MinLevel(result.itemKey.itemID) or 999 end
+    elseif below and money and not BY.sweeping then
+        -- (A.BelowVendor's order is by the gains without the gold; a browse keeps the order)
+        Rank = function(result) return -result.gain end
+    end
+    if Rank then
+        -- (the picked one kept)
         local picked = BY.results and BY.results[BY.index]
         local rank, ordered = {}, {}
         for i, result in ipairs(list) do
             ordered[i] = result
-            rank[result] = { MinLevel(result.itemKey.itemID) or 999, i }
+            rank[result] = { Rank(result), i }
         end
         table.sort(ordered, function(a, b)
             local ra, rb = rank[a], rank[b]

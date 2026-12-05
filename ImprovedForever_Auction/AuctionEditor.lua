@@ -224,11 +224,12 @@ ITEMS[#ITEMS + 1] = Item({
 
 ITEMS[#ITEMS + 1] = Item({
     key = "belowMin", group = "use", label = "Below vendor: at least",
-    tip = "Buy's Below vendor price list: only what gains this much or more on each item, bought at its"
-        .. " lowest price and sold to a vendor.",
+    tip = "Buy's Below vendor price list: only what gains this much or more, bought and sold to a vendor."
+        .. " Stackable items count every unit listed under a vendor's pay (with Affordable only, what your"
+        .. " gold buys), other items one. Biggest gain first, unless sorted by level.",
 }, Choice("belowMin", "Below vendor: at least", {
-    { 0, "Any gain" }, { 10, "10 copper an item" }, { 100, "1 silver an item" }, { 500, "5 silver an item" },
-    { 1000, "10 silver an item" }, { 10000, "1 gold an item" },
+    { 0, "Any gain" }, { 10, "10 copper" }, { 100, "1 silver" }, { 500, "5 silver" },
+    { 1000, "10 silver" }, { 10000, "1 gold" },
 }))
 
 ITEMS[#ITEMS + 1] = Item({
