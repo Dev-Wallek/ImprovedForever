@@ -144,7 +144,7 @@ local function Scan()
     for _, sec in ipairs(SECTIONS) do
         local count, total = 0, 0
         for _, e in ipairs(list) do
-            if e.section == sec.key then count, total = count + 1, total + Worth(e) end
+            if e.section == sec.key then count, total = count + 1, total + worth[e] end
         end
         if count > 0 then
             lines[#lines + 1] = { header = sec, count = count, total = total }
