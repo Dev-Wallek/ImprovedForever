@@ -15,6 +15,10 @@
 
 - Changed: "Show on Map" now draws the zone in a window of the Wiki's own (its art, the explored areas, where the thing is found, a pin) and sets the game's waypoint, instead of opening the game's world map. That map opened from the Wiki made the game block the controller later. The game's quest markers are not on this map. B or Esc closes it and the book comes back on the same page.
 
+## Core 0.21.1
+
+- Fixed: with "Square always attacks" on, a warrior's RT / LT + Square (and LB / RB + Square) in a stance ran the base bar's slot instead of the stance's. A rogue's in stealth too. In a stance or in stealth Square is now the game's own press, so the right bar answers.
+
 ## Core 0.21.0
 
 - New: "Square shoots the wand only in combat" (General tab, off by default). With "Square shoots the wand" on, Square shoots only while you are in combat; out of combat it stays the game's own press, so looting after a fight with a mob targeted never pulls it.

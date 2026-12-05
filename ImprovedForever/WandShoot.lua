@@ -94,16 +94,18 @@ driver:SetAttribute("ic-eval", [[
     end
 ]])
 driver:SetAttribute("_onstate-wand", [[ self:RunAttribute("ic-eval") ]])
--- A druid's form has its own bar page: the game's own RT / LT + Square binding
--- follows it, the button we click stays on the caster page (Maul on the bear
--- bar's RT + Square never ran). So in a form Square is the game's own press.
+-- A druid's form, a warrior's stance and a rogue's stealth have their own bar
+-- page: the game's own RT / LT + Square binding follows it, the button we click
+-- stays on the base page (Maul on the bear bar's RT + Square never ran). So
+-- there Square is the game's own press.
 local _, class = UnitClass("player")
+local PAGED = { DRUID = ",noform", WARRIOR = ",noform", ROGUE = ",nostealth" }
 -- (IF.db.wandCombat: only while in combat, so looting after a fight never pulls a mob)
 local registered
 local function Register()
     local db = IF.db or {}
     local combat = db.wandShoot == true and db.wandCombat == true and "combat," or ""
-    local condition = "[" .. combat .. "@target,harm,nodead" .. (class == "DRUID" and ",noform" or "") .. "] shoot; none"
+    local condition = "[" .. combat .. "@target,harm,nodead" .. (PAGED[class] or "") .. "] shoot; none"
     if registered == condition then return end
     registered = condition
     RegisterStateDriver(driver, "wand", condition)

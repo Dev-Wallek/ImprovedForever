@@ -55,6 +55,20 @@
   "seen": 100026585,
   "status": "resolved"
  },
+ "100043300": {
+  "date": "2026-12-04",
+  "note": "same fix, Core 0.21.1",
+  "project": "improved-forever",
+  "seen": 100043300,
+  "status": "fixed"
+ },
+ "100062336": {
+  "date": "2026-12-04",
+  "note": "warrior stance / rogue stealth paged bars: Square game's own press; Core 0.21.1",
+  "project": "improved-forever",
+  "seen": 100062336,
+  "status": "fixed"
+ },
  "8649281": {
   "date": "2026-11-17",
   "note": "wheel size slider shipped in Wheel 0.11.0, they thanked us",
@@ -587,6 +601,13 @@
   "seen": 100005535,
   "status": "noted"
  },
+ "8768628": {
+  "date": "2026-12-04",
+  "note": "rank macro w/ squareattack: no cause found in code; ask which button/layer, exact macro result",
+  "project": "improved-forever",
+  "seen": 8768628,
+  "status": "noted"
+ },
  "8775706": {
   "date": "2026-11-28",
   "note": "answered 2026-11-28",
@@ -602,10 +623,10 @@
   "status": "resolved"
  },
  "8779893": {
-  "date": "2026-11-25",
-  "note": "Core 0.20.1 released 2026-11-25, told the player",
+  "date": "2026-12-04",
+  "note": "same fix, Core 0.21.1",
   "project": "improved-forever",
-  "seen": 100005428,
-  "status": "resolved"
+  "seen": 100006232,
+  "status": "fixed"
  }
 }
