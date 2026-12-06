@@ -27,3 +27,4 @@ FirstCatch.lua
 Book.lua
 CollectionWindow.lua
 FishingEditor.lua
+Probe.lua
