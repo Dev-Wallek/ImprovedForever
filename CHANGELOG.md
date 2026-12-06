@@ -1,5 +1,9 @@
 # Changelog
 
+## Breathing 0.1.0
+
+- New module: a quiet line at the screen's left edge to breathe along with. It grows for 5.5 seconds (in) and shrinks for 5.5 seconds (out), without a pause. Its thickness and opacity are in the Breathing tab.
+
 ## Immersion 0.15.0
 
 - New: Sidebar: right (Body tab). Moves the quest, tooltip and buff cards away from the screen's left edge, for ultrawide screens where they started far from the middle.
