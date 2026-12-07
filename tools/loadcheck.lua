@@ -4156,6 +4156,36 @@ local CHECKS = {
         C_Spell.GetSpellCooldown, C_Container.GetItemCooldown = getCooldown, getItem
         if not ok then error(e, 0) end
     end },
+    -- (S-192: a macro that casts a spell gives that spell's ID; asking GetMacroSpell with it is wrong)
+    { name = "macro cooldown: a macro's spell", fn = function()
+        local IN = rawget(_G, "ImprovedForever") and ImprovedForever.Interface
+        local BT, GB = IN and IN.BuffTimeline, IN and IN.GamepadBar
+        local slotName = GB and GB.Apply and Up(GB.Apply, "SlotSpellName", 6)
+        if not (BT and BT.SpellOf and slotName) then return end
+        local SECRET = 4242
+        local g = { "GetActionInfo", "GetMacroSpell", "issecretvalue" }
+        local saved, asked, info = {}, {}, nil
+        for _, k in ipairs(g) do saved[k] = rawget(_G, k) end
+        local getName = C_Spell.GetSpellName
+        local ok, e = pcall(function()
+            _G.GetActionInfo = function() return unpack(info) end
+            _G.GetMacroSpell = function(i) asked[#asked + 1] = i; return 77 end
+            _G.issecretvalue = function(v) return v == SECRET end
+            C_Spell.GetSpellName = function(id) return "spell" .. id end
+            local native = { action = 1 }
+            info = { "macro", 133, "spell" }
+            assert(BT.SpellOf(1) == 133 and slotName(native) == "spell133", "a macro's spell ID is used as it is")
+            assert(#asked == 0, "GetMacroSpell was asked for a macro that casts a spell")
+            info = { "macro", 2 }
+            assert(BT.SpellOf(1) == 77 and slotName(native) == "spell77", "a plain macro asks GetMacroSpell")
+            assert(asked[1] == 2 and asked[2] == 2, "GetMacroSpell gets the macro's index")
+            info = { "macro", 133, SECRET }
+            assert(BT.SpellOf(1) == nil and slotName(native) == nil, "a secret subtype gives nothing")
+        end)
+        for _, k in ipairs(g) do _G[k] = saved[k] end
+        C_Spell.GetSpellName = getName
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)
     { name = "B.InGame with the settings panel open", fn = function()
         local IF = rawget(_G, "ImprovedForever")

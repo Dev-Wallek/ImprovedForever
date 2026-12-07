@@ -788,10 +788,11 @@ local activeSince = {}  -- (key: when it was first seen running, secret)
 
 -- A slot's spell: its own, its macro's, its item's use
 local function SpellOf(storage)
-    local ok, kind, id = pcall(GetActionInfo, storage)
-    if not ok or Secret(kind) or Secret(id) then return nil end
+    local ok, kind, id, subType = pcall(GetActionInfo, storage)
+    if not ok or Secret(kind) or Secret(id) or Secret(subType) then return nil end
     if kind == "macro" then
-        id = GetMacroSpell and GetMacroSpell(id) or nil
+        -- (a macro that casts a spell: the game gives that spell's ID already, not the macro's index)
+        if subType ~= "spell" then id = GetMacroSpell and GetMacroSpell(id) or nil end
     elseif kind == "item" then
         local get = C_Item and C_Item.GetItemSpell or GetItemSpell
         id = get and select(2, get(id)) or nil

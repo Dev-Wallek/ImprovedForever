@@ -839,9 +839,14 @@ local function SlotSpellName(native)
     local special = native.SpecialActionIcon
     if special and special:IsShown() then return nil end
     local ok, name = pcall(function()
-        local kind, id = GetActionInfo(action)
-        if Secret(kind) or Secret(id) then return nil end
-        if kind == "macro" then id = GetMacroSpell(id) elseif kind ~= "spell" then return nil end
+        local kind, id, subType = GetActionInfo(action)
+        if Secret(kind) or Secret(id) or Secret(subType) then return nil end
+        -- (a macro that casts a spell: the game gives that spell's ID already, not the macro's index)
+        if kind == "macro" then
+            if subType ~= "spell" then id = GetMacroSpell(id) end
+        elseif kind ~= "spell" then
+            return nil
+        end
         if not id then return nil end
         return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id) or GetSpellInfo(id)
     end)
