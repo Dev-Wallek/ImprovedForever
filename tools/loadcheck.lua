@@ -3662,7 +3662,84 @@ local CHECKS = {
             BY.armed = false
             ST.Sell()
             assert(posts[#posts][3] == 200, "the click on the box didn't post the typed price")
+            -- (S-193: under the vendor price, 2 each here: a red line, and a question before anything is sent)
+            local C = IF.AuctionConfirm
+            local left = Up(ST.Render, "left", 2)
+            local function press()
+                now = now + 1
+                BY.armed = true
+                ST.Press("A")
+            end
+            local function asked(why)
+                assert(C.IsShown(), why)
+            end
+            held = 12
+            ST.Refresh()
+            ST.Typed(1)
+            local n = #posts
+            press()
+            assert(#posts == n, "posted under the vendor price without asking")
+            asked("no question under the vendor price")
+            ST.Render()
+            assert(tostring(left.warn:GetText()):find("Below the vendor price", 1, true), "no red line under the vendor price")
+            C.Cancel()
+            assert(#posts == n and not C.IsShown(), "B posted")
+            press()
+            asked("a new press after B didn't ask again")
+            C.Accept()
+            assert(#posts == n + 1 and posts[#posts][3] == 1, "A didn't post at the price shown")
+            press()
+            asked("no question the third time")
+            ST.Refresh()
+            C.Accept()
+            assert(#posts == n + 2, "A after the bags were read again posted nothing")
+            press()
+            asked("no question the fourth time")
+            held = 3
+            ST.Refresh()
+            C.Accept()
+            assert(#posts == n + 2 and Up(ST.Render, "P", 2).message == "The item moved: press again", "an item with fewer left than asked about was posted")
+            held = 12
+            ST.Refresh()
+            ST.Typed(1)
+            press()
+            asked("no question the fifth time")
+            CI.GetItemID = function() return -99 end
+            C.Accept()
+            CI.GetItemID = function() return -31 end
+            assert(#posts == n + 2, "another item was posted")
+            press()
+            asked("no question after the item came back")
+            C.Hide()
+            assert(not C.IsShown())
+            press()
+            asked("a hidden question (combat) blocked the next press")
+            C.Cancel()
+            -- (the same question for the mouse)
+            now = now + 1
+            BY.armed = false
+            ST.Sell()
+            asked("the mouse wasn't asked")
+            C.Cancel()
+            assert(#posts == n + 2, "the mouse's B posted")
+            now = now + 1
+            ST.Sell()
+            C.Accept()
+            assert(#posts == n + 3 and posts[#posts][3] == 1, "the mouse's A didn't post")
+            -- (at the vendor price: unasked; the server's own warning may follow the question)
+            ST.Typed(2)
+            now = now + 1
+            ST.Sell()
+            assert(#posts == n + 4 and not C.IsShown() and posts[#posts][3] == 2, "a price at the vendor's was asked")
+            AH.PostCommodity = function() return true end
+            ST.Typed(1)
+            press()
+            C.Accept()
+            asked("the server's warning didn't follow")
+            C.Cancel()
+            BY.armed = false
         end)
+        IF.AuctionConfirm.Hide()
         BY.armed = false
         if hints then A.Listed = hints end
         A.SetMyPrice(-31, nil)
@@ -4978,12 +5055,15 @@ local CHECKS = {
             IV.Settings().keepFutureQuests = true
             local on = judge()
             assert(on and on.verdict == "keep" and on.tag == "Quest", "switch on: a quest to come keeps the item ")
-            assert(on.quest and tip() == on.quest, "switch on: the tooltip names the quest")
+            -- (the tooltip is Junk's: only with that module loaded)
+            local junk = IF.Junk ~= nil
+            assert(on.quest and (not junk or tip() == on.quest), "switch on: the tooltip names the quest")
             IV.Settings().keepFutureQuests = false
             local off = judge()
             assert(off.verdict ~= "keep" and off.tag ~= "Quest", "switch off: the item is judged as any")
             assert(off.why:sub(-#off.quest - 1) == off.quest .. ")", "switch off: the reason ends with the quest")
-            assert(off.quest == on.quest and tip() == off.quest, "switch off: the tooltip still names the quest")
+            assert(off.quest == on.quest and (not junk or tip() == off.quest),
+                "switch off: the tooltip still names the quest")
             inLog = true
             assert(judge().verdict == "keep", "switch off: a quest in the log still keeps the item")
             inLog, starts = false, 77

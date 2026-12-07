@@ -19,8 +19,8 @@
 -- L1 the amount, R1 the duration; Select searches the bags by name (the box
 -- over the list); Square reads the page again; R2 held + Cross posts, Cross
 -- alone never, once the item's prices are known (posting wants a hardware
--- event). A price the server warns about: asked in a popup
--- (AuctionConfirm.lua).
+-- event). A price under what a vendor pays, or one the server warns
+-- about: asked in a popup (AuctionConfirm.lua).
 -- (the framed window, its side tabs, dark panels and card rows)
 local IF = ImprovedForever
 
@@ -525,10 +525,14 @@ function ST.Pick()
     BY.Render()
 end
 
-local function Posted()
-    local e = P.entry
-    IF.Print("posted " .. P.qty .. " × " .. (e.link or e.name or "item") .. " at " .. A.Money(P.price)
-        .. " each (" .. DURATIONS[P.duration] .. ").")
+-- The own price (each) under what a vendor pays each (0: no vendor buys it)
+local function UnderVendor(e)
+    return e.vendor > 0 and P.price < e.vendor
+end
+
+local function Posted(e, duration, qty, price)
+    IF.Print("posted " .. qty .. " × " .. (e.link or e.name or "item") .. " at " .. A.Money(price)
+        .. " each (" .. DURATIONS[duration] .. ").")
     P.message = "|cff5fd35fPosted|r"
 end
 
@@ -538,10 +542,8 @@ local function StillThere(e)
     return P and P.entry == e and e.loc:IsValid() and C_Item.GetItemID(e.loc) == e.itemID
 end
 
--- Posted; a price the server warns about: a popup, its Cross posts it
-local function DoPost(e)
-    if not StillThere(e) or IF.InCombat() then return end
-    local duration, qty, price = P.duration, P.qty, P.price
+-- Sent; a price the server warns about: a popup, its Cross posts it
+local function Send(e, duration, qty, price)
     local needsConfirm
     A.Log("send post", e.commodity and "commodity" or "item", qty, price)
     if e.commodity then
@@ -549,7 +551,7 @@ local function DoPost(e)
     else
         needsConfirm = AH.PostItem(e.loc, duration, qty, nil, price)
     end
-    if not needsConfirm then return Posted() end
+    if not needsConfirm then return Posted(e, duration, qty, price) end
     P.pending = true
     IF.AuctionConfirm.Show({
         title = "Price warning", over = BY.window,
@@ -566,13 +568,41 @@ local function DoPost(e)
             else
                 AH.ConfirmPostItem(e.loc, duration, qty, nil, price)
             end
-            Posted()
+            Posted(e, duration, qty, price)
             BY.Render()
         end,
         onCancel = function()
             if P then P.pending = nil end
             BY.Render()
         end,
+    })
+end
+
+-- Under the vendor price: asked first, its Cross sends it (in that press: the server wants a hardware
+-- event). P.pending stays unset: the window being up already holds the other presses, and a hide
+-- (combat) doesn't call onCancel
+local function DoPost(e)
+    if not StillThere(e) or IF.InCombat() then return end
+    local duration, qty, price = P.duration, P.qty, P.price
+    if not UnderVendor(e) then return Send(e, duration, qty, price) end
+    IF.AuctionConfirm.Show({
+        title = "Below the vendor price", over = BY.window,
+        icon = e.icon, count = qty, name = e.name or "item", quality = e.quality,
+        sub = "|cffff7a5cA vendor pays " .. A.Money(e.vendor) .. " each for this|r",
+        lines = { { "Price each", A.Money(price) }, { "Duration", DURATIONS[duration] } },
+        total = { "Sell it for less than a vendor?", A.Money(price * qty) },
+        accept = "Post anyway",
+        onAccept = function()
+            -- (the bags were read again meanwhile: the entry is another one, the same item or not)
+            local now = P and P.entry
+            if now and now.key == e.key and now.link == e.link and now.count >= qty and StillThere(now) then
+                Send(now, duration, qty, price)
+            elseif P then
+                P.message = "The item moved: press again"
+            end
+            BY.Render()
+        end,
+        onCancel = function() BY.Render() end,
     })
 end
 
@@ -737,7 +767,8 @@ local function RenderLeft()
     local elsewhere = A.ElsewhereText(e.itemID, true)
     left.info:SetText(table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
         .. (elsewhere and ("|n" .. elsewhere) or ""))
-    left.warn:SetText(P.message or P.warn or "")
+    local below = UnderVendor(e) and ("|cffff7a5cBelow the vendor price: a vendor pays " .. A.Money(e.vendor) .. " each|r")
+    left.warn:SetText(P.message or below or P.warn or "")
     local total = P.price * P.qty
     local deposit = Deposit()
     left.lines[1].label:SetText("After the " .. math.floor(A.Cut() * 100) .. "% cut")
