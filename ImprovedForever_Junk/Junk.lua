@@ -81,7 +81,9 @@ end
 local function UpdateCoins(frame)
     if not (frame and frame.EnumerateValidItems and frame:IsShown()) then return end
     local on = IF.db and J.Settings().icons
-    for _, button in frame:EnumerateValidItems() do
+    local iter, state, init = frame:EnumerateValidItems()
+    if not iter then return end
+    for _, button in iter, state, init do
         local bag, slot = button.GetBagID and button:GetBagID(), button:GetID()
         local junk = on and bag and IV.IsJunk(bag, slot) or false
         if junk or coins[button] then Coin(button):SetShown(junk) end
