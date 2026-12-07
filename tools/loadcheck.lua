@@ -1855,6 +1855,37 @@ local CHECKS = {
         for id = -5, -2 do A.Store().items[id] = nil end
         if not ok then error(err, 0) end
     end },
+    -- (Below vendor price with a return: only listings returning the share
+    -- count, in the gain and the units; 1% is a copper per silver)
+    { name = "auction below vendor return", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local CI, getInfo, AH = C_Item, C_Item.GetItemInfo, C_AuctionHouse
+        local makeKey, pct = AH.MakeItemKey, A.Settings().belowPct
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 20, nil, nil, 100 end
+        AH.MakeItemKey = function(id) return { itemID = id } end
+        local ok, err = pcall(function()
+            -- (5 at 90 each, an 11% return; 2 at 98, 2%)
+            A.Store().image = { at = 1, owners = {}, items = { [-3] = "0,5,0,450,3;0,2,0,196,3" } }
+            local function Row()
+                for _, r in ipairs(A.BelowVendor()) do
+                    if r.itemKey.itemID == -3 then return r end
+                end
+            end
+            A.Settings().belowPct = 0
+            assert(Row() and Row().gain == 54 and Row().units == 7, "any return: not all under a vendor's pay")
+            A.Settings().belowPct = 5
+            assert(Row() and Row().gain == 50 and Row().units == 5 and Row().minPrice == 90,
+                "5%: the 2% listing still counted")
+            A.Settings().belowPct = 25
+            assert(not Row(), "25%: listed though nothing returns it")
+            assert(A.UnderVendor(100, 101, 1) and not A.UnderVendor(101, 102, 1), "1%: not a copper per silver")
+        end)
+        CI.GetItemInfo, AH.MakeItemKey, A.Settings().belowPct = getInfo, makeKey, pct
+        fire("AUCTION_HOUSE_CLOSED")
+        A.Store().image, A.Store().items[-3] = nil, nil
+        if not ok then error(err, 0) end
+    end },
     -- (the item screen: two auctions alike under a vendor's pay, the amount
     -- set to 2, a tap buys the first, its answer leaves one to go)
     { name = "auction item screen buys", fn = function()
@@ -1969,6 +2000,16 @@ local CHECKS = {
             local idle = not A.buying()
             GetTime = getTime
             assert(idle, "no buy near, the house still kept")
+            -- (all of it, under a vendor's pay but short of the return set: not preset)
+            DT.Close(true)
+            A.lastQuery = "browse"
+            CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 60 end
+            S.buyVendorAll, S.belowPct = true, 25
+            DT.OpenResult({ itemKey = key })
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            S.buyVendorAll, S.belowPct = false, 0
+            CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 100 end
+            assert((DT.Get().count or 1) == 1, "short of the return, all preset: " .. tostring(DT.Get().count))
             -- (one row holding 5 at its price: the amount reaches into it, a buy takes one off it)
             DT.Close(true)
             A.lastQuery = "browse"
@@ -2004,6 +2045,7 @@ local CHECKS = {
         end)
         GetTime = getTime0
         IF.Auction.Settings().buyVendorTap, IF.Auction.Settings().buyVendorAll = true, false
+        IF.Auction.Settings().belowPct = 0
         DT.Close(true)
         BY.IsShown = isShown
         for _, n in ipairs(names) do AH[n] = saved[n] end

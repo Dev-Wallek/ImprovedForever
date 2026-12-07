@@ -66,15 +66,16 @@ local ITEMS = {
     }, OnOff(function() return S().buyTap end, function(on) S().buyTap = on end, "Buy with one press")),
     Item({
         key = "buyVendorTap", group = "auction", label = "Under vendor pay: one press",
-        tip = "What costs less than a vendor pays for it (each unit) is bought with a press of {A}, no hold"
-            .. " (also in the auction window's filters, L3).",
-        mouseTip = "What costs less than a vendor pays for it (each unit) is bought with a click, no hold"
-            .. " (also in the auction window's Filters).",
+        tip = "What costs less than a vendor pays for it (each unit, by Below vendor: return at least) is bought"
+            .. " with a press of {A}, no hold (also in the auction window's filters, L3).",
+        mouseTip = "What costs less than a vendor pays for it (each unit, by Below vendor: return at least) is"
+            .. " bought with a click, no hold (also in the auction window's Filters).",
     }, OnOff(function() return S().buyVendorTap end, function(on) S().buyVendorTap = on end,
         "Under vendor pay: one press")),
     Item({
         key = "buyVendorAll", group = "auction", label = "Under vendor pay: all of it",
-        tip = "Under what a vendor pays, the amount to buy starts at all that is listed under it and affordable:"
+        tip = "Under what a vendor pays (by Below vendor: return at least), the amount to buy starts at all that"
+            .. " is listed under it and affordable:"
             .. " a commodity's units in one buy, an item's auctions one press each. Off: it starts at one;"
             .. " left / right set it.",
     }, OnOff(function() return S().buyVendorAll end, function(on) S().buyVendorAll = on end,
@@ -230,6 +231,15 @@ ITEMS[#ITEMS + 1] = Item({
 }, Choice("belowMin", "Below vendor: at least", {
     { 0, "Any gain" }, { 10, "10 copper" }, { 100, "1 silver" }, { 500, "5 silver" },
     { 1000, "10 silver" }, { 10000, "1 gold" },
+}))
+
+ITEMS[#ITEMS + 1] = Item({
+    key = "belowPct", group = "use", label = "Below vendor: return at least",
+    tip = "Buy's Below vendor price list, its gain badges elsewhere and the Under vendor pay settings: only"
+        .. " listings whose vendor pay returns this share of their price or more (1%: a copper per silver spent).",
+}, Choice("belowPct", "Below vendor: return at least", {
+    { 0, "Any return" }, { 1, "1%" }, { 5, "5%" }, { 10, "10%" }, { 25, "25%" }, { 50, "50%" },
+    { 100, "100%" },
 }))
 
 ITEMS[#ITEMS + 1] = Item({

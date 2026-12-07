@@ -406,7 +406,7 @@ local function UnderVendor()
         local a = Auctions()[D.row]
         unit = a and a.unit
     end
-    return sell ~= nil and unit ~= nil and unit < sell
+    return sell ~= nil and unit ~= nil and A.UnderVendor(unit, sell, S().belowPct)
 end
 
 -- An item's listings alike (not a commodity's): the rows at the picked
@@ -419,16 +419,16 @@ local function Alike(of)
     local auctions, rows = Auctions(), {}
     local pick = of or auctions[D.row]
     if not pick then return rows end
-    local sell = VendorPay()
+    local sell, pct = VendorPay(), S().belowPct
     local under
     if of then
         under = of.under and sell ~= nil
     else
-        under = S().buyVendorAll and sell ~= nil and pick.unit < sell
+        under = S().buyVendorAll and sell ~= nil and A.UnderVendor(pick.unit, sell, pct)
     end
     if not of then rows[1] = D.row end
     for i, a in ipairs(auctions) do
-        if i ~= rows[1] and (under and a.unit < sell or not under and a.unit == pick.unit) then
+        if i ~= rows[1] and (under and A.UnderVendor(a.unit, sell, pct) or not under and a.unit == pick.unit) then
             rows[#rows + 1] = i
         end
     end
@@ -446,14 +446,14 @@ end
 -- vendor's pay that the money buys (a commodity's units; an item's, from
 -- its cheapest)
 function PresetAll()
-    local sell = VendorPay()
+    local sell, pct = VendorPay(), S().belowPct
     if not (S().buyVendorAll and sell) then return end
     local money = GetMoney()
     if D.commodity then
         local qty = 0
         for _, l in ipairs(D.listings) do
             local up = l.count - (l.own or 0)
-            if l.unit >= sell then break end
+            if not A.UnderVendor(l.unit, sell, pct) then break end
             local n = math.min(up, math.floor(money / l.unit))
             qty, money = qty + n, money - n * l.unit
             if n < up then break end
@@ -462,7 +462,7 @@ function PresetAll()
         return
     end
     local auctions = Auctions()
-    if not (auctions[1] and auctions[1].unit < sell) then return end
+    if not (auctions[1] and A.UnderVendor(auctions[1].unit, sell, pct)) then return end
     D.row, D.batch = 1, nil
     local n = 0
     for _, i in ipairs(Alike()) do
@@ -596,9 +596,9 @@ local function BuyStart()
         end
         D.row = at
     end
-    -- (in "Below vendor price" nothing at or over what a vendor pays)
+    -- (in "Below vendor price" nothing short of the vendor return set)
     if BelowVendorShown() and not UnderVendor() then
-        D.message = "Not under a vendor's pay: not bought here"
+        D.message = "Not worth it at a vendor: not bought here"
         return BY.Render()
     end
     if D.commodity then
@@ -696,7 +696,7 @@ function DT.QuickBuy(result, click)
     end
     if not UnderVendor() then
         Log("buy: press", D.itemID, "not under vendor", #D.listings, "listed")
-        D.message = "No longer under a vendor's pay"
+        D.message = "No longer worth it at a vendor"
         return BY.Render()
     end
     BuyStart()

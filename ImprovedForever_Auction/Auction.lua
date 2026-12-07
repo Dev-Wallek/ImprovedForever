@@ -46,6 +46,7 @@ local DEFAULTS = {
     bargainCut = 0,        -- Bargains' "now": listings this many percent or more under the rest's median
                            -- left out of it (0: those A.Market's statistical cut leaves out)
     belowMin = 0,          -- Buy's Below vendor price: gaining this much copper or more (A.VendorGain)
+    belowPct = 0,          -- and each listing returning this many percent of its price or more (A.UnderVendor)
     keepDays = 30,         -- days of prices kept
     chartDays = 14,        -- days the charts show (and the usual price covers)
 }
@@ -789,6 +790,12 @@ local function BelowVendor(itemID, list)
     return { units = units, sell = sell, under = under, stacks = stack > 1 }, true
 end
 
+-- A unit price under a vendor's pay, returning pct percent of it or more
+-- (the setting "Below vendor: return at least", belowPct; 1: a copper per silver)
+function A.UnderVendor(unit, sell, pct)
+    return unit < sell and unit * (100 + pct) <= sell * 100
+end
+
 -- What a "Below vendor price" row gains, and how many it buys for that: a
 -- stackable item all its units under a vendor's pay, any other one item
 -- (bought singly). With money: only what it pays for, the cheapest first
@@ -816,9 +823,10 @@ local NO_IMAGE = {}
 
 -- The Buy tab's "Below vendor price": the last full scan's, the house's
 -- browse since and the items' searches, as browse results, those gaining
--- the setting's copper or more (A.VendorGain), the most first
+-- the setting's copper or more (A.VendorGain) from listings returning its
+-- percent (A.UnderVendor), the most first
 function A.BelowVendor()
-    local list, least = {}, A.Settings().belowMin
+    local list, least, pct = {}, A.Settings().belowMin, A.Settings().belowPct
     local image = Store().image or NO_IMAGE
     belowMade[image] = belowMade[image] or {}
     local made = belowMade[image]
@@ -829,10 +837,17 @@ function A.BelowVendor()
             b, known = BelowVendor(itemID, Listings(itemID))
             if known then made[itemID] = b or false end
         end
-        if b then
-            local lowest = b.under[1][1]
-            local r = { itemKey = AH.MakeItemKey(itemID), totalQuantity = b.units, minPrice = lowest,
-                each = b.sell - lowest, sell = b.sell, under = b.under, stacks = b.stacks }
+        -- (the cache keeps all under a vendor's pay: the return's setting can change;
+        -- the cheapest first, so the rest return less)
+        local under, units = {}, 0
+        for _, l in ipairs(b and b.under or {}) do
+            if not A.UnderVendor(l[1], b.sell, pct) then break end
+            under[#under + 1], units = l, units + l[2]
+        end
+        if #under > 0 then
+            local lowest = under[1][1]
+            local r = { itemKey = AH.MakeItemKey(itemID), totalQuantity = units, minPrice = lowest,
+                each = b.sell - lowest, sell = b.sell, under = under, stacks = b.stacks }
             r.gain, r.units = A.VendorGain(r)
             if r.gain >= least then list[#list + 1] = r end
         end

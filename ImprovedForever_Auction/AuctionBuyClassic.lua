@@ -244,7 +244,7 @@ end
 local BADGE_PRICE = "|T" .. K.TEX .. "ic_badge_price:0:0:0:0|t "
 local BADGE_UP = "|T" .. K.TEX .. "ic_badge_up:0:0:0:0|t "
 
--- Listed under what a vendor pays, an item's gain at the lowest price as a
+-- Listed under what a vendor pays (A.UnderVendor), an item's gain at the lowest price as a
 -- badge; in "Below vendor price" a stackable item's gain in all too
 -- (A.VendorGain: "+5c each · +1s for 20"); nil: none
 local function VendorBadge(result)
@@ -252,7 +252,7 @@ local function VendorBadge(result)
     if not each then
         local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(result.itemKey.itemID))
         local price = result.minPrice
-        each = sell and price and price > 0 and sell > price and sell - price
+        each = sell and price and price > 0 and A.UnderVendor(price, sell, S().belowPct) and sell - price
     end
     if not each then return nil end
     local text = BADGE_PRICE .. "+" .. A.Money(each)
