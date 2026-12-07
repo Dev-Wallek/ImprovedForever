@@ -113,6 +113,11 @@ local function Percent(fs, percent)
     return ok and Try(fs.SetFormattedText, fs, "%.0f%%", pct) or false
 end
 
+-- "value / max" in fs, secret or not; false when the text refuses them
+local function ValueText(fs, value, max)
+    return Try(fs.SetFormattedText, fs, "%s / %s", value, max)
+end
+
 -- The bar's values: min, max and value straight from the API (secret or
 -- not); its text the percent, "value / max" with the mouse over it or the
 -- game's status text on
@@ -123,7 +128,7 @@ local function Fill(bar, value, max, numbers, percent)
     end
     local shown
     if numbers then
-        shown = Try(bar.text.SetFormattedText, bar.text, "%s / %s", value, max)
+        shown = ValueText(bar.text, value, max)
     else
         shown = Percent(bar.text, percent)
     end
@@ -550,7 +555,7 @@ UF.Listen, UF.Join, UF.UNIT, UF.POWER_EVENTS = Listen, Join, UNIT, POWER_EVENTS
 UF.Avatar, UF.AvatarUnit, UF.AvatarLook, UF.ClassColor = Avatar, AvatarUnit, AvatarLook, ClassColor
 UF.Border, UF.Outline = Border, Outline
 -- (the target's header, TargetHeader.lua)
-UF.Secret, UF.Percent, UF.Numbers = Secret, Percent, Numbers
+UF.Secret, UF.Percent, UF.Numbers, UF.ValueText = Secret, Percent, Numbers, ValueText
 UF.MODEL_EVENTS, UF.GOLD, UF.GREY = MODEL_EVENTS, GOLD, GREY
 -- (the player frame's top, from the screen's bottom: the chat over it,
 -- HudLayout.lua)

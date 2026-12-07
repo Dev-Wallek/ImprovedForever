@@ -22,6 +22,7 @@ local W, LINE_H, BADGE = 110, 4, 20
 local TRACK = { 0, 0, 0, 0.55 }
 local NAME_SIZE = 17
 local TITLE_SIZE = 12
+local NUMBERS_SIZE = 10
 local TITLE_COLOR = { 0.85, 0.82, 0.7 }   -- (the NPC's job, <Warrior Trainer>: softer than the name)
 local STEP = 0.1
 local OTHER_SCALE, OTHER_ALPHA = 0.8, 0.6
@@ -79,6 +80,12 @@ local function Build()
     p.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
     p.bar:SetMinMaxValues(0, 1)
     p.bar:SetValue(1)
+    -- (your target's health as numbers on the line, gone with it: the setting nameplateNumbers)
+    p.numbers = HS.Text(p.bar, STANDARD_TEXT_FONT, NUMBERS_SIZE, 1, 1, 1)
+    p.numbers:SetFont(STANDARD_TEXT_FONT, NUMBERS_SIZE, "OUTLINE")
+    p.numbers:SetDrawLayer("OVERLAY")
+    p.numbers:SetPoint("CENTER")
+    p.numbers:Hide()
     p.name = HS.Text(p, HS.FONT, NAME_SIZE, HS.GOLD[1], HS.GOLD[2], HS.GOLD[3])
     p.name:SetPoint("BOTTOM", p, "TOP", 0, BAR_GAP)
     p.name:SetWidth(W * 2.4)
@@ -475,6 +482,7 @@ local function Refresh(p)
         p.bar:SetMinMaxValues(0, 1)
         p.bar:SetValue(0)
     end
+    p.numbers:SetShown(target and set.nameplateNumbers and UF.ValueText(p.numbers, value, max))
     local r, g, b = TH.NameplateColor(unit, IN.Settings().nameplateClassColors == false)
     local team = Team(unit)
     if team then r, g, b = TEAM[1], TEAM[2], TEAM[3] end

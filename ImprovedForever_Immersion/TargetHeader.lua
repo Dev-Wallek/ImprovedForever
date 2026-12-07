@@ -83,6 +83,12 @@ local function LineWidth(k)
 end
 LineWidth(1)
 
+-- (its health as numbers, over the line's right end: the setting headerNumbers; on `look`, so they stay
+-- readable while the line is faint out of reach)
+local numbers = HS.Text(look, STANDARD_TEXT_FONT, HS.SMALL_SIZE, 1, 1, 1)
+numbers:SetPoint("BOTTOMRIGHT", halves[2].holder, "TOPRIGHT", 0, 4)
+numbers:Hide()
+
 -- (its level, under the diamond's foot; what it is, beside the diamond)
 local badge = tile:CreateTexture(nil, "OVERLAY", nil, 2)
 badge:SetAtlas("UI-HUD-UnitFrame-SmallCircle")
@@ -470,6 +476,8 @@ local function Refresh(button)
     local dead = Flag(UnitIsDeadOrGhost, unit)
     if dead then name:SetTextColor(0.5, 0.5, 0.5) else name:SetTextColor(HS.GOLD[1], HS.GOLD[2], HS.GOLD[3]) end
     FillHealth(unit)
+    numbers:SetShown(IN.Settings().headerNumbers and not demo
+        and UF.ValueText(numbers, UnitHealth(unit), UnitHealthMax(unit)))
     local r, g, b = NameplateColor(unit)
     for _, h in ipairs(halves) do h.bar:SetStatusBarColor(r, g, b) end
     Level(unit)
@@ -897,6 +905,7 @@ local function Draw(elapsed)
     name:SetPoint("TOP", look, "CENTER", 0, -NAME_GAP - SLIDE * (1 - words))
     NameScale(CALM_NAME)
     name:SetAlpha(words)
+    numbers:SetAlpha(words)
     castBox:SetAlpha(words)
     quest:SetAlpha(words * (1 - calm))
     quest:SetShown(calm < 0.99)

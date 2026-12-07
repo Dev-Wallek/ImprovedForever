@@ -134,6 +134,11 @@ local ITEMS = {
     }, Toggle("meleeWarn", "Red line in melee range", function() end)),
     Slide("headerLine", "top", "Target", "Target health line height", "How thick the target header's health line is, "
         .. "in pixels.", 2, 12, 1, nil, function() IN.TargetHeader.ApplyLine() end),
+    Item({
+        key = "headerNumbers", group = "top", section = "Target", label = "Target health numbers",
+        tip = "The target's health left and its maximum (1234 / 2000) over the right end of the target header's "
+            .. "health line.",
+    }, Toggle("headerNumbers", "Target health numbers", function() IN.UnitFrames.target:Refresh() end)),
     WithReset(Place("headerX", "Header: right", "Moves the header (the target, quest arrow, zone names, banners) to the "
         .. "right (left with a minus), in pixels.", -900, 900, 10)),
     Place("headerY", "Header: up", "Moves the header up (down with a minus), in pixels.", -700, 100, 10),
@@ -156,6 +161,11 @@ local ITEMS = {
     }, Toggle("nameplates", "Nameplates", function() IN.Nameplates.Apply() end)),
     Slide("plateLine", "top", "Nameplates", "Nameplate health line height", "How thick a nameplate's health line is, "
         .. "in pixels.", 2, 12, 1, nil, function() IN.Nameplates.ApplyLine() end),
+    Item({
+        key = "nameplateNumbers", group = "top", section = "Nameplates", label = "Nameplate health numbers",
+        tip = "Your target's health left and its maximum (1234 / 2000) on its nameplate's health line. Only on "
+            .. "your target's, and only where the line shows. Needs the nameplates on.",
+    }, Toggle("nameplateNumbers", "Nameplate health numbers", function() IN.Nameplates.Apply() end)),
     Item({
         key = "nameplateClassColors", group = "top", section = "Nameplates", label = "Class colours on player nameplates",
         tip = "Other players' name and health line in their class colour. Off, the name is gold like an NPC's "
