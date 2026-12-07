@@ -1,7 +1,9 @@
 -- The Bags & Bank window: the portrait frame of the game's windows, the
--- picked character's bags or bank (side tabs, L1 / R1) as the game's bags
--- lay them out, a thin heading over each bag, every slot with its icon,
--- count and quality border. Drawn from ImprovedForeverBagsDB alone (Record.lua),
+-- picked character's bags, bank or equipment (side tabs, L1 / R1): bags and
+-- bank as the game's bags lay them out, a thin heading over each bag; the
+-- equipment in the character window's two columns, each item named beside
+-- its slot, the weapons below. Every slot with its icon, count and quality
+-- border. Drawn from ImprovedForeverBagsDB alone (Record.lua),
 -- again whenever it's written. The pad: the D-pad over the slots (the
 -- game's tooltip at the one it's on), Y the characters, R3 an item's Wiki
 -- page, B closes, L2 / R2 to the game's windows beside it. The mouse: the
@@ -19,7 +21,25 @@ local W = 2 * PAD_X + COLS * SLOT + (COLS - 1) * GAP
 local TABS = {
     { key = "bags", label = "Bags", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
     { key = "bank", label = "Bank", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
+    { key = "gear", label = "Equipment", icon = "Interface\\Icons\\INV_Chest_Chain" },
 }
+-- The equipment, line by line (left, right): inventory slot, the game's name for it
+local GEAR = {
+    { 1, "HeadSlot" }, { 10, "HandsSlot" },
+    { 2, "NeckSlot" }, { 6, "WaistSlot" },
+    { 3, "ShoulderSlot" }, { 7, "LegsSlot" },
+    { 15, "BackSlot" }, { 8, "FeetSlot" },
+    { 5, "ChestSlot" }, { 11, "Finger0Slot" },
+    { 4, "ShirtSlot" }, { 12, "Finger1Slot" },
+    { 19, "TabardSlot" }, { 13, "Trinket0Slot" },
+    { 9, "WristSlot" }, { 14, "Trinket1Slot" },
+    { 16, "MainHandSlot" }, { 17, "SecondaryHandSlot" },
+    { 18, "RangedSlot" }, { 0, "AmmoSlot" },
+}
+-- The right column's start and both columns' text width: the pad's cursor fits between them
+local CURSOR_ROOM, TEXT_GAP = 34, 6
+local GEAR_X = (W - 2 * PAD_X + CURSOR_ROOM) / 2
+local GEAR_TEXT = GEAR_X - CURSOR_ROOM - SLOT - TEXT_GAP
 
 local view = { tab = 1, sel = 1, focus = "ours" }
 
@@ -91,7 +111,7 @@ local function AuctionTips()
 end
 
 local function Tip(b)
-    if not b.itemID then return end
+    if not b.itemID then return GameTooltip:Hide() end
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(b.link or ("item:" .. b.itemID))
     GameTooltip:Show()
@@ -133,10 +153,45 @@ local function Fill(b, s)
     b.itemID, b.link = id, link
     b.icon:SetTexture(id and C_Item.GetItemIconByID(id) or nil)
     b.count:SetText(count and count > 1 and count or "")
-    local q = id and C_Item.GetItemQualityByID(id)
+    local q = id and C_Item.GetItemQualityByID(link or id)
     local c = q and q >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
     b.border:SetShown(c ~= nil and c ~= false)
     if c then b.border:SetVertexColor(c.r, c.g, c.b) end
+    if b.name then
+        b.name:SetText("")
+        b.where:SetText("")
+    end
+end
+
+-- An equipment slot: filled, the item's name beside it, the slot's name and
+-- the item level below; empty: the character window's picture of the slot
+local function FillGear(b, s, slotName)
+    Fill(b, s)
+    if not b.name then
+        b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.name:SetPoint("BOTTOMLEFT", b, "RIGHT", TEXT_GAP, 1)
+        b.where = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        b.where:SetPoint("TOPLEFT", b, "RIGHT", TEXT_GAP, -1)
+        for _, text in ipairs({ b.name, b.where }) do
+            text:SetWidth(GEAR_TEXT)
+            text:SetJustifyH("LEFT")
+            text:SetWordWrap(false)
+        end
+    end
+    local where = _G[slotName:upper()] or slotName:gsub("%d?Slot$", "")
+    if not b.itemID then
+        local _, texture = C_PaperDollInfo.GetInventorySlotInfo(slotName)
+        b.icon:SetTexture(texture)
+        b.where:SetText(where)
+        return
+    end
+    local item = b.link or b.itemID
+    local name, _, quality = C_Item.GetItemInfo(item)
+    local color = quality and ITEM_QUALITY_COLORS[quality]
+    b.name:SetText(name or "...")
+    b.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
+    local level = C_Item.GetDetailedItemLevelInfo(item)
+    b.where:SetText(where .. (level and level > 1 and ("  " .. level) or ""))
 end
 
 local function BagName(item, i)
@@ -157,6 +212,60 @@ local function Ago(at)
     return math.floor(s / 86400) .. " days ago"
 end
 
+-- The next slot, at its line and column; view.cells: the slots in order,
+-- each with its line and column for the D-pad
+local function Place(line, col, x, y)
+    local cells = view.cells
+    local b = Slot(#cells + 1)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+    b:Show()
+    cells[#cells + 1] = { b = b, line = line, col = col, y = y }
+    return b
+end
+
+-- Both draw into view.cells and return the content's height and the headings used
+local function DrawBags(containers)
+    local y, line = 0, 0
+    for i, bag in ipairs(containers) do
+        local h = Head(i)
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+        h.icon:SetTexture(bag.item and C_Item.GetItemIconByID(bag.item) or "Interface\\Icons\\INV_Misc_Bag_08")
+        h.text:SetText(BagName(bag.item, i) .. "  |cff9d917a" .. bag.size .. "|r")
+        h:Show()
+        y = y + HEAD
+        for slot = 1, bag.size do
+            local col = (slot - 1) % COLS
+            if slot > 1 and col == 0 then y = y + SLOT + GAP end
+            if col == 0 then line = line + 1 end
+            Fill(Place(line, col, col * (SLOT + GAP), y), bag.slots[slot])
+        end
+        y = y + SLOT + GAP + 4
+    end
+    return y, #containers
+end
+
+local function DrawGear(gear)
+    local y = 0
+    for i, g in ipairs(GEAR) do
+        local slot, slotName = g[1], g[2]
+        local line, col = math.ceil(i / 2), (i - 1) % 2
+        y = (line - 1) * (SLOT + GAP)
+        -- (the ammo only of a character that has some)
+        if slotName ~= "AmmoSlot" or gear[slot] then
+            FillGear(Place(line, col, col * GEAR_X, y), gear[slot], slotName)
+        end
+    end
+    return y + SLOT + GAP, 0
+end
+
+local UNSEEN = {
+    bags = "Not seen yet",
+    bank = "Bank not seen yet: open the bank once with this character",
+    gear = "Equipment not seen yet: log in once with this character",
+}
+
 local switch
 function view:Render()
     if not win:IsShown() then return end
@@ -172,39 +281,19 @@ function view:Render()
     end)
     self.tabs:Render(TABS, tab.key)
     footer:SetText(c.money and GetMoneyString(c.money, true) or "")
-    seen:SetText("Seen " .. Ago(tab.key == "bags" and c.bagsAt or c.bankAt))
-    local containers = c[tab.key]
-    empty:SetText(containers and "" or (tab.key == "bank" and "Bank not seen yet: open the bank once with this character"
-        or "Not seen yet"))
-    -- (headings and slots, line by line; cells: the slots in order, each
-    -- with its line and column for the D-pad)
-    local y, line, nh, ns = 0, 0, 0, 0
+    local kept = c[tab.key]
+    local at = c.bagsAt
+    if tab.key == "bank" then at = c.bankAt end
+    seen:SetText("Seen " .. Ago(kept and at))
+    empty:SetText(kept and "" or UNSEEN[tab.key])
     self.cells = {}
-    for i, bag in ipairs(containers or {}) do
-        nh = nh + 1
-        local h = Head(nh)
-        h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
-        h.icon:SetTexture(bag.item and C_Item.GetItemIconByID(bag.item) or "Interface\\Icons\\INV_Misc_Bag_08")
-        h.text:SetText(BagName(bag.item, i) .. "  |cff9d917a" .. bag.size .. "|r")
-        h:Show()
-        y = y + HEAD
-        for slot = 1, bag.size do
-            local col = (slot - 1) % COLS
-            if slot > 1 and col == 0 then y = y + SLOT + GAP end
-            if col == 0 then line = line + 1 end
-            ns = ns + 1
-            local b = Slot(ns)
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", content, "TOPLEFT", col * (SLOT + GAP), -y)
-            Fill(b, bag.slots[slot])
-            b:Show()
-            self.cells[ns] = { b = b, line = line, col = col, y = y }
-        end
-        y = y + SLOT + GAP + 4
+    local y, headings = 0, 0
+    if kept then
+        local draw = tab.key == "gear" and DrawGear or DrawBags
+        y, headings = draw(kept)
     end
-    for i = nh + 1, #heads do heads[i]:Hide() end
-    for i = ns + 1, #slots do slots[i]:Hide() end
+    for i = headings + 1, #heads do heads[i]:Hide() end
+    for i = #self.cells + 1, #slots do slots[i]:Hide() end
     content:SetHeight(math.max(1, y))
     win:SetHeight(math.max(260, math.min(UIParent:GetHeight() * 0.8, y + TOP + BOTTOM)))
     -- (the pad: its cursor and the game's tooltip on the picked slot, its prompts)
@@ -220,7 +309,7 @@ function view:Render()
         cursor:Hide()
     end
     if focused and pad then
-        local defs = { { glyph = "DPAD_UD", text = "Choose" }, { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "Bags / Bank" },
+        local defs = { { glyph = "DPAD_UD", text = "Choose" }, { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "Bags / Bank / Equipment" },
             { "PAD4", "Y", "Character" } }
         if IF.Wiki and cell and cell.b.itemID then defs[#defs + 1] = { "PADRSTICK", "RS", "Wiki" } end
         if AuctionTips() and cell and cell.b.itemID then
@@ -488,7 +577,7 @@ opener:SetScript("OnClick", function() BG.Toggle() end)
 opener:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Bags & Bank")
-    GameTooltip:AddLine("Your bank and your other characters' bags", 1, 1, 1)
+    GameTooltip:AddLine("Your bank, and your other characters' bags and equipment", 1, 1, 1)
     GameTooltip:Show()
 end)
 opener:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -514,4 +603,4 @@ end
 
 -- (its button: a wheel's slot, a press, a corner opens it: Actions.lua)
 IF.Actions.PressButton("ImprovedForeverBagsToggle", function() BG.Toggle() end)
-IF.AddCommand("bags", function() BG.Toggle() end, ": your bags and bank, and your other characters'")
+IF.AddCommand("bags", function() BG.Toggle() end, ": your bags, bank and equipment, and your other characters'")

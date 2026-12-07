@@ -1,5 +1,5 @@
 -- Improved Forever: Bags & Bank. Every character of yours writes down its
--- bags and, at the banker, its bank (Record.lua, ImprovedForeverBagsDB);
+-- bags, what it wears and, at the banker, its bank (Record.lua, ImprovedForeverBagsDB);
 -- a window like the game's bags shows them, any character's, anywhere
 -- (Window.lua). Only to look at: the items themselves stay the game's.
 local IF = ImprovedForever
@@ -10,15 +10,15 @@ local BG = {}
 IF.Bags = BG
 
 -- One slot as kept: "6948", "2589:20" (its count), or, when the item
--- carries more than its ID (an enchant, gems, random stats), its item
+-- carries more than its ID (an enchant, gems, random stats, bonuses), its item
 -- string and "#count" ("item:2036::::::1018:...#1"). Free of the game's API.
 function BG.Slot(itemID, count, link)
     local itemString = link and link:match("|H(item:[^|]+)|h")
     if itemString then
         local f = {}
         for v in (itemString .. ":"):gmatch("([^:]*):") do f[#f + 1] = v end
-        -- (item, ID, enchant, four gems, suffix: anything set beyond the ID)
-        for i = 3, 8 do
+        -- (3: enchant, 4 to 7: gems, 8: suffix, 14: how many bonus IDs follow)
+        for _, i in ipairs({ 3, 4, 5, 6, 7, 8, 14 }) do
             if f[i] and f[i] ~= "" and f[i] ~= "0" then
                 return itemString .. (count > 1 and ("#" .. count) or "")
             end

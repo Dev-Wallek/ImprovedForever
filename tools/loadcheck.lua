@@ -44,6 +44,8 @@ frameMeta.__index = function(t, k)
     if m then return m end
     -- (the stand-in's own fields: unset)
     if type(k) == "string" and k:sub(1, 2) == "__" then return nil end
+    -- (the item a button of ours holds: unset on an empty one)
+    if k == "itemID" or k == "link" then return nil end
     local s = setmetatable({}, memberMeta)
     rawset(t, k, s)
     return s
@@ -203,6 +205,7 @@ function GetMacroInfo() return nil end
 function GetBindingKey() return nil end
 function GetItemInfo() return nil end
 function GetInventoryItemID() return nil end
+INVSLOT_AMMO, INVSLOT_LAST_EQUIPPED = 0, 19
 function GetNumSpellTabs() return 0 end
 function GetMoney() return 0 end
 function PlaySound() end
@@ -550,6 +553,106 @@ local CHECKS = {
         win:GetScript("OnUpdate")(win)
         IF.Bags.Press("PAD2")
         BG.Toggle()
+    end },
+    { name = "bags window: no tooltip on an empty slot", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BG = IF and IF.Bags
+        if not BG then return end
+        local pad, setLink, hide = IF.Input.Pad, rawget(GameTooltip, "SetHyperlink"), rawget(GameTooltip, "Hide")
+        local shown
+        GameTooltip.SetHyperlink = function(_, link) shown = link end
+        GameTooltip.Hide = function() shown = nil end
+        BG.Chars()[BG.Me()] = { name = "Me", bagsAt = 0, bags = { { size = 2, slots = { [1] = "6948" } } } }
+        BG.Open()
+        -- (only now: the stand-in has no game cursor to dim as a window opens with the pad)
+        IF.Input.Pad = function() return true end
+        BG.Press("PADDLEFT")
+        local onItem = shown
+        BG.Press("PADDRIGHT")
+        local onEmpty = shown
+        BG.Press("PAD2")
+        IF.Input.Pad, GameTooltip.SetHyperlink, GameTooltip.Hide = pad, setLink, hide
+        assert(onItem == "item:6948", "no tooltip on the item")
+        assert(onEmpty == nil, "the item's tooltip still up on the empty slot")
+    end },
+    { name = "bags window: a slot's quality from its link", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BG = IF and IF.Bags
+        if not BG then return end
+        local quality, asked = C_Item.GetItemQualityByID, nil
+        C_Item.GetItemQualityByID = function(item)
+            asked = item
+            return 2
+        end
+        BG.Chars()[BG.Me()] = { name = "Me", bagsAt = 0, bags = { { size = 1, slots = { "item:2036:15::::::::8" } } } }
+        BG.Open()
+        BG.Press("PAD2")
+        C_Item.GetItemQualityByID = quality
+        assert(asked == "item:2036:15::::::::8", "asked by " .. tostring(asked))
+    end },
+    -- (the tooltip says which slot the pad is on)
+    { name = "bags window: equipment", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BG = IF and IF.Bags
+        if not BG then return end
+        local pad, setLink, hide = IF.Input.Pad, rawget(GameTooltip, "SetHyperlink"), rawget(GameTooltip, "Hide")
+        local info, level = C_Item.GetItemInfo, C_Item.GetDetailedItemLevelInfo
+        local shown
+        C_Item.GetItemInfo = function() return "An item", nil, 2 end
+        C_Item.GetDetailedItemLevelInfo = function() return 17 end
+        GameTooltip.SetHyperlink = function(_, link) shown = link end
+        GameTooltip.Hide = function() shown = nil end
+        BG.Chars()[BG.Me()] = { name = "Me", bagsAt = 0, bags = {},
+            gear = { [0] = "2512:200", [1] = "item:2036:15::::::::8", [10] = "6948", [18] = "2504" } }
+        BG.Open()
+        BG.Press("PADLSHOULDER")
+        IF.Input.Pad = function() return true end
+        local seen = {}
+        local function Step(button, times)
+            for _ = 1, times or 1 do BG.Press(button) end
+            seen[#seen + 1] = tostring(shown)
+        end
+        Step("PADDUP")
+        Step("PADDRIGHT")
+        Step("PADDDOWN")
+        Step("PADDDOWN", 8)
+        Step("PADDLEFT")
+        BG.Press("PAD2")
+        IF.Input.Pad, GameTooltip.SetHyperlink, GameTooltip.Hide = pad, setLink, hide
+        C_Item.GetItemInfo, C_Item.GetDetailedItemLevelInfo = info, level
+        -- (head, hands, waist, ammo, ranged)
+        local got = table.concat(seen, " ")
+        assert(got == "item:2036:15::::::::8 item:6948 nil item:2512 item:2504", got)
+    end },
+    { name = "bags: equipment written down", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BG = IF and IF.Bags
+        if not BG then return end
+        local names = { "GetInventoryItemID", "GetInventoryItemLink", "GetInventoryItemCount", "UnitUsesAmmo" }
+        local was = {}
+        for _, name in ipairs(names) do was[name] = rawget(_G, name) end
+        -- (no bags: the stand-in has no bag numbers)
+        local bagIDs = BG.BagIDs
+        BG.BagIDs = function() return {} end
+        local usesAmmo = true
+        local worn = { [0] = 2512, [1] = 6948, [16] = 2036 }
+        GetInventoryItemID = function(_, slot) return worn[slot] end
+        GetInventoryItemLink = function(_, slot)
+            return slot == 16 and "|Hitem:2036:15::::::::8|h[A]|h" or "|Hitem:" .. worn[slot] .. "::::::::8|h[A]|h"
+        end
+        GetInventoryItemCount = function() return 200 end
+        UnitUsesAmmo = function() return usesAmmo end
+        -- (the event that writes at once)
+        fire("BANKFRAME_CLOSED")
+        local archer = BG.Chars()[BG.Me()].gear
+        usesAmmo = false
+        fire("BANKFRAME_CLOSED")
+        local other = BG.Chars()[BG.Me()].gear
+        for _, name in ipairs(names) do rawset(_G, name, was[name]) end
+        BG.BagIDs = bagIDs
+        assert(archer[1] == "6948" and archer[16] == "item:2036:15::::::::8" and archer[2] == nil, "worn items")
+        assert(archer[0] == "2512:200", "ammo: " .. tostring(archer[0]))
+        assert(other[0] == nil, "ammo of a character that uses none")
     end },
     -- (a face button in a text the player reads: {A} / {B} / {X} / {Y}, named for the pad in use, IF.PadText)
     { name = "button names for the pad", fn = function()

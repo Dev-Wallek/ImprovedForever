@@ -1,7 +1,8 @@
--- Writes this character's bags (at login, and a second after they change)
--- and its bank (while the banker is open, and as it closes) into
+-- Writes this character's bags and equipment (at login, and a second after
+-- they change) and its bank (while the banker is open, and as it closes) into
 -- ImprovedForeverBagsDB, account-wide: chars[key] = { name, class, level,
--- money, bagsAt, bankAt, bags = { container... }, bank = { container... } },
+-- money, bagsAt (the equipment's too), bankAt, bags = { container... },
+-- bank = { container... }, gear = { [inventory slot] = BG.Slot(...) } },
 -- a container { item (the bag's own item ID; nil: the backpack), size,
 -- slots = { [slot] = BG.Slot(...) } }. Only reads the game.
 local IF = ImprovedForever
@@ -77,6 +78,20 @@ local function ReadAll(ids)
     return list
 end
 
+local AMMO, LAST_WORN = INVSLOT_AMMO or 0, INVSLOT_LAST_EQUIPPED or 19
+
+local function ReadGear()
+    local gear = {}
+    for slot = 1, LAST_WORN do
+        local id = GetInventoryItemID("player", slot)
+        if id then gear[slot] = BG.Slot(id, 1, GetInventoryItemLink("player", slot)) end
+    end
+    -- (the backpack shares the ammo slot's number: asked only when the character uses ammo)
+    local ammo = UnitUsesAmmo("player") and GetInventoryItemID("player", AMMO)
+    if ammo then gear[AMMO] = BG.Slot(ammo, GetInventoryItemCount("player", AMMO) or 1) end
+    return gear
+end
+
 local listeners = {}
 function BG.OnChange(fn)
     listeners[#listeners + 1] = fn
@@ -89,7 +104,7 @@ local bankOpen = false
 
 local function Write(bank)
     local c = Char()
-    c.bags, c.bagsAt = ReadAll(BG.BagIDs()), time()
+    c.bags, c.gear, c.bagsAt = ReadAll(BG.BagIDs()), ReadGear(), time()
     if bank and bankOpen then c.bank, c.bankAt = ReadAll(BG.BankIDs()), time() end
     Changed()
 end
@@ -113,9 +128,11 @@ for _, id in ipairs(BG.BankIDs()) do isBankBag[id] = true end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BAG_UPDATE", "PLAYER_MONEY",
-    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do
+    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "PLAYER_EQUIPMENT_CHANGED" }) do
     pcall(events.RegisterEvent, events, event)
 end
+-- (an enchant put on a worn item)
+events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 events:SetScript("OnEvent", function(_, event, arg)
     if event == "BANKFRAME_OPENED" then
         bankOpen = true
