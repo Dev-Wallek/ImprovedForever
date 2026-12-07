@@ -346,6 +346,11 @@ local ITEMS = {
         ApplyBottom()
     end, "Player card and ring")),
     Item({
+        key = "chatDim", group = "bottom", section = "Player frame", label = "Chat fades when idle",
+        tip = "The game's chat shows only its lines while you aren't using it, and fades out around them. Off, "
+            .. "the chat window stays as the game draws it.",
+    }, Toggle("chatDim", "Chat fades when idle", ApplyBottom)),
+    Item({
         key = "hpLine", group = "bottom", section = "Player frame", label = "Health line",
         tip = "Your health as a line along the bottom edge of the screen. Off, no line (the player card still "
             .. "shows it).",
