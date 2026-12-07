@@ -4,7 +4,8 @@
 --   keep: marked "keep" by the player; needed for a quest in the log (a
 --     junk mark doesn't count while it is: marked junk only once done), or
 --     for one the character can still do (not done, its race and class,
---     not shut out by a choice made: QuestieDB, GameData.lua), or one it
+--     not shut out by a choice made: QuestieDB, GameData.lua; the switch
+--     "Keep for quests to come" turns this one off), or one it
 --     starts; an upgrade (Upgrades.lua); a container, a reagent,
 --     ammunition, a key; a reagent, a recipe or a tool for a profession
 --     the character has, or its class's tool (RecipeData.lua); not bound,
@@ -29,6 +30,7 @@ IF.ItemValue = IV
 local DEFAULTS = {
     auto = true,               -- the verdict marks junk by itself (off: greys and the player's marks only)
     alts = true,               -- the other characters' professions count (AltNeed)
+    keepFutureQuests = true,   -- an item for a quest not taken yet is kept (off: judged as any, its note stays)
 }
 
 function IV.Settings()
@@ -184,7 +186,7 @@ local function QuestReason(itemID, name, bag, slot)
     end
     -- (a quest still to do: not done, for this race and class)
     for _, q in ipairs(related or {}) do
-        if GD.QuestOpen(q) then return "For " .. QuestTitle(q) .. ", a quest still to do" end
+        if GD.QuestOpen(q) then return "For " .. QuestTitle(q) .. ", a quest still to do", true end
     end
 end
 
@@ -399,8 +401,13 @@ function IV.Judge(bag, slot, opts)
 
     if e.mark == "keep" then return done("keep", "Kept by you", "Marked") end
     -- (a quest's item before the player's junk mark: never junk while needed)
-    local quest = QuestReason(id, name, bag, slot)
-    if quest then return done("keep", quest, "Quest") end
+    local quest, future = QuestReason(id, name, bag, slot)
+    if quest and not (future and not IV.Settings().keepFutureQuests) then return done("keep", quest, "Quest") end
+    -- (a quest still to do, kept off: judged as any item, the note after its reason)
+    if quest then
+        local inner = done
+        done = function(verdict, why, tag, rank) return inner(verdict, why .. " (" .. quest .. ")", tag, rank) end
+    end
     if e.mark == "junk" then return done("junk", "Marked as junk by you", "Marked", 0) end
     if IF.Upgrades and e.link and IF.Upgrades.IsUpgrade(e.link, bag, slot, true) then
         local _, needLevel = IF.Upgrades.Gain(e.link, bag, slot, true)
