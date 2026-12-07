@@ -19,11 +19,10 @@
 -- or what comes by mail.
 local IF = ImprovedForever
 local J = IF.Journal
+local T = J.Tracker
 
 local L = {}
 J.Ledger = L
-
-local RUN_GAP = 300            -- away longer than this: a new run (as the journal's sessions)
 
 local function On() return J.On("loot") end
 
@@ -70,44 +69,12 @@ function L.Unit(day, id)
     return best, vendor, not final
 end
 
-local function Store()
-    J.Day()
-    local db = IF.charDB.journal
-    db.ledger = db.ledger or {}
-    return db.ledger
-end
-
-local function NewRun() return { from = time(), last = time(), s = 0, c = 0, i = {}, sales = 0, quest = 0, spent = 0 } end
-
--- The run going on and the place now (a new place when it changed, a
--- new run after a while away)
-local function Live()
-    local st = Store()
-    local now = time()
-    if not st.run or now - st.run.last > RUN_GAP then st.run, st.here = NewRun(), nil end
-    st.run.last = now
-    local zone, sub = J.Zone() or "?", J.Sub() or ""
-    local here = st.here
-    if not here or here.zone ~= zone or here.sub ~= sub or now - here.last > RUN_GAP then
-        here = NewRun()
-        here.zone, here.sub = zone, sub
-        st.here = here
-    end
-    here.last = now
-    return st.run, here
-end
+local Live, Restart = T.Runs("ledger", function() return { s = 0, c = 0, i = {}, sales = 0, quest = 0, spent = 0 } end)
+L.Restart = Restart
 
 -- Where the player is today: its place's record
 local function Place()
-    local led = Book(J.Day())
-    local zone, sub = J.Zone() or "?", J.Sub() or ""
-    led.p[zone] = led.p[zone] or {}
-    local rec = led.p[zone][sub]
-    if not rec then
-        rec = { s = 0, c = 0, i = {} }
-        led.p[zone][sub] = rec
-    end
-    return rec
+    return T.Place(Book(J.Day()).p, function() return { s = 0, c = 0, i = {} } end)
 end
 
 function L.Tick(seconds)
@@ -174,13 +141,6 @@ function L.Moved(amount, src, who, toSrc, toWho)
     Count(amount, toSrc, toWho, 1)
 end
 
--- A new run, from now
-function L.Restart()
-    local st = Store()
-    st.run, st.here = nil, nil
-    Live()
-end
-
 ---------------------------------------------------------------------------
 -- Read back, for the page
 ---------------------------------------------------------------------------
@@ -240,14 +200,6 @@ function L.Rate(p, today)
     return L.PerHour(p.best, p.s)
 end
 
-local function ByRate(today)
-    return function(a, b)
-        local ra, rb = L.Rate(a, today) or -1, L.Rate(b, today) or -1
-        if ra ~= rb then return ra > rb end
-        return (a.sub or a.zone) < (b.sub or b.zone)
-    end
-end
-
 -- A past day's sums once all its worth is frozen: they no longer change
 local settled = {}
 
@@ -263,7 +215,8 @@ function L.Day(key)
         sale = led.sale or 0, trade = led.trade or 0, mail = led.mail or 0, quest = led.quest or 0,
         spent = led.spent or 0 }
     out.sales = out.sell + out.sale + out.trade + out.mail
-    local byRate = ByRate(key == J.TodayKey())
+    local today = key == J.TodayKey()
+    local byRate = T.ByRate(function(p) return L.Rate(p, today) end)
     for zone, subs in pairs(led.p) do
         local z = { zone = zone, subs = {}, best = 0, vendor = 0, coin = 0, s = 0, rough = false, items = {} }
         for sub, rec in pairs(subs) do
@@ -284,48 +237,29 @@ function L.Day(key)
 end
 
 -- The days with a ledger, the newest first
-function L.Days()
-    local keys = {}
-    for _, key in ipairs(J.Days()) do
-        if J.Day(key).ledger then keys[#keys + 1] = key end
-    end
-    return keys
-end
+function L.Days() return T.Days("ledger") end
 
 -- Every place (zone and sub) over every day, summed: { zone, sub, s,
 -- coin, best, vendor, rough, days, items = { [id] = { n, best, vendor } } }
 function L.Places()
-    local all = {}
-    for _, key in ipairs(L.Days()) do
-        for _, z in ipairs(L.Day(key).places) do
-            for _, one in ipairs(z.subs) do
-                local id = one.zone .. "\0" .. (one.sub or "")
-                local p = all[id]
-                if not p then
-                    p = { zone = one.zone, sub = one.sub, s = 0, coin = 0, best = 0, vendor = 0, rough = false,
-                        days = {}, items = {} }
-                    all[id] = p
-                end
-                p.s, p.coin, p.best, p.vendor = p.s + one.s, p.coin + one.coin, p.best + one.best, p.vendor + one.vendor
-                p.rough = p.rough or one.rough
-                p.days[#p.days + 1] = { key = key, best = one.best, s = one.s }
-                for item, n in pairs(one.items) do
-                    local w = one.worth[item]
-                    local it = p.items[item] or { n = 0, best = 0, vendor = 0 }
-                    it.n, it.best, it.vendor = it.n + n, it.best + w[1], it.vendor + w[2]
-                    p.items[item] = it
-                end
-            end
+    return T.Places(L, function(zone, sub)
+        return { zone = zone, sub = sub, s = 0, coin = 0, best = 0, vendor = 0, rough = false, days = {}, items = {} }
+    end, function(p, one, key)
+        p.s, p.coin, p.best, p.vendor = p.s + one.s, p.coin + one.coin, p.best + one.best, p.vendor + one.vendor
+        p.rough = p.rough or one.rough
+        p.days[#p.days + 1] = { key = key, best = one.best, s = one.s }
+        for item, n in pairs(one.items) do
+            local w = one.worth[item]
+            local it = p.items[item] or { n = 0, best = 0, vendor = 0 }
+            it.n, it.best, it.vendor = it.n + n, it.best + w[1], it.vendor + w[2]
+            p.items[item] = it
         end
-    end
-    local list = {}
-    for _, p in pairs(all) do list[#list + 1] = p end
-    return list
+    end)
 end
 
 -- Items { [id] = count } on `key`'s day, the most worth first, `max` of
 -- them: { { id, n, best, vendor } }
-function L.TopItems(key, items, max)
+function L.Top(key, items, max)
     local day = J.Day(key)
     local list = {}
     for id, n in pairs(items) do

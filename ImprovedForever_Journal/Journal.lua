@@ -1,7 +1,7 @@
 -- Journal: what the character does, kept a day at a time (this file), then
 -- written as a diary (JournalWriter.lua) and read in a book
 -- (Book/: Social Diary's look, our days). Kept per character, IF.charDB.journal:
---   { v = 1, days = { ["YYYY-MM-DD"] = day }, ledger (Ledger.lua's run) }
+--   { v = 1, days = { ["YYYY-MM-DD"] = day }, ledger (Ledger.lua's run), damage (Damage.lua's) }
 --   day = { events = { { t, rm, k, ... } }, sessions = { { from, to, rfrom, rto } },
 --     stats = { levelFrom, levelTo, xp, kills, deaths, quests, played,
 --     money = { earned, spent }, foes = { [name] = count }, foeKinds (how many
@@ -246,7 +246,7 @@ end
 function J.Clear()
     local db = Store()
     wipe(db.days)
-    db.people, db.ledger = nil, nil
+    db.people, db.ledger, db.damage = nil, nil, nil
     if J.People then J.People.Clear() end
     Changed()
 end
@@ -1291,6 +1291,7 @@ local function Tick()
     s.played = (s.played or 0) + TICK
     if here then s.zones[here] = (s.zones[here] or 0) + TICK end
     J.Ledger.Tick(TICK)
+    J.Damage.Tick()
     s.levelTo = math.max(s.levelTo or 0, UnitLevel("player") or 0)
     if IsMounted and IsMounted() then s.mounted = (s.mounted or 0) + TICK end
     if IsSwimming and IsSwimming() then s.swum = (s.swum or 0) + TICK end

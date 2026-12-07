@@ -271,6 +271,7 @@ function GetNumQuestLeaderBoards() return 0 end
 function GetNumQuestWatches() return 0 end
 C_Texture = { GetAtlasInfo = function() return nil end }
 C_CVar = { GetCVar = function() return "1" end, GetCVarBool = function() return false end, SetCVar = function() end }
+C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
 C_AddOns = { IsAddOnLoaded = function() return false end, GetAddOnMetadata = function() return "0.3.0" end,
     GetNumAddOns = function() return 0 end }
 C_GamePad = { IsEnabled = function() return true end, GetActiveDeviceID = function() return 1 end,
@@ -455,6 +456,58 @@ local function DialogTick()
         local tick = fn and Up(fn, "Tick", 2)
         if tick then return tick end
     end
+end
+
+-- The Journal's damage of one group fight, read twice: its seconds and damage each time, the
+-- player in another place at the second; today's damage after it
+local function FightReadTwice(first, second)
+    local J = ImprovedForever.Journal
+    local read
+    for _, f in ipairs(frames) do
+        if f.__events.DAMAGE_METER_RESET then read = Up(f.__scripts.OnEvent, "Read", 0) or read end
+    end
+    local journal, zone, meter = ImprovedForever.charDB.journal, J.Zone, C_DamageMeter
+    ImprovedForever.charDB.journal = nil
+    local now, place = first, "First"
+    J.Zone = function() return place end
+    C_DamageMeter = {
+        GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = now[1] } } end,
+        GetCombatSessionSourceFromID = function()
+            return { combatSpells = { { spellID = 686, totalAmount = now[2], creatureName = "" } } }
+        end,
+    }
+    local ok, e = pcall(function()
+        read()
+        now, place = second, "Second"
+        read()
+    end)
+    local day = ok and J.Day().damage
+    -- (its sessions forgotten, for the next check's)
+    C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
+    read()
+    ImprovedForever.charDB.journal, J.Zone, C_DamageMeter = journal, zone, meter
+    assert(ok, e)
+    return day
+end
+
+-- The Journal's book opened; returns press(key) and shown(text): whether a text in it is in sight
+local function OpenBook()
+    ImprovedForever.JournalBook.Open()
+    local book = rawget(_G, "IFJournalJournalFrame")
+    local function press(key)
+        for _, f in ipairs(frames) do
+            local fn = f.__parent == book and f.__scripts.OnGamePadButtonDown
+            if fn then fn(f, key) end
+        end
+    end
+    local function shown(text)
+        for _, f in ipairs(frames) do
+            local t = rawget(f, "__text")
+            if type(t) == "string" and t:find(text, 1, true) and f:IsVisible() then return true end
+        end
+        return false
+    end
+    return press, shown
 end
 
 -- After loading: open each panel the modules give (what a player does first)
@@ -2280,6 +2333,45 @@ local CHECKS = {
         assert(DS.OpenKey() == "PADRTRIGGER+PADRSTICK", "a saved press the bags use kept")
         def.reset()
         assert(DS.OpenKey() == "PADRTRIGGER+PADRSTICK", "reset: the default press")
+    end },
+    { name = "journal damage: a fight going on without the player", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Journal) then return end
+        local day = FightReadTwice({ 10, 100 }, { 60, 100 })
+        assert(day.First[""].s == 10, "its time grew to " .. tostring(day.First[""].s))
+        assert(day.Second == nil, "a place without damage")
+    end },
+    { name = "journal damage: a fight read again counts in its first place", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Journal) then return end
+        local day = FightReadTwice({ 10, 100 }, { 20, 300 })
+        local first = day.First[""]
+        assert(first.d == 300 and first.s == 20 and first.n == 1 and first.i[686] == 300, "damage there: " .. first.d)
+    end },
+    { name = "journal: opened again on Today", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.JournalBook) then return end
+        local press, shown = OpenBook()
+        press("PAD3")
+        local turned = shown("Day by day")
+        IF.JournalBook.Open()
+        local today = shown("Today, so far")
+        IF.JournalBook.Toggle()
+        assert(turned, "the next tab didn't open")
+        assert(today, "still on the last tab")
+    end },
+    { name = "journal damage: the setting off is said", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.JournalBook) then return end
+        local s = IF.Journal.Settings()
+        local fights = s.fights
+        s.fights = false
+        local press, shown = OpenBook()
+        press("PADRSHOULDER")
+        local said = shown("turn on \"Fights and deaths\"")
+        IF.JournalBook.Toggle()
+        s.fights = fights
+        assert(said, "not said on the Damage page")
     end },
     -- (the rares by map, from the bundled data: Mother Fang in Elwynn Forest, none in an instance)
     { name = "rares by map", fn = function()

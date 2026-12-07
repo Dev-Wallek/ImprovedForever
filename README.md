@@ -81,6 +81,7 @@ the core, **Improved Forever**:
   in it opens its page. The book opens on the **Ledger**: the gold of the run going on and of the place
   you're in (loot at its auction and its vendor worth, sales and quests, each an hour, and spent), every
   day as a stacked bar, and every place over every day sorted by what it earned, with what it gave most.
+  The **Damage** page after it does the same for your fights, pets included: DPS, best fight, damage and the spells that dealt it. It reads the game's own damage meter, which has to be on.
 
 **Bindings**: every binding has a controller press and a keyboard / mouse press, both working, set
 on the Bindings tab (or the module's own tab): record either, it goes on the press of the input you

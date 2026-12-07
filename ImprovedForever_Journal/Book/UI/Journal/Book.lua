@@ -267,8 +267,14 @@ local function Build()
             if J.view ~= r.key then Style.PlaySound("pageTurn") end
             ns.UI.SetJournalView(r.key)
         end)
+        -- Changed for Improved Forever: over the window's focus glow, which
+        -- runs round the cover's edge.
+        if panel.FrameGlow then panel.ribbons[r.key]:SetFrameLevel(panel.FrameGlow:GetFrameLevel() + 2) end
         x = x + RIBBON_W + RIBBON_GAP
     end
+    -- Changed for Improved Forever: where the ribbons end, from the panel's
+    -- left, for the legend to keep clear of them (BookPad.lua).
+    panel.ribbonsEnd = COVER + x
 
     return panel
 end

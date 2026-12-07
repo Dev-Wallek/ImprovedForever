@@ -13,7 +13,9 @@
 
 Module.lua
 Journal.lua
+Tracker.lua
 Ledger.lua
+Damage.lua
 JournalPeople.lua
 JournalVoice.lua
 JournalWriter.lua
@@ -81,5 +83,7 @@ Book/Features/Quests/Card.lua
 Book/Features/Foes/Card.lua
 Book/BookData.lua
 Book/BookPages.lua
+Book/TrackerPage.lua
 Book/LedgerPage.lua
+Book/DamagePage.lua
 Book/BookPad.lua

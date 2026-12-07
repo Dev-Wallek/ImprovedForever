@@ -91,7 +91,8 @@ local ITEMS = {
     Item({
         key = "fights", group = "kept", label = "Fights and deaths",
         tip = "How many foes you slew and which, the elites, rares and bosses among them (the ones you had in"
-            .. " target), where you fell and to whom.",
+            .. " target), where you fell and to whom. The Damage page counts only while this and the game's own"
+            .. " damage meter are on.",
     }, OnOff(function() return S().fights end, function(on) S().fights = on end, "Fights and deaths")),
     Item({
         key = "loot", group = "kept", label = "Loot, gold and crafting",

@@ -6,8 +6,8 @@
 -- buttons on the page). The D-pad: up / down the days (or the people),
 -- left / right the open day's pages (with the mouse the wheel, or the page
 -- arrows in its corners); L1 / R1 the ribbons; Cross on
--- a companion reads the last day we met; the Ledger's own buttons are its
--- page's (LedgerPage.lua). Never in combat. The Journal's
+-- a companion reads the last day we met; the Ledger's and Damage's own
+-- buttons are their page's (TrackerPage.lua). Never in combat. The Journal's
 -- entry points: IF.JournalBook.Open(key), .Toggle().
 local addonName, ns = ...
 local IF = ImprovedForever
@@ -25,8 +25,8 @@ function BP.PadOn()
     return IF.Input.Pad() and focus == "ours" and panel and panel:IsShown()
 end
 
-local LP = ns.LedgerPage
-local VIEWS = { "ledger", "journey", "people" }
+local TRACKERS = { ledger = ns.LedgerPage, damage = ns.DamagePage }
+local VIEWS = { "ledger", "damage", "journey", "people" }
 
 local function View() return ns.UI.JournalView() end
 
@@ -52,12 +52,16 @@ local function SetHints(defs)
     key = table.concat(key, "|")
     hintSets[key] = hintSets[key] or defs
     legend:Set(hintSets[key])
+    -- (centred under the book, a wide one moved right, clear of the ribbons)
+    local left = (panel:GetWidth() - legend:GetWidth()) / 2
+    legend:SetPoint("TOP", panel, "BOTTOM", math.max(0, panel.ribbonsEnd - left), -2)
 end
 
 local function Hints()
     local defs = {}
-    if View() == "ledger" then
-        LP.Hints(defs)
+    local tracker = TRACKERS[View()]
+    if tracker then
+        tracker.Hints(defs)
     elseif View() == "people" then
         defs[#defs + 1] = { "PAD1", "A", "Last Day Met", pad = true }
     else
@@ -77,8 +81,9 @@ local function Render()
     IF.Focus.Glow(panel, ours)
     if ours then SetHints(Hints()) else legend:Hide() end
     -- (the cursor on the picked row follows the pad)
-    if View() == "ledger" then
-        LP.Draw()
+    local tracker = TRACKERS[View()]
+    if tracker then
+        tracker.Draw()
     elseif View() == "people" then
         if BP.people.listFrame then BP.people.listFrame:Refresh() end
     elseif BP.diary.list then
@@ -114,7 +119,8 @@ local function Press(name, down)
         return
     end
     if not down then return end
-    if View() == "ledger" and LP.Press(name) then return Render() end
+    local tracker = TRACKERS[View()]
+    if tracker and tracker.Press(name) then return Render() end
     local people = View() == "people"
     if name == "UP" or name == "DOWN" then
         local step = name == "UP" and -1 or 1
@@ -174,7 +180,6 @@ local function Attach(frame)
     end
 
     legend = IF.InputLegend(panel)
-    legend:SetPoint("TOP", panel, "BOTTOM", 0, -2)
     legend:SetPress(catcher)
     -- (with the mouse its buttons on the right page's foot)
     legend.row:ClearAllPoints()
@@ -218,6 +223,7 @@ local showJournal = ns.UI.ShowJournal
 ns.UI.ShowJournal = function(...)
     if IF.InCombat() then return IF.Print("Not in combat.") end
     local was = J.journal and J.journal:IsShown()
+    for _, tracker in pairs(TRACKERS) do tracker.Opened() end
     showJournal(...)
     if not was then Style.PlaySound("sheetOpen") end
     if not panel and J.journal then
@@ -258,7 +264,6 @@ function JB.Open(key)
     if IF.InCombat() then return IF.Print("Not in combat.") end
     if key then BP.diary.open, BP.diary.leaf = key, 1 end
     J.view = key and "journey" or "ledger"
-    if not key then LP.Opened() end
     ns.UI.ShowJournal()
     if key then BP.OpenDay(key, true) end
 end
@@ -267,7 +272,6 @@ function JB.Toggle()
     if panel and panel:IsShown() then return Close() end
     if IF.InCombat() then return IF.Print("Not in combat.") end
     J.view = "ledger"
-    LP.Opened()
     ns.UI.ShowJournal()
 end
 
