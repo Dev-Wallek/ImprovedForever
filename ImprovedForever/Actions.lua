@@ -152,6 +152,11 @@ local WINDOWS = {
     -- lost on key-down presses, the button answering only its release)
     { key = "reload", label = "Reload", ours = true, desc = "Reloads the interface (/reload)", macro = "/reload",
         icon = IF.TEX .. "ic_fn_reload", macroIcon = "Interface\\Icons\\Spell_Nature_Reincarnation", buttons = { "ImprovedForeverReload" } },
+    -- (the Spoken addon's voice, through its slash command; command: there only with it)
+    { key = "voicestop", label = "Spoken: stop", ours = true, desc = "Stops the voice and every line waiting",
+        macro = "/spoken stop", command = "SPOKEN", icon = "Interface\\Icons\\Spell_Holy_Silence" },
+    { key = "voiceskip", label = "Spoken: skip", ours = true, desc = "Skips the line speaking, the next one plays",
+        macro = "/spoken skip", command = "SPOKEN", icon = "Interface\\Icons\\INV_Misc_Note_02" },
     -- (the game's binding, put on a press's own key by Override.lua: no
     -- button, no macro, so no crossbar slot, wheel or corner; presses: only
     -- among the Bindings tab's)
@@ -262,6 +267,7 @@ end
 -- Runs in this client: its macro or the game's binding, else a button of it found
 local function Usable(key)
     local action = ACTION_BY_KEY[key]
+    if action.command and not SlashCmdList[action.command] then return false end
     return action.macro ~= nil or action.binding ~= nil or ActionButton(key) ~= nil
 end
 

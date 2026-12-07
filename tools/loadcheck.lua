@@ -77,6 +77,7 @@ function frameMeta.SetSize(self, w, h) self.__w, self.__h = w, h end
 function frameMeta.GetSize(self) return self.__w or 100, self.__h or 20 end
 function frameMeta.GetVerticalScroll(self) return self.__scroll or 0 end
 function frameMeta.SetVerticalScroll(self, v) self.__scroll = v end
+function frameMeta.GetVerticalScrollRange() return 0 end
 function frameMeta.GetStringWidth() return 50 end
 function frameMeta.GetStringHeight() return 14 end
 function frameMeta.GetText(self) return self.__text end
@@ -431,8 +432,106 @@ local function allFolders()
     return list
 end
 
+-- A local a function reaches, by the upvalues from it down
+local function Up(fn, want, depth)
+    for i = 1, 200 do
+        local name, value = debug.getupvalue(fn, i)
+        if not name then break end
+        if name == want then return value end
+        if type(value) == "function" and depth > 0 then
+            local found = Up(value, want, depth - 1)
+            if found then return found end
+        end
+    end
+end
+
+-- The NPC dialog's Tick (Immersion)
+local function DialogTick()
+    for _, f in ipairs(frames) do
+        local fn = f.__scripts.OnUpdate
+        local tick = fn and Up(fn, "Tick", 2)
+        if tick then return tick end
+    end
+end
+
 -- After loading: open each panel the modules give (what a player does first)
 local CHECKS = {
+    -- (a stand-in of Spoken's queue: an option picked in the gossip window
+    -- stops the last page's line, closing it every line of the NPC's)
+    { name = "npc dialog: gossip stops Spoken's lines", fn = function()
+        local IN = rawget(_G, "ImprovedForever") and ImprovedForever.Interface
+        if not (IN and IN.NpcDialog) then return end
+        local Tick = DialogTick()
+        local queue, text = {}, "Page one"
+        local source = { Remove = function(_, clip)
+            for i, c in ipairs(queue) do
+                if c == clip then return table.remove(queue, i) end
+            end
+        end }
+        local function Say(id, npc) queue[#queue + 1] = { id = id, present = { header = npc, label = id }, source = source } end
+        local function Waiting()
+            local ids = {}
+            for _, c in ipairs(queue) do ids[#ids + 1] = c.id end
+            return table.concat(ids, ",")
+        end
+        local gossip = Frame()
+        local stubs = {
+            Spoken = { IsCompatible = function() return true end, GetCurrent = function() return queue[1] end,
+                GetNowPlaying = function() return queue[1] end, IsPaused = function() return false end,
+                GetQueue = function() return { unpack(queue) } end, Skip = function() table.remove(queue, 1) end },
+            GossipFrame = gossip,
+            QuestFrame = false,
+            UnitName = function() return "Hilda" end,
+            C_GossipInfo = { GetText = function() return text end, GetAvailableQuests = function() return {} end,
+                GetActiveQuests = function() return {} end, GetOptions = function() return {} end },
+        }
+        local saved = {}
+        for k, v in pairs(stubs) do saved[k] = rawget(_G, k) rawset(_G, k, v) end
+        local S = IN.Settings()
+        local on = S.npcDialog
+        S.npcDialog = true
+        local turned, closed
+        local ok, err = pcall(function()
+            Tick()
+            Say("one", "Hilda")
+            Tick()
+            text = "Page two"
+            Tick()
+            turned = Waiting()
+            queue = {}
+            Say("two", "Hilda")
+            Say("three", "Hilda")
+            Say("zone", "Tirisfal")
+            Tick()
+            gossip:Hide()
+            Tick()
+            closed = Waiting()
+        end)
+        S.npcDialog = on
+        for k in pairs(stubs) do rawset(_G, k, saved[k]) end
+        if not ok then error(err, 0) end
+        if turned ~= "" then error("the last page's line still there: " .. turned, 0) end
+        if closed ~= "zone" then error("left after closing: " .. closed, 0) end
+    end },
+    { name = "Spoken's actions only with Spoken", fn = function()
+        local AC = rawget(_G, "ImprovedForever") and ImprovedForever.Actions
+        if not AC then return end
+        local function Offered()
+            local n = 0
+            for _, key in ipairs(AC.Windows()) do
+                if key == "voicestop" or key == "voiceskip" then n = n + 1 end
+            end
+            return n
+        end
+        local was = SlashCmdList.SPOKEN
+        SlashCmdList.SPOKEN = nil
+        local without = Offered()
+        SlashCmdList.SPOKEN = function() end
+        local with = Offered()
+        SlashCmdList.SPOKEN = was
+        assert(without == 0 and with == 2, "offered " .. without .. " without, " .. with .. " with")
+        assert(AC.Macro("voicestop") == "/spoken stop", "stop's macro")
+    end },
     -- (drawn from a character with a bag and a bank tab written; every press once)
     { name = "bags window", fn = function()
         local IF = rawget(_G, "ImprovedForever")
@@ -528,23 +627,7 @@ local CHECKS = {
         local IN = rawget(_G, "ImprovedForever") and ImprovedForever.Interface
         if not (IN and IN.NpcDialog) then return end
         local function check(ok, msg) if not ok then error(msg, 0) end end
-        -- (a local of the dialog's, by the upvalues from its ticker down)
-        local function Up(fn, want, depth)
-            for i = 1, 200 do
-                local name, value = debug.getupvalue(fn, i)
-                if not name then break end
-                if name == want then return value end
-                if type(value) == "function" and depth > 0 then
-                    local found = Up(value, want, depth - 1)
-                    if found then return found end
-                end
-            end
-        end
-        local Tick
-        for _, f in ipairs(frames) do
-            local fn = f.__scripts.OnUpdate
-            Tick = Tick or (fn and Up(fn, "Tick", 2))
-        end
+        local Tick = DialogTick()
         check(Tick, "the dialog's Tick is found")
         local Detail, Build, KeyOf = Up(Tick, "Detail", 2), Up(Tick, "Build", 0), Up(Tick, "KeyOf", 0)
         local saved = {}

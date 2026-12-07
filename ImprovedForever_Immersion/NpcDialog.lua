@@ -709,33 +709,40 @@ end
 
 local current           -- (the dialog shown)
 
+-- A line of Spoken's by this NPC, or for this quest
+local function IsOurs(clip)
+    local present = type(clip) == "table" and clip.present
+    if not present then return false end
+    return present.header == current.name or (current.title ~= nil and present.label == current.title)
+end
+
 -- Spoken's line now for ours: the clip and whether it speaks, or nil
 local shownClip         -- (the one ours shows, remembered)
 local function Line()
     local s = Spoken()
     if not (s and current) then return nil end
     local ok, clip = pcall(s.GetCurrent, s)
-    local present = ok and type(clip) == "table" and clip.present
-    if not present then return nil end
-    if present.header ~= current.name and present.label ~= current.title then return nil end
+    if not (ok and IsOurs(clip)) then return nil end
     shownClip = clip
     local playing = s:GetNowPlaying() == clip and not s:IsPaused()
     return clip, playing
 end
 
--- Whether Spoken has this page's line queued (speaking or not yet)
-local function Queued()
+-- Spoken's lines for ours, speaking or waiting, in their order
+local function Lines()
     local s = Spoken()
-    if not (s and current) then return false end
+    local list = {}
+    if not (s and current) then return list end
     local ok, queue = pcall(s.GetQueue, s)
-    if not ok or type(queue) ~= "table" then return false end
+    if not ok or type(queue) ~= "table" then return list end
     for _, clip in ipairs(queue) do
-        local present = type(clip) == "table" and clip.present
-        if present and (present.header == current.name or (current.title and present.label == current.title)) then
-            return true
-        end
+        if IsOurs(clip) then list[#list + 1] = clip end
     end
-    return false
+    return list
+end
+
+local function Queued()
+    return #Lines() > 0
 end
 
 -- Whether Spoken's quest addon (Spoken_Quests: its env is the global
@@ -754,9 +761,20 @@ local function NoVoice()
         and runtime.time >= eventAt and NO_VOICE[runtime.stage] == true
 end
 
--- Spoken's line for the page left (answered, closed, another page come):
--- stopped, if it's still the one speaking (the next page's own line, queued
--- behind it, then plays)
+-- The dialog closed: every line of it stopped, the waiting ones first, so
+-- none starts as the one speaking ends
+local function StopLines()
+    local lines = Lines()
+    for i = #lines, 1, -1 do
+        local source = lines[i].source
+        if source then pcall(source.Remove, source, lines[i]) end
+    end
+    shownClip = nil
+end
+
+-- Spoken's line for the page left (answered, another page come): stopped,
+-- if it's still the one speaking (the next page's own line, queued behind
+-- it, then plays)
 function ND.StopLine()
     local s = Spoken()
     if s and shownClip then
@@ -1778,7 +1796,7 @@ end
 
 local function Off()
     if current then
-        if IN.Settings().dialogStopVoice ~= false then ND.StopLine() else shownClip = nil end
+        if IN.Settings().dialogStopVoice ~= false then StopLines() else shownClip = nil end
     end
     if current then Fade(current.native, false) end
     Fade(nil)
@@ -1803,7 +1821,10 @@ local function Tick()
     local open = (gossip and gossip:IsShown()) or (quest and quest:IsShown())
     if not open then return Off() end
     -- (a new page: read again; the game's window lays it out first)
-    local panelName = gossip and gossip:IsShown() and "gossip"
+    -- (gossip: its words too, as an option picked turns the page in the same window)
+    local said = gossip and gossip:IsShown() and C_GossipInfo.GetText() or ""
+    if IF.Secret(said) then said = "" end
+    local panelName = gossip and gossip:IsShown() and ("gossip:" .. said)
         or (_G.QuestFrameDetailPanel and QuestFrameDetailPanel:IsShown() and "detail")
         or (_G.QuestFrameProgressPanel and QuestFrameProgressPanel:IsShown() and "progress")
         or (_G.QuestFrameRewardPanel and QuestFrameRewardPanel:IsShown() and "reward")
