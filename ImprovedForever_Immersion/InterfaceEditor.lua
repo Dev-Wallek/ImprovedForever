@@ -188,6 +188,10 @@ local ITEMS = {
             .. "level circle. Needs the nameplates on.",
     }, Toggle("nameplateHideBarPlayers", "Hide player nameplate health bar", function() IN.Nameplates.Apply() end)),
     Item({
+        key = "nameplateQuestMark", group = "top", section = "Nameplates", label = "Quest mark",
+        tip = "A gold \"!\" before the name of a mob that is part of a quest in your log. Needs the nameplates on.",
+    }, Toggle("nameplateQuestMark", "Quest mark", function() IN.Nameplates.Apply() end)),
+    Item({
         key = "nameplateFriendlyNPCs", group = "top", section = "Nameplates", label = "Friendly NPC nameplates",
         tip = "Plates over friendly NPCs (vendors, quest givers, guards) in the same look, instead of the "
             .. "game's plain green name. Turns the game's friendly NPC nameplates on; off puts your own "

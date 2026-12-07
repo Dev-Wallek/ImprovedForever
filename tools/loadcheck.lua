@@ -4186,6 +4186,88 @@ local CHECKS = {
         C_Spell.GetSpellName = getName
         if not ok then error(e, 0) end
     end },
+    -- (S-192: a gold "!" at a quest mob's nameplate, asked on the quest events and drawn by a pass)
+    { name = "nameplate quest mark", fn = function()
+        local IN = rawget(_G, "ImprovedForever") and ImprovedForever.Interface
+        if not (IN and IN.Nameplates and IN.Settings) then return end
+        local events
+        for _, f in ipairs(frames) do
+            if f.__events.NAME_PLATE_UNIT_ADDED then events = f end
+        end
+        local active = events and Up(events.__scripts.OnEvent, "active", 3)
+        if not active then return end
+        local SECRET = 4242
+        local settings = IN.Settings()
+        local saved = { settings.nameplateQuestMark, rawget(_G, "issecretvalue"), C_NamePlate, C_QuestLog.UnitIsRelatedToActiveQuest }
+        local answer, calls = true, 0
+        local function plate(unit)
+            fire("NAME_PLATE_UNIT_ADDED", unit)
+            return active[unit] and active[unit].ours
+        end
+        local ok, e = pcall(function()
+            _G.issecretvalue = function(v) return v == SECRET end
+            _G.C_NamePlate = { GetNamePlateForUnit = function() return Frame() end }
+            C_QuestLog.UnitIsRelatedToActiveQuest = function()
+                calls = calls + 1
+                if answer == "error" then error("no") end
+                return answer
+            end
+            settings.nameplateQuestMark = true
+            local p = plate("nameplate1")
+            assert(p, "no plate of ours")
+            assert(p.quest.__shown, "a related mob shows the mark")
+            fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+            answer = false
+            p = plate("nameplate1")
+            assert(not p.quest.__shown, "a plate from the pool kept the last unit's mark")
+            -- the answer changes: the event asks, a pass draws
+            answer = true
+            fire("QUEST_LOG_UPDATE")
+            assert(not p.quest.__shown, "the event alone must not draw")
+            fire("PLAYER_TARGET_CHANGED")
+            assert(p.quest.__shown, "the mark follows a changed answer")
+            answer = false
+            fire("UNIT_QUEST_LOG_CHANGED", "player")
+            fire("PLAYER_TARGET_CHANGED")
+            assert(not p.quest.__shown, "the mark stayed after the quest was gone")
+            local n = calls
+            fire("PLAYER_TARGET_CHANGED")
+            assert(calls == n, "a pass must not ask the game")
+            answer = 1
+            fire("QUEST_LOG_UPDATE")
+            fire("PLAYER_TARGET_CHANGED")
+            assert(not p.quest.__shown, "only a true answer counts")
+            answer = SECRET
+            fire("QUEST_LOG_UPDATE")
+            fire("PLAYER_TARGET_CHANGED")
+            assert(not p.quest.__shown, "a secret answer shows no mark")
+            answer = "error"
+            fire("QUEST_LOG_UPDATE")
+            fire("PLAYER_TARGET_CHANGED")
+            assert(not p.quest.__shown, "an erroring answer shows no mark")
+            answer = true
+            fire("QUEST_LOG_UPDATE")
+            settings.nameplateQuestMark = false
+            fire("QUEST_LOG_UPDATE")
+            fire("PLAYER_TARGET_CHANGED")
+            assert(not p.quest.__shown, "the setting off hides the mark")
+            settings.nameplateQuestMark = true
+            fire("QUEST_LOG_UPDATE")
+            fire("PLAYER_TARGET_CHANGED")
+            assert(p.quest.__shown, "the setting on shows it again")
+            -- a secret name width hides the mark for the pass and breaks nothing
+            p.name.GetStringWidth = function() return SECRET end
+            fire("PLAYER_TARGET_CHANGED")
+            assert(not p.quest.__shown, "a secret name width hides the mark")
+            p.name.GetStringWidth = nil
+            fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+            assert(active.nameplate2 and active.nameplate2.ours, "the nameplates stopped after a secret width")
+        end)
+        fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+        fire("NAME_PLATE_UNIT_REMOVED", "nameplate2")
+        settings.nameplateQuestMark, _G.issecretvalue, _G.C_NamePlate, C_QuestLog.UnitIsRelatedToActiveQuest = unpack(saved, 1, 4)
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)
     { name = "B.InGame with the settings panel open", fn = function()
         local IF = rawget(_G, "ImprovedForever")

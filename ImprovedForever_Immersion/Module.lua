@@ -106,6 +106,7 @@ local DEFAULTS = {
     nameplateClassColors = true, -- other players' name and health line in their class colour
     nameplateGroupColors = true, -- your party / raid's nameplates in a green of their own (Nameplates.lua: TEAM)
     nameplateHideBarPlayers = false, -- the same for other players' nameplates
+    nameplateQuestMark = true, -- a "!" before the name of a mob that is part of a quest of yours
     nameplateHideFarNames = true, -- the game's own tiny names over units too far for a plate hidden (so no mix of its and our look)
     nameplateFriendlyNPCs = true, -- friendly NPCs get a plate too (turns the game's nameplateShowFriendlyNPCs on)
     dialogX = 0, dialogY = 0, -- the NPC subtitle's place (px right, px up)

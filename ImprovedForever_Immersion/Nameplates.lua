@@ -108,6 +108,10 @@ local function Build()
     p.mark:SetTexture(IF.TEX .. "ic_raid_marks")
     p.mark:SetSize(BADGE - 4, BADGE - 4)
     p.mark:Hide()
+    -- (a "!" left of the name: the mob is part of a quest in your log)
+    p.quest = HS.Text(p, HS.FONT, NAME_SIZE + 2, 1, 0.82, 0)
+    p.quest:SetText("!")
+    p.quest:Hide()
     -- (your combo points on your target's plate: five small gems in a row over its name; the same gems
     -- as the target header's, tools/make_combo_gem.py)
     p.combo = {}
@@ -273,6 +277,31 @@ local function Mark(p, unit)
     end
 end
 
+-- Whether the mob is part of a quest of yours (the game's own answer, asked here and on the quest events,
+-- not on every pass; a missing function, an error or a secret answer: no)
+local function QuestMark(p, unit)
+    local on = false
+    if IN.Settings().nameplateQuestMark ~= false then
+        local log = C_QuestLog
+        if log and log.UnitIsRelatedToActiveQuest then
+            local ok, related = pcall(log.UnitIsRelatedToActiveQuest, unit)
+            on = ok and not Secret(related) and related == true
+        end
+    end
+    p.questOn = on
+end
+
+-- The "!" left of the name (a secret name width: hidden for this pass, calculating with it would error)
+local function DrawQuest(p)
+    local width = p.questOn and p.name:GetStringWidth() or nil
+    local show = width ~= nil and not Secret(width)
+    p.quest:SetShown(show)
+    if show then
+        p.quest:ClearAllPoints()
+        p.quest:SetPoint("RIGHT", p.name, "CENTER", -width / 2 - 3, 0)
+    end
+end
+
 -- The combo gems over a plate's name: only on your target's, as many as you have
 local function Combo(p, unit)
     local n = unit and UnitIsUnit(unit, "target") and IN.ComboCount and IN.ComboCount() or 0
@@ -329,6 +358,7 @@ local function StyleName(p)
     if not p.name:SetFont(file, size, "") then p.name:SetFont(STANDARD_TEXT_FONT, size, "") end
     local tsize = math.max(8, math.floor(size * 0.72 + 0.5))
     if not p.title:SetFont(file, tsize, "") then p.title:SetFont(STANDARD_TEXT_FONT, tsize, "") end
+    if not p.quest:SetFont(file, size + 2, "") then p.quest:SetFont(STANDARD_TEXT_FONT, size + 2, "") end
     p.nameFile, p.nameSize = file, size
 end
 
@@ -425,6 +455,7 @@ local function Refresh(p)
     local target = Flag(IsTarget, unit)
     Try(p.name.SetText, p.name, IN.DisplayName(unit))
     Mark(p, unit)
+    DrawQuest(p)
     p.comboN = nil
     Combo(p, unit)
     if Flag(UnitIsDeadOrGhost, unit) then
@@ -644,6 +675,7 @@ local function Add(unit)
     HideGame(game, true)
     p:ClearAllPoints()
     p:SetPoint("CENTER", game, "CENTER", 0, -PLATE_DROP)
+    QuestMark(p, unit)
     Refresh(p)
     Auras(p, unit)
     CastStart(p)
@@ -685,6 +717,8 @@ events:RegisterEvent("RAID_TARGET_UPDATE")
 for _, e in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_COMBO_POINTS" }) do
     pcall(events.RegisterUnitEvent, events, e, "player")
 end
+pcall(events.RegisterEvent, events, "QUEST_LOG_UPDATE")
+pcall(events.RegisterUnitEvent, events, "UNIT_QUEST_LOG_CHANGED", "player")
 -- (casts: any unit's, the ones with a plate of ours kept)
 local CAST_EVENTS = {
     UNIT_SPELLCAST_START = CastStart, UNIT_SPELLCAST_STOP = CastStart, UNIT_SPELLCAST_FAILED = CastStart,
@@ -700,6 +734,13 @@ IN.Script(events, "OnEvent", "Nameplates events", function(_, event, unit)
             for u, a in pairs(active) do
                 if a.ours then Safe(Combo, a.ours, u) end
             end
+        end
+        return
+    end
+    if event == "QUEST_LOG_UPDATE" or event == "UNIT_QUEST_LOG_CHANGED" then
+        -- (the next pass draws it)
+        for u, a in pairs(active) do
+            if a.ours then Safe(QuestMark, a.ours, u) end
         end
         return
     end
