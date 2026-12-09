@@ -408,6 +408,11 @@ local inCombat = false
 
 function B.InGame()
     if inCombat then return true end
+    -- Our settings panel open: it has the pad, as a window of the game's
+    -- would. An action or a wheel put on a press it uses (Square, Triangle...)
+    -- would take that press from it (theirs set later, as when one is just
+    -- put there on the Bindings tab, wins), so they stand down till it closes
+    if IF.Menu and IF.Menu.IsOpen and IF.Menu.IsOpen() then return false end
     local manager = GamepadSharedUtility and GamepadSharedUtility.InputBindingManager
     if not (manager and manager.IsOnlyCoreBindingSetActive) then return true end
     return manager:IsOnlyCoreBindingSetActive() and true or false
