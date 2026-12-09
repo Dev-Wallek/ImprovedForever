@@ -296,13 +296,39 @@ function AC.Icon(key)
     return action and WindowIcon(action)
 end
 
+-- A spell's rank as the spellbook names it ("Rank 1"), for one known in
+-- ranks; nil for one without ("Racial"...) or not in the book. Kept till the
+-- book changes (an empty book, before login's, isn't kept)
+local rankOf
+local rankEvents = CreateFrame("Frame")
+rankEvents:RegisterEvent("SPELLS_CHANGED")
+rankEvents:SetScript("OnEvent", function() rankOf = nil end)
+local function RankText(id)
+    if not rankOf then
+        local found, any = {}, false
+        for _, spell in ipairs(IF.GetSpellbookSpells()) do
+            any = true
+            for _, r in ipairs(spell.ranks) do
+                if r.id and r.rank and r.rank:find("%d") then found[r.id] = r.rank end
+            end
+        end
+        if not any then return nil end
+        rankOf = found
+    end
+    return id and rankOf[id]
+end
+
 -- What the secure click runs for a region's action, or nil
 function AC.Macro(key)
     if IsGameAction(key) then
         local kind, value = key:match("^(%a+):(.+)$")
         if kind == "spell" then
             local name = IF.ActionInfo(key)
-            return name and ("/cast " .. name)
+            if not name then return nil end
+            -- (its own rank: by its name alone, the game casts the highest
+            -- known, so a press put on Rank 1 cast Rank 2)
+            local rank = RankText(tonumber(value))
+            return "/cast " .. name .. (rank and ("(" .. rank .. ")") or "")
         elseif kind == "item" then
             return "/use item:" .. value
         elseif kind == "macro" then
