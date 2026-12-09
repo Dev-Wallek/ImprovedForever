@@ -1280,6 +1280,10 @@ function P:Unbind(which)
                 end
             end
         end
+    elseif e.ranks then
+        -- (a spell with ranks: each rank's presses, as PressesOf found them;
+        -- e.action is one rank only, the others stayed bound)
+        for _, r in ipairs(e.ranks) do TakeOff("spell:" .. r.id) end
     else
         TakeOff(e.action)
     end
