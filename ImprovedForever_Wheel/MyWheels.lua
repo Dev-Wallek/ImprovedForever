@@ -165,21 +165,12 @@ function MW.Register()
         _G["BINDING_NAME_CLICK ImprovedForeverWheel_" .. key .. ":LeftButton"] = "Open wheel: "
             .. (IF.RING_LABELS[key] or ("Wheel " .. key:gsub("^my", "")))
     end
-    -- A combo on a wheel that is gone: back to the game's own R3
-    for combo, ring in pairs(IF.db.combos) do
-        if not IF.RING_LABELS[ring] then
-            IF.db.combos[combo] = "native"
-        end
-    end
+    -- (a combo on a wheel this character doesn't have does the game's own R3: GetComboRing. It is
+    -- not reset here: the combos are the account's, the wheels the character's)
 end
 
 function Changed()
     MW.Register()
-    -- A recorded button on a wheel that is gone: let go
-    local keys = MW.WheelKeys()
-    for button, key in pairs(keys) do
-        if not IF.RING_LABELS[key] then keys[button] = nil end
-    end
     IF.RefreshRings()
     if IF.ApplyRingBindings then IF.ApplyRingBindings() end
     MW.ApplyWheelKeys()
@@ -204,6 +195,7 @@ function MW.Create(kindKey)
 end
 
 function MW.Delete(id)
+    MW.ClearHotkey(MW.RingKey(id))
     MW.HiddenList()[MW.RingKey(id)] = nil
     local list = MW.List()
     for i, w in ipairs(list) do
@@ -365,7 +357,7 @@ function MW.ApplyWheelKeys()
     if not IF.Binds.InGame() then return end
     for spec, ringKey in pairs(MW.WheelKeys()) do
         local key = IF.Binds.KeyOf(spec)
-        if key and _G["ImprovedForeverWheel_" .. ringKey] and not MW.Hidden(ringKey) then
+        if key and _G["ImprovedForeverWheel_" .. ringKey] and IF.RING_LABELS[ringKey] and not MW.Hidden(ringKey) then
             SetOverrideBindingClick(keyOwner, false, key, "ImprovedForeverWheel_" .. ringKey, "LeftButton")
         end
     end

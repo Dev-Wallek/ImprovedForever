@@ -31,6 +31,9 @@ end
 function IF.GetComboRing(combo)
     local ring = Combos()[combo] or "native"
     if IF.RingHidden and IF.RingHidden(ring) then return "native" end
+    -- (a wheel this character doesn't have: the settings are the account's, the wheels the
+    -- character's, so the combo is kept for the character that has it)
+    if not IF.RING_LABELS[ring] then return "native" end
     return ring
 end
 
