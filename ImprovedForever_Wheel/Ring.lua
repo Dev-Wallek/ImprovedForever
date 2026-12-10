@@ -970,13 +970,24 @@ end
 -- Its swipe (not the global cooldown's)
 local function ShowCooldown(cooldown, entry)
     local start, duration = EntryCooldown(entry or {})
-    -- (in combat the times are secret: comparing them throws, which stopped
-    -- RefreshVisuals half way and left the previous wheel's icons up. The
-    -- cooldown frame takes them as they are and draws or not by itself)
+    -- (in combat the times can be secret: comparing them, or passing them to
+    -- SetCooldown from here, throws and stops RefreshVisuals half way. A
+    -- spell's goes through its duration object, which isn't secret; an item
+    -- gets no swipe)
     if entry and start and duration and type(issecretvalue) == "function"
         and (issecretvalue(start) or issecretvalue(duration)) then
-        cooldown:SetCooldown(start, duration)
-        cooldown:Show()
+        local get = C_Spell and C_Spell.GetSpellCooldownDuration
+        local ok, object = false, nil
+        if entry.spellID and get and cooldown.SetCooldownFromDurationObject then
+            ok, object = pcall(get, entry.spellID, true)
+        end
+        -- (pcall: an error here must not reach the game's error handler)
+        if ok and object and not issecretvalue(object)
+            and pcall(cooldown.SetCooldownFromDurationObject, cooldown, object, true) then
+            cooldown:Show()
+        else
+            cooldown:Hide()
+        end
     elseif entry and start and duration and start > 0 and duration > 1.5 then
         cooldown:SetCooldown(start, duration)
         cooldown:Show()
