@@ -1039,11 +1039,27 @@ function P:BindEntry(e)
 end
 
 -- With the pad: the drawing's buttons walked with the D-pad, Cross picks, Square saves
+-- The last button picked is the one pressed, the others are held. Only a
+-- shoulder or a trigger can be held (B.HOLDS), so with R3 picked first and
+-- L2 after it, R3 is still the one pressed: L2 + R3, never R3 + L2.
 local function ComposeSpec(c)
-    local last = c.picked[#c.picked]
-    if not last then return nil end
+    local n = #c.picked
+    if n == 0 then return nil end
+    local press = n
+    if HOLDKEY[c.picked[n]] then
+        for i = n - 1, 1, -1 do
+            local k = c.picked[i]
+            if not HOLDKEY[k] and not (SPOT[k] and SPOT[k].region) then
+                press = i
+                break
+            end
+        end
+    end
+    local last = c.picked[press]
     local held = {}
-    for i = 1, #c.picked - 1 do held[i] = c.picked[i] end
+    for i = 1, n do
+        if i ~= press then held[#held + 1] = c.picked[i] end
+    end
     local region = SPOT[last] and SPOT[last].region
     return B.SpecOf(held, region and "PADBACK" or last, c.double and true or nil), region, held
 end
@@ -1151,7 +1167,7 @@ end
 
 function P:ComposeLive()
     local c = self.compose
-    if #c.picked == 0 then return "|cffffd100Pick a button, then others to hold with it|r" end
+    if #c.picked == 0 then return "|cffffd100Pick the button, and any L1 / L2 / R1 / R2 to hold|r" end
     local spec, region, held = ComposeSpec(c)
     local glyphs = ""
     for _, k in ipairs(c.picked) do
