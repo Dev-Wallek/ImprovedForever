@@ -33,8 +33,7 @@ end
 
 -- The game's crossbar button under Square (the left face button, the first
 -- of its face group) for a layer of its bars: top (no trigger), left (L2),
--- right (R2), bottom (both). The top one is the game's own Interact. Named,
--- as a "/click" needs; nil while the bars aren't loaded.
+-- right (R2), bottom (both). The top one is the game's own Interact.
 local BARS = { [""] = "topBar", LT = "leftBar", RT = "rightBar", LTRT = "bottomBar" }
 
 local function GameButton(layer)
@@ -42,19 +41,51 @@ local function GameButton(layer)
     local bars = main and main.PageUnit and main.PageUnit.actionBars
     local bar = bars and bars[BARS[layer]]
     local group = bar and bar.Right
-    local button = group and group.ActionButton1
-    return button and button.GetName and button:GetName()
+    return group and group.ActionButton1
 end
 
-local function Click(layer)
-    local name = GameButton(layer)
+local function MacroBody(slot, id, subtype)
+    local title = GetActionText(slot)
+    if id and subtype ~= "spell" and subtype ~= "item" then
+        local name, _, body = GetMacroInfo(id)
+        if body and (not title or title == name) then return body end
+    end
+    -- Slots with a spell/item tooltip can return its ID instead of the macro index.
+    if not title or title == "" then return nil end
+    local account, character = GetNumMacros()
+    local base = MAX_ACCOUNT_MACROS or 120
+    local found
+    for i = 1, account + character do
+        local index = i <= account and i or base + i - account
+        local name, _, body = GetMacroInfo(index)
+        if name == title and body and body ~= "" then
+            if found and found ~= body then return nil end
+            found = body
+        end
+    end
+    return found
+end
+
+local function LayerMacro(layer)
+    local button = GameButton(layer)
+    if not button then return nil end
+    local slot = tonumber(button.action or button:GetAttribute("action"))
+    if slot and slot > 0 then
+        local kind, id, subtype = GetActionInfo(slot)
+        if kind == "macro" then
+            -- /click from a macro cannot launch another macro.
+            local body = MacroBody(slot, id, subtype)
+            if body and body ~= "" then return body end
+        end
+    end
+    local name = button:GetName()
     return name and ("/click " .. name .. " LeftButton true") or nil
 end
 
 -- The macros Square runs, or nil: off, no wand, Shoot not learned or the
 -- game's bars not up. The first: "!" keeps a second press from switching
 -- Shoot off. The second: what each layer with L2 / R2 held runs, the game's
--- button of that bar (R2 is no modifier, the key comes the same).
+-- action of that bar (R2 is no modifier, the key comes the same).
 function W.Macro()
     if not GameButton("") then return nil end
     local line
@@ -68,7 +99,7 @@ function W.Macro()
         return nil
     end
     local layers = {}
-    for _, layer in ipairs({ "LT", "RT", "LTRT" }) do layers[layer] = Click(layer) end
+    for _, layer in ipairs({ "LT", "RT", "LTRT" }) do layers[layer] = LayerMacro(layer) end
     return line, layers
 end
 
@@ -126,7 +157,11 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("SPELLS_CHANGED")
-frame:SetScript("OnEvent", function() IF.Override.Apply() end)
+frame:RegisterEvent("UPDATE_MACROS")
+frame:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+frame:SetScript("OnEvent", function()
+    if IF.db then IF.Override.Apply() end
+end)
 
 IF.AddCommand("wandshoot", function()
     IF.db.wandShoot = IF.db.wandShoot ~= true
