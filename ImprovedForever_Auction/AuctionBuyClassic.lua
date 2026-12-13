@@ -479,6 +479,7 @@ for _, e in ipairs({
     { kind = "divider" },
     { kind = "title", text = "Sort" },
     Radio("Price, lowest first", "buySort", "price"),
+    Radio("Price, highest first", "buySort", "priceHigh"),
     Radio("Name", "buySort", "name"),
     Radio("Required level, lowest first", "buySort", "level"),
 }) do ENTRIES[#ENTRIES + 1] = e end
@@ -754,6 +755,17 @@ dInfo:SetPoint("TOPLEFT", dChart, "BOTTOMLEFT", 0, -8)
 dInfo:SetPoint("TOPRIGHT", dChart, "BOTTOMRIGHT", 0, -8)
 dInfo:SetJustifyH("CENTER")
 
+-- A commodity's price spread: what is up at each price, cheapest first
+-- ("5 at 3s  ·  50 at 6s"), under the lowest / usual line
+local dSpread = K.ChatText(detail, 12, KC.dimGold)
+dSpread:SetPoint("TOPLEFT", dInfo, "BOTTOMLEFT", 0, -6)
+dSpread:SetPoint("TOPRIGHT", dInfo, "BOTTOMRIGHT", 0, -6)
+dSpread:SetJustifyH("CENTER")
+dSpread:SetJustifyV("TOP")
+dSpread:SetHeight(48)
+dSpread:SetWordWrap(true)
+local SPREAD_TIERS = 6
+
 -- The middle: the auctions (items), or the quantity and its cost (commodities)
 local AUCTION_ROWS = 8                 -- made; as many shown as fit
 local AUCTION_H = 44
@@ -795,7 +807,7 @@ dMoreDown.arrow:SetRotation(-math.pi / 2)
 -- A commodity's quantity: big, centred up and down between the prices
 -- and the hold box; its steps in the legend
 local dQtyMid = K.NewFrame("Frame", nil, detail)
-dQtyMid:SetPoint("TOPLEFT", dInfo, "BOTTOMLEFT", 0, 0)
+dQtyMid:SetPoint("TOPLEFT", dInfo, "BOTTOMLEFT", 0, -54)
 dQtyMid:SetPoint("RIGHT", detail, "RIGHT", -10, 0)
 local dQtyGroup = K.NewFrame("Frame", nil, dQtyMid)
 dQtyGroup:SetPoint("LEFT")
@@ -898,7 +910,7 @@ local function SendQuery()
     local sorts = s.buySort == "name"
         and { { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false },
             { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
-        or { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false },
+        or { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = s.buySort == "priceHigh" },
             { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } }
     AH.SendBrowseQuery({
         searchString = BY.search or "", sorts = sorts, filters = filters,
@@ -1222,6 +1234,21 @@ function BY.PlaceTip()
     end
 end
 
+-- A tooltip that would sit over the window (the right side has no room, the
+-- game then pushes it back onto the window): moved to the window's left, its
+-- comparison under it
+function BY.FitTip()
+    BY.tipLeft = false
+    if not GameTooltip:IsShown() then return end
+    local left, wRight = GameTooltip:GetLeft(), win:GetRight()
+    if not (left and wRight) or left >= wRight - 1 then return end
+    local wLeft = win:GetLeft() or 0
+    if wLeft < GameTooltip:GetWidth() + 8 then return end   -- no room on that side either
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint("TOPRIGHT", win, "TOPLEFT", -8, 0)
+    BY.tipLeft = true
+end
+
 -- Tooltips show as the bag window's do: the game's own setting (CVar
 -- GamepadDisableTooltips), which R3 turns on and off here too
 function BY.TipsOff()
@@ -1241,6 +1268,7 @@ end
 -- the side with more room (left: over the window): moved to the
 -- tooltip's right, or under it when the screen ends first.
 function BY.Compare()
+    BY.FitTip()
     local tips = {}
     for _, tip in ipairs({ _G.ShoppingTooltip1, _G.ShoppingTooltip2 }) do
         if tip then tips[#tips + 1] = tip end
@@ -1259,7 +1287,7 @@ function BY.Compare()
     end
     if #shown == 0 then return end
     local right = GameTooltip:GetRight() or 0
-    local fits = right + width <= GetScreenWidth()
+    local fits = right + width <= GetScreenWidth() and not BY.tipLeft
     for i, tip in ipairs(shown) do
         tip:ClearAllPoints()
         if i == 1 then
@@ -1766,6 +1794,35 @@ local function DetailActive()
     return BY.detailFocus or detail:GetParent() ~= buyPage
 end
 
+-- "5 at 3s  ·  50 at 6s ...": the listings by unit price, cheapest first,
+-- the player's own left out
+local function SpreadText(listings)
+    local tiers, byPrice = {}, {}
+    for _, l in ipairs(listings or {}) do
+        local n = l.count - (l.own or 0)
+        if n > 0 then
+            local t = byPrice[l.unit]
+            if not t then
+                t = { unit = l.unit, n = 0 }
+                byPrice[l.unit] = t
+                tiers[#tiers + 1] = t
+            end
+            t.n = t.n + n
+        end
+    end
+    table.sort(tiers, function(a, b) return a.unit < b.unit end)
+    if #tiers == 0 then return "" end
+    local parts = {}
+    for i = 1, math.min(#tiers, SPREAD_TIERS) do
+        parts[i] = tiers[i].n .. " at " .. A.Money(tiers[i].unit)
+    end
+    local text = table.concat(parts, "  |cff9d917a·|r  ")
+    if #tiers > SPREAD_TIERS then
+        text = text .. "  |cff9d917a· " .. (#tiers - SPREAD_TIERS) .. " more prices up to|r " .. A.Money(tiers[#tiers].unit)
+    end
+    return text
+end
+
 local function RenderDetail()
     if not D then return end
     dChart:SetHeight(ChartHeight())
@@ -1797,6 +1854,8 @@ local function RenderDetail()
     if lowest then parts[#parts + 1] = "Lowest now " .. A.Money(lowest) end
     if usual then parts[#parts + 1] = "usually " .. A.Money(usual) end
     dInfo:SetText(table.concat(parts, "   ·   "))
+    dSpread:SetShown(D.commodity and true or false)
+    dSpread:SetText(D.commodity and SpreadText(D.listings) or "")
 
     local fr, fg, fb = FocusColor()
     if D.commodity then

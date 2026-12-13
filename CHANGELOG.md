@@ -1,5 +1,11 @@
 # Changelog
 
+## Auction (unreleased)
+
+- Added: a commodity's price spread under its lowest / usual price: what is up at each price ("5 at 3s · 50 at 6s ..."), your own auctions left out.
+- Added: sort "Price, highest first" in the Buy tab's filters.
+- Fixed: the item tooltip sat over the auction window when there was no room on its right; it now goes to the window's left (its comparison under it).
+
 ## Vibration 0.7.1
 
 - Added: "Quest objective done" event (Progress): a short double tick when an objective of a quest you track turns done, beside "Quest turned in".
