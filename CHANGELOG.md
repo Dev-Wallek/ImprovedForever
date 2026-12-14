@@ -1,6 +1,6 @@
 # Changelog
 
-## Auction (unreleased)
+## Auction 0.12.0
 
 - Added: a commodity's price spread under its lowest / usual price: what is up at each price ("5 at 3s · 50 at 6s ..."), your own auctions left out.
 - Added: sort "Price, highest first" in the Buy tab's filters.
