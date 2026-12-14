@@ -1,5 +1,9 @@
 # Changelog
 
+## Junk 0.9.0
+
+- Changed: the Destroy panel lists every item in your bags except quest items, the cheapest first (it listed only junk). Hold Destroy All / Sell All still take only the real junk; a card you pick yourself can be destroyed, and sold when a vendor may have it.
+
 ## Auction 0.12.0
 
 - Added: a commodity's price spread under its lowest / usual price: what is up at each price ("5 at 3s · 50 at 6s ..."), your own auctions left out.

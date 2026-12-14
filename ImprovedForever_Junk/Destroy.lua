@@ -2,12 +2,12 @@
 -- button(s) bound in the Bindings tab) opens a panel listing what is safe
 -- to throw away; so does Triangle in the loot window once the bags are
 -- full, where Cross swaps: the junk goes, the loot that didn't fit comes in
--- its place. What it lists: the junk, by the core's verdict (ImprovedForever's
--- ItemValue.lua: greys, the player's marks, gear the class can't use or has
--- outgrown, cheap white gear; never what sells better at the auction house,
--- a quest's item, an upgrade, a reagent of the character's professions);
--- with no junk, every white item a vendor would take, the least useful
--- first. Each card shows its auction worth when priced (Auction.lua). Laid
+-- its place. What it lists: every item in the bags but a quest's, the cheapest
+-- first. Hold-all (Destroy All / Sell All) takes only the true junk, by the
+-- core's verdict (ImprovedForever's ItemValue.lua: greys, the player's marks,
+-- gear the class can't use or has outgrown, cheap white gear; never what
+-- sells better at the auction house, an upgrade, a reagent of the character's
+-- professions); with no junk, the white items a vendor would take. Each card shows its auction worth when priced (Auction.lua). Laid
 -- out as Forever's loot window: a list of item cards, the picked one's
 -- tooltip beside it. Holding Cross until the picked card has filled, then
 -- letting go, destroys it; holding Square and letting go destroys them all
@@ -51,24 +51,28 @@ local function Card(e)
     }
 end
 
--- The junk, the least useful first (the cheapest first in each); with no
--- junk at all, every white item a vendor would take (food and trade goods
--- too: never what sells better at the auction house, nor what's kept)
+-- Every item in the bags except a quest's, the cheapest first (by what the
+-- stack sells for). Only the true junk (the core's "junk" verdict; with none,
+-- the white items a vendor would take) is marked `bulk`: Sell All and
+-- Destroy All take those and nothing else.
 function DS.Scan()
-    local list = {}
-    for _, e in ipairs(IV.Bags(function(e) return e.verdict == "junk" end)) do list[#list + 1] = Card(e) end
-    if #list == 0 then
-        for _, e in ipairs(IV.Bags(function(e) return e.verdict == "vendor" and e.quality <= 1 end)) do
-            list[#list + 1] = Card(e)
-        end
+    local all = IV.Bags(function(e) return e.tag ~= "Quest" end)
+    local anyJunk = false
+    for _, e in ipairs(all) do
+        if e.verdict == "junk" then anyJunk = true break end
     end
-    for i = #list, 1, -1 do
-        local info = SlotInfo(list[i].bag, list[i].slot)
-        if not info or info.isLocked then table.remove(list, i) end
+    local list = {}
+    for _, e in ipairs(all) do
+        local c = Card(e)
+        c.bulk = e.verdict == "junk" or (not anyJunk and e.verdict == "vendor" and (e.quality or 0) <= 1)
+        c.sellable = e.sellable and (e.verdict == "junk" or e.verdict == "vendor")
+        local info = SlotInfo(c.bag, c.slot)
+        if info and not info.isLocked then list[#list + 1] = c end
     end
     table.sort(list, function(a, b)
-        if a.rank ~= b.rank then return a.rank < b.rank end
-        return a.value < b.value
+        if a.value ~= b.value then return a.value < b.value end
+        if a.bag ~= b.bag then return a.bag < b.bag end
+        return a.slot < b.slot
     end)
     return list
 end
@@ -426,6 +430,7 @@ function DS.Render()
     DS.top = math.max(1, math.min(DS.top, math.max(1, n - ROWS + 1)))
     local total = 0
     for _, e in ipairs(items) do total = total + e.value end
+    -- (a swap / destroy-all / sell-all count only the junk among them)
     -- From the loot window a destroy loots in the junk's place: a swap
     local swap = DS.origin == "loot"
     titleText:SetText("Destroy")
@@ -436,8 +441,13 @@ function DS.Render()
     -- while it has the pad)
     IF.Focus.Glow(panel, focused)
     legend:SetShown(focused and pad)
+    local junkN = 0
+    for _, e in ipairs(items) do
+        if e.bulk then junkN = junkN + 1 end
+    end
     summary:SetText(n == 0 and "Nothing to throw away" or
-        (n .. (n == 1 and " item" or " items") .. " · worth " .. Money(total)))
+        (n .. (n == 1 and " item" or " items") .. " · worth " .. Money(total)
+            .. " · " .. junkN .. " junk"))
     more.up:SetShown(DS.top > 1)
     more.down:SetShown(DS.top + ROWS - 1 < n)
     for i, r in ipairs(rows) do
@@ -759,7 +769,7 @@ function DS.SellAll()
     if IF.InCombat() or not DS.AtVendor() then return end
     local list = {}
     for _, e in ipairs(DS.items) do
-        if e.sellable then list[#list + 1] = e end
+        if e.sellable and e.bulk then list[#list + 1] = e end
     end
     ClearCursor()
     IF.Junk.Sell(list, { bulk = true, done = function() DS.Refresh() end })
@@ -782,7 +792,9 @@ function DS.DestroyAll()
     if IF.InCombat() then return end
     local done = 0
     for _, e in ipairs(DS.items) do
-        if DestroyOne(e) then
+        if not e.bulk then
+            -- (listed, not junk: never in a destroy-all)
+        elseif DestroyOne(e) then
             done = done + 1
         elseif blocked then
             break
