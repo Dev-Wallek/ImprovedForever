@@ -253,7 +253,7 @@ function MW.Wheels(all)
                 .. " target. Usable in combat; the group updates after a fight.",
             reset = G.ResetSpells, resetLabel = "Default spells" }
     end
-    -- (the ones other modules add: IF.AddBuiltInWheel, e.g. the Camp module's)
+    -- (the ones other modules add: IF.AddBuiltInWheel)
     for _, extra in ipairs(MW.Extra) do
         wheels[#wheels + 1] = { key = extra.key, label = IF.RING_LABELS[extra.key], builtin = true,
             max = IF.MAX_SLOTS, info = extra.info }

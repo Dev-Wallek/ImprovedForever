@@ -1,6 +1,6 @@
 -- The focused (super-tracked) quest's way, as a film's guide would show it, as the head of
--- the quest summary card (QuestPeek.lua): over the card, in the look of the camp's summary
--- header (the Camp module's Scene.lua): the arrow, a cut gem lying on its side, seen from low
+-- the quest summary card (QuestPeek.lua): over the card, in the look of its summary
+-- header (HeaderSlot.lua): the arrow, a cut gem lying on its side, seen from low
 -- behind (in perspective, its faces lit, its edges the
 -- cast line's diamond's: a line and a wider glow), hovering, turning as you do toward where
 -- the quest leads next (its next waypoint, else its place on your zone's map, else on its

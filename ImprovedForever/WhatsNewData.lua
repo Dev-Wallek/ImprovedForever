@@ -166,21 +166,6 @@ WN.Add("Fishing", "0.2.0", {
     },
 })
 
-WN.Add("Camp", "0.1.0", {
-    pages = {
-        {
-            name = "Camp scene", icon = ICON .. "Spell_Fire_Fire",
-            lines = { "Sitting by a campfire is a cutscene: the HUD steps away and the camera cuts between shots.",
-                "Your day is told back from the Journal, and what's said near you shows as subtitles." },
-        },
-        {
-            name = "Logging out", icon = ICON .. "INV_Misc_Note_01",
-            lines = { "Logging out is a scene of its own, with a countdown, a recap",
-                "and a button to cancel." },
-        },
-    },
-})
-
 WN.Add("Minimap", "0.7.0", {
     pages = {
         {

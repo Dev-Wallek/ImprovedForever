@@ -235,7 +235,7 @@ function IN.Settings()
         if settings[key] == nil then settings[key] = value end
     end
     -- (earlier ones moved the chat to the right or drew your auras, and the
-    -- campfire scene was ours (the Camp module's now): their keys gone; the
+    -- campfire scene was ours): their keys gone; the
     -- timelines' bar test's log too)
     settings.chat, settings.auras, settings.camp = nil, nil, nil
     settings.auctionScene = nil      -- (the auction house scene is gone: its classic window only)

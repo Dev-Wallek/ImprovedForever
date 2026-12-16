@@ -1,5 +1,5 @@
--- The header's place under the top of the screen, and its look (the camp
--- summary's, the Camp module's Scene.lua): a gold rule, a diamond on it,
+-- The header's place under the top of the screen, and its look
+-- (a summary's): a gold rule, a diamond on it,
 -- a name big in Morpheus under it, small lines under that. They take it
 -- in turn, the first that wants it: a level up (LevelBanner.lua), quest
 -- progress (QuestProgress.lua), the zone's name as you enter one
