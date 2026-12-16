@@ -461,8 +461,6 @@ function DT.AfterBrowse(force)
     -- (the client's own refresh after a buy comes before our query is
     -- sent: an item search sent now would be overtaken by it, never answered)
     if not force and not BY.browseSent then return end
-    -- (a price asked or a buy under way stays: a search would void it, retried each frame)
-    if D.state then return end
     D.afterBrowse = nil
     local message = D.message
     DT.Search()
@@ -1393,9 +1391,8 @@ events:SetScript("OnEvent", function(_, event, ...)
                     return BY.Render()
                 end
                 D.state, D.quote, D.buyOnQuote = "confirm", { unit = unit, total = total }, nil
-                local qty = D.qty
                 AskJump(D.plan, total, total, function()
-                    D.qty, D.plan = qty, total
+                    D.plan = total
                     ConfirmQuote()
                     BY.Render()
                 end, function()
@@ -1431,8 +1428,6 @@ events:SetScript("OnEvent", function(_, event, ...)
         local justBid = D and D.state == "buying" and GetTime() - (D.buyingAt or 0) < DROP_WINDOW
         if D and (justBid or D.state == "quote") then
             Log("buy: dropped", D.itemID, D.state)
-            -- (which message dropped is unsaid: a price request is cancelled, not left to answer the next)
-            DropQuote()
             D.state, D.quote, D.buyOnQuote, D.message = nil, nil, nil, BUSY
             EndPress()
             BY.Render()
