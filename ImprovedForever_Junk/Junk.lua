@@ -480,7 +480,7 @@ local function TooltipQuest(tooltip, data)
     local bag, slot = TipSlot(tooltip, itemID)
     local e = bag and IV.Judge(bag, slot)
     if e then
-        why = e.quest
+        why = e.tag == "Quest" and e.why or nil
     else
         why = IV.QuestReason(itemID, C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID))
     end

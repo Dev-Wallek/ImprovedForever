@@ -402,7 +402,6 @@ function IV.Judge(bag, slot, opts)
     if e.mark == "keep" then return done("keep", "Kept by you", "Marked") end
     -- (a quest's item before the player's junk mark: never junk while needed)
     local quest, future = QuestReason(id, name, bag, slot)
-    e.quest = quest
     if quest and not (future and not IV.Settings().keepFutureQuests) then return done("keep", quest, "Quest") end
     -- (a quest still to do, kept off: judged as any item, the note after its reason)
     if quest then
