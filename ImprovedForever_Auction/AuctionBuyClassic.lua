@@ -935,7 +935,10 @@ local function SendQuery()
         BY.browseSent, BY.searching = true, false
         -- (no browse sent: a buy's item looked up again now, DT.AfterBrowse)
         DT().AfterBrowse()
-        if not BY.swept and not A.Scanning() then BY.Sweep() end
+        -- (the house's browse waits for the focus too: held, sent when it moves on)
+        if not BY.swept and not A.Scanning() then
+            if A.focused() then BY.queryWaiting = true else BY.Sweep() end
+        end
         BY.Render()
         return
     end

@@ -2148,6 +2148,20 @@ local CHECKS = {
             BY.window:GetScript("OnUpdate")(BY.window, 0.1)
             D.afterBrowse = nil
             assert(not BY.queryWaiting, "the list's search after a buy held")
+            -- (one of our lists up, the house not browsed yet: its browse waits for the focus too, then goes)
+            BY.main, BY.swept, BY.sub, BY.subsub = 2, false, 1, 1
+            D.afterBrowse, BY.queryWaiting = now, true
+            BY.window:GetScript("OnUpdate")(BY.window, 0.1)
+            D.afterBrowse = nil
+            assert(not BY.swept and BY.queryWaiting, "the house's browse started with the focus")
+            clear("SendSearchQuery", "the buy's reload alone with the focus")
+            BY.detailFocus, BY.sweepMore = false, false
+            settle()
+            BY.window:GetScript("OnUpdate")(BY.window, 0.1)
+            assert(BY.swept, "the house's browse never started after the focus")
+            clear("SendBrowseQuery", "the house's browse once the focus is gone")
+            BY.swept = true
+            BY.detailFocus = true
             -- (no focus: each goes, one at a time)
             BY.detailFocus = false
             settle()
