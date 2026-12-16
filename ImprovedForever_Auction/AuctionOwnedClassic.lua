@@ -322,7 +322,6 @@ local function Cancel(a)
     OW.message = "Cancelling..."
     A.Log("send cancel", a.auctionID)
     AH.CancelAuction(a.auctionID)
-    BY.Thump()
 end
 
 -- The mouse's click on the box: asked first

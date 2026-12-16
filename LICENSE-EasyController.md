@@ -1,7 +1,7 @@
 Parts of this addon's code are adapted from Easy Controller - Forever by moust4ki
 (https://github.com/moust4ki/EasyControllerWowForever): the configuration panel's
 parts and layout (ConfigKit.lua, Menu.lua), the wheel editor (WheelEditor.lua,
-MyWheels.lua) and the vibration patterns (Vibration.lua). Its textures are no
+MyWheels.lua). Its textures are no
 longer used: the addon draws its own (tools/make_*.py). Its licence:
 
 MIT License

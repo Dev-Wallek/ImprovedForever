@@ -590,7 +590,6 @@ local function Post()
     P.message = nil
     postedAt = GetTime()
     DoPost(e)
-    BY.Thump()
 end
 
 -- The mouse's click on the box: a price being typed is taken first

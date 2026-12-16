@@ -10,6 +10,7 @@
 ## Group: ImprovedForever
 ## Dependencies: ImprovedForever
 ## OptionalDeps: QuestieDB, ImprovedForever_Auction, ImprovedForever_Junk, ImprovedForever_Minimap
+
 Module.lua
 Wiki.lua
 WikiPage.lua

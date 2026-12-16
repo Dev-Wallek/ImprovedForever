@@ -701,7 +701,6 @@ local function ConfirmQuote()
     D.state, D.message, D.buyingAt, D.buyOnQuote = "buying", "Buying...", GetTime(), nil
     AH.ConfirmCommoditiesPurchase(D.itemID, D.qty)
     Log("buy: confirmed", D.itemID, D.qty)
-    BY.Thump()
 end
 
 -- The buy sent if the house takes it now (true:
@@ -758,7 +757,6 @@ local function Buy()
             D.batch = D.batch or not D.deal and { unit = auction.unit, under = S().buyVendorAll and UnderVendor() } or nil
             AH.PlaceBid(auction.auctionID, price)
             Log("buy: bid", auction.auctionID, price)
-            BY.Thump()
         end
     end
     EndPress()

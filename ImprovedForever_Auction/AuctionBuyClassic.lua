@@ -855,10 +855,6 @@ function BY.ActBox(parent)
     return box
 end
 
--- The feel of an action made: the confirm thump
-function BY.Thump()
-end
-
 ---------------------------------------------------------------------------
 -- Categories
 ---------------------------------------------------------------------------
@@ -2285,7 +2281,7 @@ local function WikiHold(now)
     if not p then return end
     if p < 1 then return IF.Wiki.HoldShow(p, win) end
     rsHold.done = true
-    IF.Wiki.HoldHide(true)
+    IF.Wiki.HoldHide()
     IF.Wiki.Open(rsHold.item, "auction")
 end
 

@@ -274,7 +274,6 @@ function VT.Buy(all)
     buyFrom = GetTime() + BUY_GAP
     for _, w in ipairs(list) do BuyOne(w) end
     PlaySound(SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120)
-    BY.Thump()
     C_Timer.After(0.4, VT.Render)
 end
 

@@ -5,8 +5,7 @@
 --     (recorded in the Minimap tab, one button or one held + one pressed),
 --     a touchpad corner / button override action, or the key binding;
 --   alerts: the minimap read every few seconds, and a herb or ore worth
---     having that appears pulses the controller, plays a sound and says
---     what and where.
+--     having that appears plays a sound and says what and where.
 -- Set in the Minimap tab (MinimapEditor.lua); IF.db.minimap (the Gather
 -- module's IF.db.gather before, moved over by the core).
 local IF = ImprovedForever
@@ -39,6 +38,9 @@ function MM.Settings()
     local s = IF.db.minimap
     -- (quests were one type before objectives were their own)
     if s.objective == nil and s.quest ~= nil then s.objective = s.quest end
+    -- (the alert's earlier choices: "both" had a sound, "vibe" had none)
+    if s.alertWith == "both" then s.alertWith = "sound" end
+    if s.alertWith == "vibe" then s.alertWith = "show" end
     for k, v in pairs(DEFAULTS) do
         if s[k] == nil then s[k] = v end
     end
@@ -853,7 +855,7 @@ end
 function MM.Alert(node, more)
     local s = MM.Settings()
     local sound = SOUNDKIT and (SOUNDKIT.MAP_PING or SOUNDKIT.RAID_WARNING)
-    if s.alertWith ~= "show" and sound then PlaySound(sound, "Master") end
+    if s.alertWith == "sound" and sound then PlaySound(sound, "Master") end
     banner.name:SetText(Label(node) .. (more > 0 and ("  |cffb9ab8c+" .. more .. " more|r") or ""))
     banner.info:SetText(N.Direction(node) .. " · " .. N.Distance(node))
     banner.ends = GetTime() + 5

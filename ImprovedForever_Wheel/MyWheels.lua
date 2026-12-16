@@ -21,32 +21,6 @@ local BUILT_IN = { "native", "quest", "consumables", "emotes", "group", "panels"
 MW.BUILT_IN_WHEELS = { "quest", "consumables", "emotes", "group", "panels" }
 
 ---------------------------------------------------------------------------
--- Built-in wheels of other modules: IF.AddBuiltInWheel({ key, label, info,
--- build }) from that module's own load (after this one: OptionalDeps), `build`
--- returning the ring's entries (RingContent.lua's shape). It sits before the
--- Improved Forever wheel, has its own key binding line (its module's
--- Bindings.xml: "CLICK ImprovedForeverWheel_<key>:LeftButton") and goes
--- when its module is not there.
----------------------------------------------------------------------------
-MW.Extra = {}
-function IF.AddBuiltInWheel(def)
-    for _, extra in ipairs(MW.Extra) do
-        if extra.key == def.key then return end
-    end
-    MW.Extra[#MW.Extra + 1] = def
-    IF.RING_LABELS[def.key] = def.label
-    IF.RingBuilders[def.key] = def.build
-    for _, list in ipairs({ BUILT_IN, MW.BUILT_IN_WHEELS, IF.WHEEL_BINDING_KEYS }) do
-        local at = #list + 1
-        for i, key in ipairs(list) do
-            if key == "panels" or key:find("^my%d") then at = i break end
-        end
-        table.insert(list, at, def.key)
-    end
-    if IF.MakeWheelButton then IF.MakeWheelButton(def.key) end
-end
-
----------------------------------------------------------------------------
 -- The wheels: charDB.wheels = { { id = 1-8, name, kind (nil: "custom"),
 -- slots = { [1-8] = "spell:133" } } }
 ---------------------------------------------------------------------------
@@ -252,11 +226,6 @@ function MW.Wheels(all)
                 .. " D-pad up / down picks one of these spells instead, cast on them without changing your"
                 .. " target. Usable in combat; the group updates after a fight.",
             reset = G.ResetSpells, resetLabel = "Default spells" }
-    end
-    -- (the ones other modules add: IF.AddBuiltInWheel)
-    for _, extra in ipairs(MW.Extra) do
-        wheels[#wheels + 1] = { key = extra.key, label = IF.RING_LABELS[extra.key], builtin = true,
-            max = IF.MAX_SLOTS, info = extra.info }
     end
     wheels[#wheels + 1] = { key = "panels", label = IF.RING_LABELS.panels, builtin = true,
         slots = IF.GetPanelSlots(), max = IF.MAX_SLOTS, lists = { OURS },

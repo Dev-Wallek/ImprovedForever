@@ -19,7 +19,6 @@ Originals are in `~/Downloads` (4K, 60 fps, too big to upload); the 1080p, 30 fp
 - `dist/media/campaign/destroy-and-loot-1080.mp4`: 9 s, the Junk module's Destroy panel at the loot window with full bags. Original `~/Downloads/destroy-and-loot.mp4`.
 - `dist/media/campaign/wheel-camping.png`: Camping wheel (Basic Campfire Kit, Fish Bowl), 2000 px wide.
 - `dist/media/campaign/wheel-consumables.png`: Consumables wheel mid-fight, 2000 px wide.
-- Not released yet: the Camp module (0.1.0) has no CurseForge project or tag. Don't link it until it does.
 
 ## Frames from the long recordings (2026-10-26, local only)
 

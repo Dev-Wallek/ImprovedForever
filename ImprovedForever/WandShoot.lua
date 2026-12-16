@@ -69,15 +69,11 @@ end
 -- Slot and macro events come once per slot, in bursts: only when a setting
 -- here reads them, and one Apply for all of a frame's. A crossbar page change
 -- re-targets the buttons the layers copy from, so it comes here too
-local gathering
+local apply = IF.Gathered(function() IF.Override.Apply() end)
 local function Regather()
-    if not IF.db or gathering then return end
+    if not IF.db then return end
     if not (IF.db.wandShoot == true or IF.db.squareAttack == true) then return end
-    gathering = true
-    C_Timer.After(0, function()
-        gathering = nil
-        IF.Override.Apply()
-    end)
+    apply()
 end
 
 local pageHooked

@@ -5,8 +5,7 @@
 -- slider, a button, a press to record. Left / right change a field in
 -- place; Cross flips a toggle, opens a dropdown (its list under it: the
 -- D-pad moves, Cross picks, Circle closes), runs a button, records a
--- press. Under the rows, what the focused field does. Triangle tries a
--- field that can be felt or seen (a vibration). Square records another
+-- press. Under the rows, what the focused field does. Square records another
 -- press for a field that runs on one (Recorder.lua).
 local _, IF = ...
 
@@ -46,7 +45,7 @@ end
 ---------------------------------------------------------------------------
 -- The fields. Each item = { key, group (its category), section (a title
 -- over it and the fields after it with the same one), label, tip, note (a
--- short line under its name), disabled, hidden, try (Triangle: feel it) }
+-- short line under its name), disabled, hidden }
 -- and one way to be changed:
 --   a toggle:   IF.SettingsOnOff(get, set, label)
 --   a dropdown: value() (the chosen action), text() (its name), options() ->
@@ -609,13 +608,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
 
         f.drop = Dropdown(f, function(index, button)
             G.cursor = index
-            -- (a right-click tries it, as Triangle)
-            local item = G:Item()
-            if button == "RightButton" then
-                if item and item.try then item.try() end
-            else
-                G:Choose()
-            end
+            if button ~= "RightButton" then G:Choose() end
             menu.Render()
         end)
 
@@ -682,9 +675,9 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         local r = FieldRow(f.list, w, function(slot, button)
             local item = Focus(slot)
             -- (as Cross, so a press waiting for it to confirm gets it; a
-            -- right-click records the field's press, else tries it)
+            -- right-click records the field's press)
             if button == "RightButton" then
-                if item and (item.bindable or item.try) then G:Press(item.bindable and "X" or "Y") end
+                if item and item.bindable then G:Press("X") end
             else
                 G:Press("A")
             end
@@ -968,8 +961,6 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             elseif name == "B" or name == "LEFT" then
                 self.zone = "fields"
                 menu.Disarm()
-            elseif name == "Y" and item.try then
-                item.try()
             end
             menu.Render()
             return true
@@ -986,15 +977,11 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             return true
         end
         if name == "Y" then
-            if item.try then
-                item.try()
-            else
-                local act
-                for _, other in ipairs(fields) do
-                    if other.section == item.section and other.headerAction then act = other.headerAction break end
-                end
-                if act then self:RunHeaderAction(act, item.section) end
+            local act
+            for _, other in ipairs(fields) do
+                if other.section == item.section and other.headerAction then act = other.headerAction break end
             end
+            if act then self:RunHeaderAction(act, item.section) end
             return true
         end
         if name == "UP" or name == "DOWN" then
@@ -1023,7 +1010,6 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         if self.zone == "dropdown" then
             hints[#hints + 1] = H({ "DPAD_UD" }, "Move")
             hints[#hints + 1] = H({ "A" }, "Choose", "A")
-            if item.try then hints[#hints + 1] = H({ "Y" }, "Try it", "Y") end
             hints[#hints + 1] = H({ "B" }, "Close list", "B")
             return hints
         end
@@ -1034,13 +1020,10 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         if verb and not Resolve(item.disabled) then hints[#hints + 1] = H({ "A" }, verb, "A") end
         if item.bindable and kind ~= "binding" then hints[#hints + 1] = H({ "X" }, "Record", "X") end
         if item.slider and item.slider.default ~= nil then hints[#hints + 1] = H({ "X" }, "Reset", "X") end
-        if item.try then hints[#hints + 1] = H({ "Y" }, "Try it", "Y") end
-        if not item.try then
-            for _, other in ipairs(select(3, self:Item()) or {}) do
-                if other.section == item.section and other.headerAction then
-                    hints[#hints + 1] = H({ "Y" }, other.headerAction.hint or "Reset all", "Y")
-                    break
-                end
+        for _, other in ipairs(select(3, self:Item()) or {}) do
+            if other.section == item.section and other.headerAction then
+                hints[#hints + 1] = H({ "Y" }, other.headerAction.hint or "Reset all", "Y")
+                break
             end
         end
         hints[#hints + 1] = H({ "LS" }, "Category")
@@ -1065,7 +1048,6 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             return keyed and "  |cff9d917aRight-click: record a key, a click or a controller press.|r"
                 or "  |cff9d917aRight-click: record a controller press.|r"
         end
-        if item.try then return "  |cff9d917aRight-click: try it.|r" end
         return ""
     end
 

@@ -44,6 +44,20 @@ function IF.Secret(v)
     return type(issecretvalue) == "function" and issecretvalue(v) or false
 end
 
+-- A function that runs once on the next frame however often it is called
+-- before then (a burst of events)
+function IF.Gathered(fn)
+    local waiting
+    return function()
+        if waiting then return end
+        waiting = true
+        C_Timer.After(0, function()
+            waiting = nil
+            fn()
+        end)
+    end
+end
+
 -- Called after anything that changes what the rings hold (the Wheel
 -- module answers it)
 function IF.RefreshRings()
@@ -191,6 +205,20 @@ loader:SetScript("OnEvent", function()
     end
     Rename(db.keyBinds, {}); Rename(db.combos, {}); Rename(db.wheelKeys, {})
     Rename(IF.charDB.wheels, {}); Rename(IF.charDB.recent, {})
+    -- The camera a removed module shifted for its logout scene: put back once
+    local cam = IF.charDB.campCamSaved
+    if cam then
+        local set = C_CVar and C_CVar.SetCVar or SetCVar
+        for name, value in pairs(cam.cvars or {}) do
+            if set then pcall(set, name, tostring(value)) end
+        end
+        if cam.centered ~= nil and C_CVar and C_CVar.SetTempCVar then
+            local ok, pad = pcall(C_CVar.GetCVarBool or GetCVarBool, "GamePadEnable")
+            if ok and pad then pcall(C_CVar.SetTempCVar, "CameraKeepCharacterCentered", cam.centered)
+            elseif C_CVar.RemoveTempCVar then pcall(C_CVar.RemoveTempCVar, "CameraKeepCharacterCentered") end
+        end
+        IF.charDB.campCamSaved = nil
+    end
     for _, fn in ipairs(loginCallbacks) do
         fn()
     end

@@ -818,9 +818,30 @@ local function ReplaceText(spec, names, name)
     return B.Text(spec, 16) .. " runs |cffffffff" .. names .. "|r.\nReplace it with |cffffffff" .. (name or "") .. "|r?"
 end
 
+-- An action as the press holds it: a crossbar slot holds a pinned rank as the plain spell
+local function HeldAs(spec, action)
+    if action and IF.Native.SlotOf(spec) then return (action:gsub(":rank$", "")) end
+    return action
+end
+
+-- The presses an action is on (a pinned rank: its crossbar presses too; a plain spell
+-- on an override press means "Highest" and stays out)
+local function PressesHolding(action)
+    local map = ActionPresses()
+    local list = {}
+    for _, press in ipairs(map[action] or {}) do list[#list + 1] = press end
+    local plain = (action:gsub(":rank$", ""))
+    if plain ~= action then
+        for _, press in ipairs(map[plain] or {}) do
+            if IF.Native.SlotOf(press) then list[#list + 1] = press end
+        end
+    end
+    return list
+end
+
 -- Takes an action off every press it is on but keep (a spec or a corner)
 local function TakeOff(action, keep)
-    for _, press in ipairs(ActionPresses()[action] or {}) do
+    for _, press in ipairs(PressesHolding(action)) do
         if press ~= keep then
             local region = CornerOf(press)
             if region and LayerOfPress(press) then touch.SetLayerAction(region, LayerOfPress(press), "none")
@@ -853,7 +874,7 @@ function P:BindAction(e, spec, confirmed)
     local O = IF.Override
     local text = B.Text(spec)
     local there = B.ActionOn(spec)
-    if there == e.action then return menu.Toast((e.name or "") .. " is on " .. text .. " already") end
+    if there == HeldAs(spec, e.action) then return menu.Toast((e.name or "") .. " is on " .. text .. " already") end
     local id = "action:" .. spec
     local gone = B.Conflicts(id, spec)
     -- (what is there: ours that clash, and the action on it, the game's
@@ -864,14 +885,14 @@ function P:BindAction(e, spec, confirmed)
     if #names > 0 and not confirmed then
         return self:Confirm(ReplaceText(spec, table.concat(names, ", "), e.name), function() P:BindAction(e, spec, true) end)
     end
-    local from = ActionPresses()[e.action]
+    local from = PressesHolding(e.action)
     B.Take(id, spec)
     if B.SetAction(spec, e.action, e.name, e.icon) == false then
         return Done(text .. ": couldn't put " .. (e.name or "it") .. " there", true)
     end
     TakeOff(e.action, spec)
     local held, pressed = B.Parse(spec)
-    Done((e.name or "") .. ": " .. text .. (from and (" (was " .. PressText(from[1]) .. ")") or "")
+    Done((e.name or "") .. ": " .. text .. (from[1] and (" (was " .. PressText(from[1]) .. ")") or "")
         .. (#gone > 0 and (", " .. B.Names(gone) .. " unbound") or "")
         .. (O.OutOfCombatOnly(spec) and " (out of combat only: " .. B.Text(B.Spec(held, pressed)) .. " stays the game's)" or ""),
         #gone > 0 or O.OutOfCombatOnly(spec))

@@ -459,7 +459,7 @@ local function Step(f)
 end
 
 local function Fly(item, from)
-    -- (the tiles not to be seen (faded: fishing, the camp): straight in;
+    -- (the tiles not to be seen (faded: fishing): straight in;
     -- an item for the bags' tile only flies when that is seen)
     local faded = row and IF.Focus.Faded(row:GetParent())
     local seen = On() and row and row:IsVisible() and not faded

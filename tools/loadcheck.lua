@@ -4199,6 +4199,7 @@ local CHECKS = {
         local SECRET = 4242
         local settings = IN.Settings()
         local saved = { settings.nameplateQuestMark, rawget(_G, "issecretvalue"), C_NamePlate, C_QuestLog.UnitIsRelatedToActiveQuest }
+        local raidIndex, raidSet = rawget(_G, "GetRaidTargetIndex"), rawget(_G, "SetRaidTargetIconTexture")
         local answer, calls = true, 0
         local function plate(unit)
             fire("NAME_PLATE_UNIT_ADDED", unit)
@@ -4259,6 +4260,15 @@ local CHECKS = {
             p.name.GetStringWidth = function() return SECRET end
             fire("PLAYER_TARGET_CHANGED")
             assert(not p.quest.__shown, "a secret name width hides the mark")
+            -- (the same with a raid marker on the plate)
+            _G.GetRaidTargetIndex = function() return 1 end
+            _G.SetRaidTargetIconTexture = function() end
+            p.name.GetStringWidth = nil
+            fire("PLAYER_TARGET_CHANGED")
+            assert(p.mark.__shown, "a raid marker with a plain name width shows")
+            p.name.GetStringWidth = function() return SECRET end
+            fire("PLAYER_TARGET_CHANGED")
+            assert(not p.mark.__shown, "a secret name width hides the raid marker")
             p.name.GetStringWidth = nil
             fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
             assert(active.nameplate2 and active.nameplate2.ours, "the nameplates stopped after a secret width")
@@ -4266,6 +4276,119 @@ local CHECKS = {
         fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
         fire("NAME_PLATE_UNIT_REMOVED", "nameplate2")
         settings.nameplateQuestMark, _G.issecretvalue, _G.C_NamePlate, C_QuestLog.UnitIsRelatedToActiveQuest = unpack(saved, 1, 4)
+        _G.GetRaidTargetIndex, _G.SetRaidTargetIconTexture = raidIndex, raidSet
+        if not ok then error(e, 0) end
+    end },
+    -- (spell text events come in bursts at login: the presses are built again once)
+    { name = "actions: spell text events gathered into one rebuild", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Override and IF.Override.Apply and IF.Override.ApplyKeys and IF.db) then return end
+        local apply, keys, after = IF.Override.Apply, IF.Override.ApplyKeys, C_Timer.After
+        local applied, keyed, timers = 0, 0, {}
+        IF.Override.Apply = function() applied = applied + 1 end
+        IF.Override.ApplyKeys = function() keyed = keyed + 1 end
+        C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+        local ok, e = pcall(function()
+            for _ = 1, 10 do fire("SPELL_TEXT_UPDATE") end
+            assert(#timers == 1 and applied == 0, "ten text events must wait for one timer: " .. #timers)
+            timers[1]()
+            assert(applied == 1 and keyed == 1, "the gathered events must rebuild once: " .. applied .. "/" .. keyed)
+            fire("SPELL_TEXT_UPDATE")
+            assert(#timers == 2, "a later burst must be gathered again")
+        end)
+        IF.Override.Apply, IF.Override.ApplyKeys, C_Timer.After = apply, keys, after
+        if not ok then error(e, 0) end
+    end },
+    -- (a crossbar slot holds a pinned rank as the plain spell: binding it again moves it off its old press, "Highest" stays)
+    { name = "bind editor: a pinned rank moves off a crossbar press", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local P, B = IF and IF.Binds and IF.Binds.Editor, IF and IF.Binds
+        local AC, N, O, menu = IF and IF.Actions, IF and IF.Native, IF and IF.Override, IF and IF.Menu
+        if not (P and B and AC and AC.PinnedRank and N and O and menu and B.ActionDef) then return end
+        local pinned = AC.PinnedRank(1)
+        local e = { name = "Heal", action = pinned }
+        local crossbar = { XBAR1 = true, XBAR2 = true }
+        local held = {}
+        local saved = { N.SlotOf, N.Get, N.Set, N.Clear, O.Get, O.Set, B.All, B.Conflicts, B.Take, IF.InCombat,
+            menu.Toast, menu.Render, P.picker }
+        local toast
+        local ok, err = pcall(function()
+            N.SlotOf = function(spec) return crossbar[spec] and 1 or nil end
+            N.Get = function(spec) return held[spec] end
+            N.Set = function(spec, action) held[spec] = (action:gsub(":rank$", "")) return true end
+            N.Clear = function(spec) held[spec] = nil end
+            O.Get = function(spec) return held[spec] end
+            O.Set = function(spec, action) held[spec] = action end
+            B.All = function()
+                local list = {}
+                for _, spec in ipairs({ "XBAR1", "XBAR2", "PAD3", "PAD4" }) do list[#list + 1] = B.ActionDef(spec) end
+                return list
+            end
+            B.Conflicts = function() return {} end
+            B.Take = function() return {} end
+            IF.InCombat = function() return false end
+            menu.Toast = function(text) toast = text end
+            menu.Render = function() end
+            P.picker = { LoadList = function() end }
+            P:BindAction(e, "XBAR1")
+            assert(held.XBAR1 == "spell:1", "the slot holds the plain spell: " .. tostring(held.XBAR1))
+            P:BindAction(e, "XBAR1")
+            assert(toast:find("already"), "the same press again must say it is there already: " .. tostring(toast))
+            P:BindAction(e, "XBAR2")
+            assert(held.XBAR1 == nil and held.XBAR2 == "spell:1", "the old crossbar press wasn't cleared")
+            assert(toast:find("was"), "the toast has no old press: " .. tostring(toast))
+            held.PAD3 = "spell:1"
+            P:BindAction(e, "PAD4")
+            assert(held.PAD3 == "spell:1", "Highest on an override press must stay")
+            assert(held.XBAR2 == nil and held.PAD4 == pinned, "the pinned rank didn't move to the override press")
+        end)
+        N.SlotOf, N.Get, N.Set, N.Clear, O.Get, O.Set, B.All, B.Conflicts, B.Take, IF.InCombat,
+            menu.Toast, menu.Render, P.picker = unpack(saved, 1, 13)
+        if not ok then error(err, 0) end
+    end },
+    -- (the camera a removed module saved is put back at login, once)
+    { name = "login: saved camp camera restored", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.charDB) then return end
+        local c = C_CVar
+        local saved = { c.SetCVar, c.SetTempCVar, c.RemoveTempCVar, c.GetCVarBool, IF.charDB.campCamSaved }
+        local set, temp = {}, {}
+        local ok, e = pcall(function()
+            c.SetCVar = function(name, v) set[name] = v end
+            c.SetTempCVar = function(name, v) temp[name] = v end
+            c.RemoveTempCVar = function(name) temp[name] = "removed" end
+            c.GetCVarBool = function() return true end
+            IF.charDB.campCamSaved = { zoom = 5, centered = "1", cvars = { test_cameraOverShoulder = "0.5", cameraZoomSpeed = 20 } }
+            fire("PLAYER_LOGIN")
+            assert(set.test_cameraOverShoulder == "0.5" and set.cameraZoomSpeed == "20", "the saved cvars weren't set back")
+            assert(temp.CameraKeepCharacterCentered == "1", "the centered temp cvar wasn't set back")
+            assert(IF.charDB.campCamSaved == nil, "the save wasn't forgotten")
+            set = {}
+            fire("PLAYER_LOGIN")
+            assert(next(set) == nil, "a second login set cvars again")
+            IF.charDB.campCamSaved = { cvars = {}, centered = "0" }
+            c.GetCVarBool = function() return false end
+            fire("PLAYER_LOGIN")
+            assert(temp.CameraKeepCharacterCentered == "removed", "the temp cvar wasn't removed without a pad")
+        end)
+        c.SetCVar, c.SetTempCVar, c.RemoveTempCVar, c.GetCVarBool, IF.charDB.campCamSaved = unpack(saved, 1, 5)
+        if not ok then error(e, 0) end
+    end },
+    -- (the alert's old choices "both" and "vibe" map to "sound" and "show")
+    { name = "minimap: old alert choices migrated", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local MM = IF and IF.Minimap
+        if not (MM and MM.Settings and IF.db) then return end
+        local saved = IF.db.minimap
+        local ok, e = pcall(function()
+            for old, new in pairs({ both = "sound", vibe = "show", sound = "sound", show = "show" }) do
+                IF.db.minimap = { alertWith = old }
+                assert(MM.Settings().alertWith == new, old .. " must become " .. new .. ": " .. tostring(IF.db.minimap.alertWith))
+            end
+            IF.db.minimap = nil
+            assert(MM.Settings().alertWith == "sound", "the default is sound")
+        end)
+        IF.db.minimap = saved
         if not ok then error(e, 0) end
     end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)

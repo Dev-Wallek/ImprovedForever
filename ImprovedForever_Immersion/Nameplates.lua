@@ -263,15 +263,23 @@ local function Level(p, unit)
     end
 end
 
--- The raid marker on a plate (the index can be secret in a fight: handed to the texture, never compared)
+-- The name's width; nil when the game keeps it secret (calculating with it would error)
+local function NameWidth(p)
+    local width = p.name:GetStringWidth()
+    if width == nil or Secret(width) then return nil end
+    return width
+end
+
+-- The raid marker on a plate (the index can be secret in a fight: handed to the texture, never compared;
+-- a secret name width hides it for this pass)
 local function Mark(p, unit)
     -- (the game answers a secret number here: handed to its own setter, never compared; none: nil, which
     -- the setter refuses)
     local ok, index = pcall(GetRaidTargetIndex, unit)
     local set = ok and SetRaidTargetIconTexture and pcall(SetRaidTargetIconTexture, p.mark, index)
-    p.mark:SetShown(set and true or false)
-    if set then
-        local width = p.name:GetStringWidth() or 0
+    local width = set and NameWidth(p)
+    p.mark:SetShown(width and true or false)
+    if width then
         p.mark:ClearAllPoints()
         p.mark:SetPoint("LEFT", p.name, "CENTER", width / 2 + 9, 0)
     end
@@ -291,12 +299,11 @@ local function QuestMark(p, unit)
     p.questOn = on
 end
 
--- The "!" left of the name (a secret name width: hidden for this pass, calculating with it would error)
+-- The "!" left of the name (a secret name width: hidden for this pass)
 local function DrawQuest(p)
-    local width = p.questOn and p.name:GetStringWidth() or nil
-    local show = width ~= nil and not Secret(width)
-    p.quest:SetShown(show)
-    if show then
+    local width = p.questOn and NameWidth(p) or nil
+    p.quest:SetShown(width ~= nil)
+    if width then
         p.quest:ClearAllPoints()
         p.quest:SetPoint("RIGHT", p.name, "CENTER", -width / 2 - 3, 0)
     end

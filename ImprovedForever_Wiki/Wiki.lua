@@ -1047,7 +1047,7 @@ watcher:SetScript("OnUpdate", function()
     if not p then return end
     if p < 1 then return LB.HoldShow(p, hold.anchor) end
     hold.done = true
-    LB.HoldHide(true)
+    LB.HoldHide()
     if tipsBefore ~= nil and TipsOff() ~= tipsBefore and IF.Destroy then IF.Destroy.SetTipsOff(tipsBefore) end
     LB.Open(hold.item, hold.origin)
 end)
@@ -1090,7 +1090,7 @@ mouseWatch:SetScript("OnUpdate", function()
     local down = s.enabled and s.mouseHold ~= false and not IF.Input.Pad() and not IF.InCombat()
         and IsMouseButtonDown and IsMouseButtonDown("MiddleButton")
     if not down then
-        if mouseHold.state == "holding" then LB.HoldHide(false) end
+        if mouseHold.state == "holding" then LB.HoldHide() end
         mouseHold.state, mouseHold.item, mouseHold.start = nil, nil, nil
         return
     end
@@ -1107,7 +1107,7 @@ mouseWatch:SetScript("OnUpdate", function()
     if not p then return end
     if p < 1 then return LB.HoldShow(p, mouseHold.item.owner) end
     mouseHold.state = "done"
-    LB.HoldHide(true)
+    LB.HoldHide()
     OpenFromMouse(mouseHold.item)
 end)
 

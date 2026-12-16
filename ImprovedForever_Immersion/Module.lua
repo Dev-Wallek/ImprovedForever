@@ -234,9 +234,8 @@ function IN.Settings()
     for key, value in pairs(DEFAULTS) do
         if settings[key] == nil then settings[key] = value end
     end
-    -- (earlier ones moved the chat to the right or drew your auras, and the
-    -- campfire scene was ours): their keys gone; the
-    -- timelines' bar test's log too)
+    -- (earlier ones moved the chat to the right, drew your auras or had a
+    -- campfire scene: their keys gone; the timelines' bar test's log too)
     settings.chat, settings.auras, settings.camp = nil, nil, nil
     settings.auctionScene = nil      -- (the auction house scene is gone: its classic window only)
     db.timelineBar = nil

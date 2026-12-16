@@ -390,10 +390,6 @@ local function MakeOpenButton(name)
     ]])
 end
 for _, name in ipairs(buttonNames) do MakeOpenButton(name) end
--- (a built-in wheel another module adds: MyWheels.lua's IF.AddBuiltInWheel)
-function IF.MakeWheelButton(key)
-    if not _G["ImprovedForeverWheel_" .. key] then MakeOpenButton(key) end
-end
 
 -- Stick directions (as keys): move the sticky pick. A key going down means
 -- the stick just left the middle; a key coming up means it is springing
@@ -892,20 +888,6 @@ for index = 1, SLOTS_PER_PAGE do
         mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     end
     slot.icon:AddMaskTexture(mask)
-    -- A craft ring round the icon: the slot's recipe is known (Square makes it)
-    slot.craftRing = ring:CreateTexture(nil, "OVERLAY", nil, -1)
-    slot.craftRing:SetSize(ICON_SIZE + 8, ICON_SIZE + 8)
-    slot.craftRing:SetPoint("CENTER", slot.icon, "CENTER")
-    slot.craftRing:SetColorTexture(unpack(GOLD))
-    local ringMask = ring:CreateMaskTexture()
-    ringMask:SetAllPoints(slot.craftRing)
-    if HasAtlas("CircleMask") then
-        ringMask:SetAtlas("CircleMask")
-    else
-        ringMask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    end
-    slot.craftRing:AddMaskTexture(ringMask)
-    slot.craftRing:Hide()
     -- Its cooldown (an item's, a spell's), a round swipe over the icon
     -- (not a protected frame: set in combat too)
     slot.cooldown = CreateFrame("Cooldown", nil, ring, "CooldownFrameTemplate")
@@ -1015,17 +997,6 @@ local function LabelColor(entry)
     return usable and GOLD or GREY
 end
 
--- A recipe a slot makes (entry.craft: its spell ID) while Square can craft
--- it: out of combat, the recipe known; else nil
-local CRAFT_LABEL = "Craft"
-function IF.RingCraftSpell(entry)
-    local spellID = entry and entry.craft
-    if not spellID or IF.InCombat() then return nil end
-    local known = IsPlayerSpell or IsSpellKnown
-    if known and not known(spellID) then return nil end
-    return spellID
-end
-
 -- The action a ring entry goes on the crossbar as ("item:<id>",
 -- "spell:<id>", "macro:<name>"), or nil: it can't go there now (in combat,
 -- an emote, an item not in the bags or that does nothing when used: the
@@ -1112,7 +1083,6 @@ local function RefreshVisuals()
         slot.label:SetShown(entry ~= nil)
         slot.count:SetShown(entry ~= nil)
         slot.health:Hide()
-        slot.craftRing:Hide()
         slot.stat:SetText(entry and not entry.unit and entry.stat or "")
         slot.stat:SetShown(entry ~= nil and entry.stat ~= nil and not entry.unit)
         ShowCooldown(slot.cooldown, entry)
@@ -1125,7 +1095,6 @@ local function RefreshVisuals()
             slot.label:SetText(entry.label)
             local usable = (entry.type ~= "item" or ItemCount(entry.value) > 0) and not entry.missing
             slot.icon:SetDesaturated(not usable)
-            slot.craftRing:SetShown(entry.craft ~= nil)
             slot.label:SetTextColor(unpack(LabelColor(entry)))
         end
     end
@@ -1271,7 +1240,7 @@ ring:SetScript("OnUpdate", function(_, elapsed)
     end
     -- Square's prompt, while the picked slot can go on the crossbar
     local picked = pick and entries[pick]
-    local canBind = IF.RingCraftSpell(picked) and CRAFT_LABEL or IF.RingBindAction(picked) ~= nil
+    local canBind = IF.RingBindAction(picked) ~= nil
     if canBind ~= promptBind then SetPrompts(nil, canBind) end
 end)
 
@@ -1289,13 +1258,6 @@ end
 function IF.RingBindPicked()
     if not ring:IsShown() or IF.InCombat() then return end
     local entries = ringData[ring:GetAttribute("ic-active")] or {}
-    -- (a camping slot: Square crafts it, as the recipe's profession makes it)
-    local craft = IF.RingCraftSpell(highlighted and entries[highlighted])
-    if craft then
-        ring:Hide()
-        IF.CraftRecipe(craft)
-        return
-    end
     local action = IF.RingBindAction(highlighted and entries[highlighted])
     if not action then return end
     ring:Hide()

@@ -1,7 +1,6 @@
 -- The zone's name as you enter it, ours in place of the game's (its zone
 -- and subzone text, drawn at 0 by IF.Focus.Fade, never touched): in the
--- quest arrow's place and look (QuestArrow.lua's header, the camp
--- summary's): the gold rule, on it a flat diamond (the spell diamonds'
+-- quest arrow's place and look (QuestArrow.lua's header): the gold rule, on it a flat diamond (the spell diamonds'
 -- tile, GamepadBar.lua) with the zone's own picture inside (Spoken's, as
 -- its Compendium shows it: a dungeon's key, a zone's or its parent's art),
 -- else its kind (a battleground, a town, your side's land or the other's,

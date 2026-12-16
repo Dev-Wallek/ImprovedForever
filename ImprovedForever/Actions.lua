@@ -304,14 +304,17 @@ local rankOf
 local rankEvents = CreateFrame("Frame")
 rankEvents:RegisterEvent("SPELLS_CHANGED")
 rankEvents:RegisterEvent("SPELL_TEXT_UPDATE")
+-- (the texts come once per spell, in bursts: the presses are built again once)
+local rebuild = IF.Gathered(function()
+    if not (IF.db and IF.Override) then return end
+    IF.Override.Apply()
+    IF.Override.ApplyKeys()
+    if IF.Touch and not IF.InCombat() then IF.Touch.Apply() end
+end)
 rankEvents:SetScript("OnEvent", function(_, event)
     rankOf = nil
     -- (the texts came after the presses were built: build them again)
-    if event == "SPELL_TEXT_UPDATE" and IF.db and IF.Override then
-        IF.Override.Apply()
-        IF.Override.ApplyKeys()
-        if IF.Touch and not IF.InCombat() then IF.Touch.Apply() end
-    end
+    if event == "SPELL_TEXT_UPDATE" then rebuild() end
 end)
 local function RankText(id)
     if not rankOf then

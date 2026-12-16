@@ -57,10 +57,8 @@ local LABELS_TIP_PAD = "Each dot on the minimap of the kinds chosen below gets i
     .. " actions too. Also a touchpad corner or override action, or a key (recorded here too)."
 local LABELS_TIP_MOUSE = "Each dot on the minimap of the kinds chosen below gets its name beside it."
     .. " Click to show / hide them. A key does it too (right-click to record one), or /if nodes."
-local ALERT_TIP_PAD = "The minimap is read every few seconds; a node worth having that appears pulses the controller,"
-    .. " plays a sound and says what and where. Not in combat."
-local ALERT_TIP_MOUSE = "The minimap is read every few seconds; a node worth having that appears plays a sound"
-    .. " and says what and where (and pulses a controller, when one is used). Not in combat."
+local ALERT_TIP = "The minimap is read every few seconds; a node worth having that appears plays a sound"
+    .. " and says what and where. Not in combat."
 
 local SKILL_TIP = "Herbs and ore are coloured by the skill point they give, as the game colours recipes:"
     .. " orange always, yellow mostly, green rarely, grey never; red is beyond your skill."
@@ -117,7 +115,7 @@ local ITEMS = {
     }, OnOff(function() return S().need end, function(on) S().need = on end, "Skill needed")),
     Item({
         key = "alert", group = "alert", label = "Alerts",
-        tip = function() return IF.Input.Pad() and ALERT_TIP_PAD or ALERT_TIP_MOUSE end,
+        tip = ALERT_TIP,
         note = function()
             if N.broken then return N.BROKEN_TEXT end
         end,

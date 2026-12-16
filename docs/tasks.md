@@ -10,7 +10,6 @@ Work planned from the launch threads' feature requests and bug reports
 | # | Task | Module | Pri | Size | Status |
 |---|---|---|---|---|---|
 | 1 | Gather: spread the minimap scan, stop the FPS hiccups | Gather | P0 | M | test |
-| 2 | Vibration: jump and auto-attack start | Vibration | P0 | S | test |
 | 3 | Crash from the "control panel" (Immolation_E) | Core | P0 | S | needs info |
 | 4 | Crash on load (Ninjatendo90) | All | P0 | S | needs info |
 | 5 | Quest item wheel | Wheel | P1 | M | test |
@@ -49,20 +48,11 @@ Work planned from the launch threads' feature requests and bug reports
 - **Done when:** no visible hiccup in a capital with Track Humanoids on; labels and alerts still
   appear as before.
 
-### 2. Vibration: jump and auto-attack start
-- **Report:** u/Immolation_E (8BitDo): nothing on jumps or when starting a melee attack.
-- **Found:** `Vibration.lua` has no jump or melee auto-attack event (only ranged auto-repeat).
-- **Plan:** new actions in the Vibration list, off by default for jump (it fires a lot):
-  - Jump: `hooksecurefunc("JumpOrAscendStart", ...)` (a post-hook, no taint), skip while
-    swimming / flying.
-  - Auto-attack start: `PLAYER_ENTER_COMBAT` (and `PLAYER_LEAVE_COMBAT` to stop).
-- **Done when:** both show in the Vibration tab with a pattern and strength, and fire on the pad.
-
 ### 3. Crash from the "control panel" (Immolation_E)
 - **Report:** "I went to the control panel to try to make adjustments but it just crashes the
   game." Likely the Options > AddOns button fixed in Core 0.8.1 (same as Nilbogz, swjodokast).
 - **Needs:** whether they opened it from Options > AddOns or `/if`, and their Core version.
-- **Plan:** if `/if` also crashes on 0.8.1, reproduce with taintLog 1 and the Vibration tab open.
+- **Plan:** if `/if` also crashes on 0.8.1, reproduce with taintLog 1.
 
 ### 4. Crash on load (Ninjatendo90)
 - **Report:** "crashing on load", tried a few times. Asked which addons; no answer yet.

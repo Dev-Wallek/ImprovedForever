@@ -1063,7 +1063,8 @@ local KEYS = { PADDUP = "UP", PADDDOWN = "DOWN", PADDLEFT = "LEFT", PADDRIGHT = 
     PADLSHOULDER = "LB", PADRSHOULDER = "RB", PADLTRIGGER = "LT", PADRTRIGGER = "RT" }
 
 -- Square held on a task: it goes once the bar is full (1.2 s; no need to
--- let go: removing isn't a protected action); let go, or anything else pressed, before: kept
+-- let go: removing isn't a protected action); let go,
+-- or anything else pressed, before: kept
 local REMOVE_HOLD = 1.2
 local removing                  -- { task, start }
 

@@ -1,7 +1,6 @@
--- The header's place under the top of the screen, and its look
--- (a summary's): a gold rule, a diamond on it,
--- a name big in Morpheus under it, small lines under that. They take it
--- in turn, the first that wants it: a level up (LevelBanner.lua), quest
+-- The header's place under the top of the screen, and its look:
+-- a gold rule, a diamond on it, a name big in Morpheus under it,
+-- small lines under that. They take it in turn, the first that wants it: a level up (LevelBanner.lua), quest
 -- progress (QuestProgress.lua), the zone's name as you enter one
 -- (ZoneBanner.lua), the target (TargetHeader.lua). One goes out before the next comes in: each owner
 -- draws itself from its presence, 0 to 1 (going out: 1 to 0; coming in: 0
@@ -14,7 +13,7 @@ local IN = IF.Interface
 local HS = {}
 IN.HeaderSlot = HS
 
--- (the look: the camp summary's font, sizes and gold; the rule this far
+-- (the look: font, sizes and gold; the rule this far
 -- down from the screen's top, RULE_W each side of its middle; the name
 -- this far under it, past the diamond's foot)
 -- (Morpheus has Latin letters only: a Russian, Korean or Chinese client gets the game's own
