@@ -544,6 +544,13 @@ local function StillThere(e)
     return P and P.entry == e and e.loc:IsValid() and C_Item.GetItemID(e.loc) == e.itemID
 end
 
+-- The entry now in the list when a question is accepted (the bags may have been read again
+-- meanwhile): the same stack as asked about, or nil
+local function Current(e, qty)
+    local now = P and P.entry
+    if now and now.key == e.key and now.link == e.link and now.count >= qty and StillThere(now) then return now end
+end
+
 -- Sent; a price the server warns about: a popup, its Cross posts it
 local function Send(e, duration, qty, price)
     local needsConfirm
@@ -563,17 +570,20 @@ local function Send(e, duration, qty, price)
         total = { "Post it anyway?", A.Money(price * qty) },
         accept = "Post anyway",
         onAccept = function()
-            -- (the bags may have been read again: the entry is another one, the item still in its slot)
             if not P then return end
             P.pending = nil
-            if not (e.loc:IsValid() and C_Item.GetItemID(e.loc) == e.itemID) then return end
-            postedAt = GetTime()
-            if e.commodity then
-                AH.ConfirmPostCommodity(e.loc, duration, qty, price)
-            else
-                AH.ConfirmPostItem(e.loc, duration, qty, nil, price)
+            local now = Current(e, qty)
+            if not now then
+                P.message = "The item moved: press again"
+                return BY.Render()
             end
-            Posted(e, duration, qty, price)
+            postedAt = GetTime()
+            if now.commodity then
+                AH.ConfirmPostCommodity(now.loc, duration, qty, price)
+            else
+                AH.ConfirmPostItem(now.loc, duration, qty, nil, price)
+            end
+            Posted(now, duration, qty, price)
             BY.Render()
         end,
         onCancel = function()
@@ -598,9 +608,10 @@ local function DoPost(e)
         total = { "Sell it for less than a vendor?", A.Money(price * qty) },
         accept = "Post anyway",
         onAccept = function()
-            -- (the bags were read again meanwhile: the entry is another one, the same item or not)
-            local now = P and P.entry
-            if now and now.key == e.key and now.link == e.link and now.count >= qty and StillThere(now) then
+            -- (a double press: the second tap comes before the question could be read, so it stays up)
+            if GetTime() - postedAt < POST_GAP then return DoPost(e) end
+            local now = Current(e, qty)
+            if now then
                 postedAt = GetTime()
                 Send(now, duration, qty, price)
             elseif P then
