@@ -3980,6 +3980,201 @@ local CHECKS = {
             for _, r in ipairs(list) do assert(r.points[1][1] >= 0, r.name .. ": an instance's spawn on a map") end
         end
     end },
+    -- (S-191: a wheel this character lacks keeps its combo; deleting such a wheel clears it by the stored value)
+    { name = "a hidden wheel's combo goes with its deletion", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local MW = IF and IF.MyWheels
+        if not (MW and IF.COMBOS and IF.GetComboRing) then return end
+        local combo = IF.COMBOS[1]
+        IF.db.combos = IF.db.combos or {}
+        IF.db.combos[combo] = "my9"
+        MW.Changed()
+        assert(IF.db.combos[combo] == "my9", "a wheel this character lacks lost its combo")
+        assert(IF.GetComboRing(combo) == "native", "the combo of a wheel not here must read native")
+        MW.Delete(9)
+        assert(IF.db.combos[combo] == "native", "the hidden wheel's combo stayed after its deletion")
+    end },
+    -- (S-191: the one pressed is the last that isn't a shoulder or a trigger)
+    { name = "bind editor: a shoulder picked last is held", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local P = IF and IF.Binds and IF.Binds.Editor
+        local compose = P and Up(P.ComposeLive, "ComposeSpec", 0)
+        if not compose then return end
+        local one = compose({ picked = { "PADRSTICK", "PADLTRIGGER" } })
+        local other = compose({ picked = { "PADLTRIGGER", "PADRSTICK" } })
+        assert(one and one == other, "the order of picking changed the press: " .. tostring(one) .. " / " .. tostring(other))
+        local two = compose({ picked = { "PADLTRIGGER", "PADRTRIGGER" } })
+        assert(two and two:find("PADRTRIGGER", 1, true), "two triggers: the last is pressed")
+    end },
+    -- (S-191: a press casts a rank only when it was picked in the list; Highest and presses saved before cast by name)
+    { name = "a press casts its own rank only when pinned", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local AC = IF and IF.Actions
+        if not (AC and AC.PinnedRank) then return end
+        local book, info = IF.GetSpellbookSpells, IF.SpellInfo
+        local rank = "Rank 1"
+        IF.GetSpellbookSpells = function()
+            return {
+                { name = "Heal", ranks = { { id = 1, rank = rank }, { id = 2, rank = "Rank 2" } } },
+                { name = "Racial", ranks = { { id = 3 } } },
+            }
+        end
+        IF.SpellInfo = function(id) return ({ "Heal", "Heal", "Racial" })[id] end
+        local ok, e = pcall(function()
+            assert(AC.Macro("spell:1") == "/cast Heal", "an unpinned rank 1 must cast by name: " .. tostring(AC.Macro("spell:1")))
+            assert(AC.Macro("spell:2") == "/cast Heal", "Highest must cast by name")
+            assert(AC.Macro(AC.PinnedRank(1)) == "/cast Heal(Rank 1)", "a pinned rank 1: " .. tostring(AC.Macro(AC.PinnedRank(1))))
+            assert(AC.Macro(AC.PinnedRank(2)) == "/cast Heal(Rank 2)", "a pinned top rank is named")
+            assert(AC.Macro(AC.PinnedRank(3)) == "/cast Racial", "a spell without a numbered rank casts by name")
+            assert(IF.ActionInfo(AC.PinnedRank(1)) == "Heal", "a pinned action has its spell's name")
+            rank = "Rank 9"
+            assert(AC.Macro(AC.PinnedRank(1)) == "/cast Heal(Rank 1)", "the rank is kept till the book changes")
+            fire("SPELLS_CHANGED")
+            assert(AC.Macro(AC.PinnedRank(1)) == "/cast Heal(Rank 9)", "the rank is read again once the book changed")
+        end)
+        IF.GetSpellbookSpells, IF.SpellInfo = book, info
+        fire("SPELLS_CHANGED")
+        if not ok then error(e, 0) end
+    end },
+    -- (S-191: Triangle frees the presses of every rank, pinned or not, and the keys)
+    { name = "unbind takes off pinned and unpinned ranks", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local P = IF and IF.Binds and IF.Binds.Editor
+        local AC = IF and IF.Actions
+        if not (P and AC and AC.PinnedRank and IF.Override) then return end
+        local card = { name = "Heal", action = "spell:2", ranks = { { id = 1, rank = "Rank 1" }, { id = 2, rank = "Rank 2" } } }
+        local KeyOf = Up(P.Unbind, "KeyOf", 0)
+        local keys = IF.Override.KeySettings()
+        keys["F9"] = AC.PinnedRank(2)
+        assert(KeyOf(card) == "F9", "a key on a pinned rank isn't found for the card")
+        keys["F9"] = "spell:1"
+        assert(KeyOf(card) == "F9", "a key on an unpinned rank isn't found for the card")
+        keys["F9"] = nil
+        local settings, entry = IF.Override.Settings(), P.Entry
+        settings["PAD3"], settings["PAD4"] = "spell:1", AC.PinnedRank(2)
+        P.Entry = function() return card end
+        local ok, e = pcall(P.Unbind, P)
+        P.Entry = entry
+        local left3, left4 = settings["PAD3"], settings["PAD4"]
+        settings["PAD3"], settings["PAD4"] = nil, nil
+        if not ok then error(e, 0) end
+        assert(left3 == nil and left4 == nil, "Triangle left a rank on a press: " .. tostring(left3) .. " / " .. tostring(left4))
+    end },
+    -- (S-191: the rank picked in the list is pinned in the action bound; Highest is not)
+    { name = "bind editor: only a picked rank is pinned", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local P = IF and IF.Binds and IF.Binds.Editor
+        local AC = IF and IF.Actions
+        if not (P and AC and AC.PinnedRank) then return end
+        local card = { name = "Heal", ranks = { { id = 1, rank = "Rank 1" }, { id = 2, rank = "Rank 2" } } }
+        local entry, bindEntry, bound = P.Entry, P.BindEntry, nil
+        P.Entry = function() return card end
+        P.BindEntry = function(_, e) bound = e.action end
+        local ok, e = pcall(function()
+            P.rankSel = nil
+            P:Bind()
+            assert(bound == "spell:2", "Highest must not be pinned: " .. tostring(bound))
+            P.rankSel = { Heal = 2 }
+            P:Bind()
+            assert(bound == AC.PinnedRank(2), "the top rank picked by hand must be pinned: " .. tostring(bound))
+            P.rankSel = { Heal = 1 }
+            P:Bind()
+            assert(bound == AC.PinnedRank(1), "Rank 1 picked must be pinned: " .. tostring(bound))
+        end)
+        P.Entry, P.BindEntry, P.rankSel = entry, bindEntry, nil
+        if not ok then error(e, 0) end
+    end },
+    -- (S-191: a burst of slot events re-applies the overrides once, and only when the wand or Square attack reads them)
+    { name = "wand shoot: slot events gathered into one Apply", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Override and IF.Override.Apply and IF.AddCommand and IF.db and IF.WandShoot) then return end
+        local apply, after, shoot, square = IF.Override.Apply, C_Timer.After, IF.db.wandShoot, IF.db.squareAttack
+        local applied, timers = 0, {}
+        IF.Override.Apply = function() applied = applied + 1 end
+        C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+        local ok, e = pcall(function()
+            IF.db.wandShoot, IF.db.squareAttack = nil, nil
+            for _ = 1, 10 do fire("ACTIONBAR_SLOT_CHANGED", 1) end
+            fire("UPDATE_MACROS")
+            assert(#timers == 0 and applied == 0, "slot events with both settings off must do nothing")
+            IF.db.wandShoot = true
+            for _ = 1, 10 do fire("ACTIONBAR_SLOT_CHANGED", 1) end
+            assert(#timers == 1 and applied == 0, "ten slot events must wait for one timer: " .. #timers)
+            timers[1]()
+            assert(applied == 1, "the gathered events must apply once: " .. applied)
+            fire("UPDATE_MACROS")
+            assert(#timers == 2, "a later burst must be gathered again")
+        end)
+        IF.Override.Apply, C_Timer.After = apply, after
+        IF.db.wandShoot, IF.db.squareAttack = shoot, square
+        if not ok then error(e, 0) end
+    end },
+    -- (S-191: a secret cooldown in combat never reaches SetCooldown; a spell's goes through its duration object)
+    { name = "wheel: secret cooldowns", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.RingBindAction) then return end
+        local show
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnShow
+            local refresh = fn and Up(fn, "RefreshVisuals", 4)
+            show = refresh and Up(refresh, "ShowCooldown", 0) or show
+        end
+        if not show then return end
+        local SECRET = 4242
+        local issecret, getDuration = rawget(_G, "issecretvalue"), C_Spell.GetSpellCooldownDuration
+        local getCooldown, getItem = C_Spell.GetSpellCooldown, C_Container.GetItemCooldown
+        local calls
+        local function cooldown()
+            calls = {}
+            return { SetCooldown = function() calls[#calls + 1] = "set" end,
+                SetCooldownFromDurationObject = function() calls[#calls + 1] = "object" end,
+                Show = function() calls[#calls + 1] = "show" end, Hide = function() calls[#calls + 1] = "hide" end }
+        end
+        local function last() return calls[#calls] end
+        local ok, e = pcall(function()
+            _G.issecretvalue = function(v) return v == SECRET end
+            C_Spell.GetSpellCooldown = function() return { startTime = SECRET, duration = SECRET } end
+            C_Spell.GetSpellCooldownDuration = function() return {} end
+            local cd = cooldown()
+            show(cd, { spellID = 1 })
+            assert(calls[1] == "object" and last() == "show", "a secret spell cooldown goes through the duration object")
+            for _, c in ipairs(calls) do assert(c ~= "set", "a secret cooldown reached SetCooldown") end
+            cd = cooldown()
+            C_Spell.GetSpellCooldownDuration = function() error("no") end
+            show(cd, { spellID = 1 })
+            assert(last() == "hide" and #calls == 1, "an erroring getter hides the swipe")
+            cd = cooldown()
+            C_Spell.GetSpellCooldownDuration = nil
+            show(cd, { spellID = 1 })
+            assert(last() == "hide", "a missing API hides the swipe")
+            cd = cooldown()
+            C_Container.GetItemCooldown = function() return SECRET, SECRET end
+            show(cd, { cooldownItem = 7 })
+            assert(last() == "hide", "an item with a secret cooldown gets no swipe")
+        end)
+        _G.issecretvalue, C_Spell.GetSpellCooldownDuration = issecret, getDuration
+        C_Spell.GetSpellCooldown, C_Container.GetItemCooldown = getCooldown, getItem
+        if not ok then error(e, 0) end
+    end },
+    -- (S-191: our settings panel open stands for a game window, but never in combat)
+    { name = "B.InGame with the settings panel open", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local B = IF and IF.Binds
+        if not (B and B.InGame and IF.Menu and IF.Menu.IsOpen) then return end
+        local isOpen = IF.Menu.IsOpen
+        local ok, e = pcall(function()
+            IF.Menu.IsOpen = function() return true end
+            assert(B.InGame() == false, "InGame must be false with the panel open")
+            fire("PLAYER_REGEN_DISABLED")
+            assert(B.InGame() == true, "InGame must stay true in combat with the panel open")
+            fire("PLAYER_REGEN_ENABLED")
+            IF.Menu.IsOpen = function() return false end
+            assert(B.InGame() ~= false or not GamepadSharedUtility, "InGame must come back with the panel closed")
+        end)
+        IF.Menu.IsOpen = isOpen
+        fire("PLAYER_REGEN_ENABLED")
+        if not ok then error(e, 0) end
+    end },
 }
 
 local args = { ... }
