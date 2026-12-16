@@ -105,7 +105,7 @@ local function Scan()
                             key = key, bag = bag, slot = slot, loc = loc, itemID = info.itemID, link = info.hyperlink,
                             name = name or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
                             icon = info.iconFileID, quality = quality or info.quality, count = info.stackCount or 1,
-                            stack = maxStack or info.stackCount or 1, vendor = vendor or 0, auction = auction, commodity = commodity,
+                            stack = maxStack or info.stackCount or 1, vendor = vendor or 0, vendorUnknown = not name, auction = auction, commodity = commodity,
                             itemLevel = itemLevel,
                             -- (searched as the Buy tab's browse keys it: a sell search,
                             -- its level cleared, goes unanswered here, /if ahprobe)
@@ -530,6 +530,8 @@ local function UnderVendor(e)
     return e.vendor > 0 and P.price < e.vendor
 end
 
+local postedAt = 0
+
 local function Posted(e, duration, qty, price)
     IF.Print("posted " .. qty .. " × " .. (e.link or e.name or "item") .. " at " .. A.Money(price)
         .. " each (" .. DURATIONS[duration] .. ").")
@@ -561,8 +563,11 @@ local function Send(e, duration, qty, price)
         total = { "Post it anyway?", A.Money(price * qty) },
         accept = "Post anyway",
         onAccept = function()
-            if not StillThere(e) then return end
+            -- (the bags may have been read again: the entry is another one, the item still in its slot)
+            if not P then return end
             P.pending = nil
+            if not (e.loc:IsValid() and C_Item.GetItemID(e.loc) == e.itemID) then return end
+            postedAt = GetTime()
             if e.commodity then
                 AH.ConfirmPostCommodity(e.loc, duration, qty, price)
             else
@@ -596,6 +601,7 @@ local function DoPost(e)
             -- (the bags were read again meanwhile: the entry is another one, the same item or not)
             local now = P and P.entry
             if now and now.key == e.key and now.link == e.link and now.count >= qty and StillThere(now) then
+                postedAt = GetTime()
                 Send(now, duration, qty, price)
             elseif P then
                 P.message = "The item moved: press again"
@@ -609,13 +615,21 @@ end
 -- R2 + Cross (or a click on the box): posted, at a price looked up or set by
 -- hand; a press right after the last post isn't taken (the next item is picked by itself
 -- then: a double press would sell it too)
-local postedAt = 0
 local function Post()
     local e = P.entry
     if IF.InCombat() or not StillThere(e) or P.pending or GetTime() - postedAt < POST_GAP then return end
     if not (P.searched or P.touched) then
         P.message = "Looking up its price: press again"
         return
+    end
+    if e.vendorUnknown then
+        -- (no item data when the bags were read: its vendor price decides the question)
+        local vendor = select(11, ItemInfo(e.itemID))
+        if not vendor then
+            P.message = "Looking up the item: press again"
+            return
+        end
+        e.vendor, e.vendorUnknown = vendor, nil
     end
     P.message = nil
     postedAt = GetTime()
