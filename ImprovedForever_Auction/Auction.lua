@@ -1319,7 +1319,9 @@ end
 -- way or about to be (A.buying, the item screen's), no search waiting or
 -- unanswered. So a buy goes first, then a search, then the background.
 -- With an item's screen in front (A.focused) only its own refresh (live)
--- goes: the rest waits for the focus to move on.
+-- goes: the rest waits for the focus to move on. The live refresh goes on
+-- while a press is only coming (A.buying(live)), and waits a second after
+-- an answer with a new offer: the line is then the press's.
 -- The server takes 100 searches a minute: the background stops at 90, the
 -- last 10 are the player's, and none goes at 100. A buy is no search.
 -- ponytail: only our own searches count (another addon's or the game's
@@ -1349,7 +1351,7 @@ A.buying = function() return false end
 A.focused = function() return false end
 
 function A.Quiet(live)
-    return A.IsOpen() and A.Free() and not A.buying() and not search and (live or not A.focused())
+    return A.IsOpen() and A.Free() and not A.buying(live) and not search and (live or not A.focused())
         and SearchesInMinute() < SEARCH_LIMIT - SEARCH_RESERVE
 end
 
