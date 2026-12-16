@@ -2178,6 +2178,23 @@ local CHECKS = {
             BY.queryWaiting = true
             window()
             assert(not BY.queryWaiting, "the list's search held without the focus")
+            -- (a category's own browse: held on another tab, and by a new list asked for till that settles)
+            local ours = BY.main
+            for i = 1, 10 do
+                BY.main = i
+                BY.queryWaiting, BY.tab = true, "sell"
+                window()
+                assert(BY.queryWaiting and #sent == 0, "the Buy list searched on the Sell tab")
+                BY.tab = "buy"
+                window()
+                if sent[1] then break end
+            end
+            clear("SendBrowseQuery", "a category's browse once back on Buy")
+            BY.queryWaiting = true
+            BY.Query()
+            window()
+            clear("", "a new list's search before it settled")
+            BY.main, BY.searching = ours, false
             -- (a search pending, no item open: no preload; the list's own preview opens nothing here)
             DT.Close(true)
             DT.OpenResult = function() end

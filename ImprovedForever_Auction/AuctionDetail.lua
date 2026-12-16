@@ -677,7 +677,8 @@ function DT.Release(name)
     BY.Render()
 end
 
--- In "Below vendor price", R2 + Cross on a row (a click with the mouse):
+-- In "Below vendor price", R2 + Cross on a row (the mouse: a click on the
+-- picked one, its screen up):
 -- its amount (a commodity's: left / right) bought from its cheapest, no
 -- screen to go into; its
 -- screen not in yet: opened, the press held, its release buying once it

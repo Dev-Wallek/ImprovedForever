@@ -920,9 +920,9 @@ local function SendQuery()
         BY.queryWaiting = true
         return
     end
-    -- (an item in front has the house: held till the focus moves on, only
-    -- its reload after a buy goes)
-    if A.focused() and not (Item() and Item().afterBrowse) then
+    -- (an item in front, or another tab, has the house: held till it moves
+    -- on, only the reload after a buy goes)
+    if (A.focused() or BY.tab ~= "buy") and not (Item() and Item().afterBrowse) then
         BY.queryWaiting, BY.searching = true, false
         return
     end
@@ -978,7 +978,7 @@ end
 function BY.Query(keep)
     -- (a list asked for: the item's screen gives the house up)
     if not keep then BY.detailFocus = false end
-    BY.browseSent = false
+    BY.browseSent, BY.queryWaiting = false, false
     if not keep then BY.results, BY.allResults, BY.index, BY.top = {}, {}, 1, 1 end
     BY.searching = true
     queryToken = queryToken + 1
@@ -2202,7 +2202,7 @@ win:SetScript("OnUpdate", function()
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end
-    -- (a list search held for the focus: sent when it moves on)
+    -- (a list search held: sent when the focus or the tab moves on)
     if BY.queryWaiting then SendQuery() end
     ShowStatus()
     local held = BY.held
