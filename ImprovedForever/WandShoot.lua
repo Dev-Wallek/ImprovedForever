@@ -159,8 +159,18 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("SPELLS_CHANGED")
 frame:RegisterEvent("UPDATE_MACROS")
 frame:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
-frame:SetScript("OnEvent", function()
-    if IF.db then IF.Override.Apply() end
+-- Slot and macro events come once per slot, in bursts: only when a setting
+-- here reads them, and one Apply for all of a frame's
+local gathering
+frame:SetScript("OnEvent", function(_, event)
+    if not IF.db then return end
+    if event ~= "ACTIONBAR_SLOT_CHANGED" and event ~= "UPDATE_MACROS" then return IF.Override.Apply() end
+    if not (IF.db.wandShoot == true or IF.db.squareAttack == true) or gathering then return end
+    gathering = true
+    C_Timer.After(0, function()
+        gathering = nil
+        IF.Override.Apply()
+    end)
 end)
 
 IF.AddCommand("wandshoot", function()
