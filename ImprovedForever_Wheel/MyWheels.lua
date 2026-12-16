@@ -411,7 +411,8 @@ end
 -- No more hotkeys for this wheel
 function MW.ClearHotkey(ringKey)
     for _, combo in ipairs(IF.COMBOS) do
-        if IF.GetComboRing(combo) == ringKey then IF.db.combos[combo] = "native" end
+        -- (the stored value: GetComboRing says "native" for a hidden wheel's combo)
+        if IF.db.combos and IF.db.combos[combo] == ringKey then IF.db.combos[combo] = "native" end
     end
     local keys = MW.WheelKeys()
     for button, key in pairs(keys) do
