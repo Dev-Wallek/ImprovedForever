@@ -4,6 +4,13 @@ local _, IF = ...
 
 local DEFAULT_KEY = "PADLSTICK"
 
+-- A bag frame's item buttons, for a `for` loop (the game's call gives nothing while the frame isn't set up)
+function IF.BagButtons(frame)
+    local iter, state, init = frame:EnumerateValidItems()
+    if iter then return iter, state, init end
+    return function() end
+end
+
 function IF.BagSortKey()
     return DEFAULT_KEY
 end

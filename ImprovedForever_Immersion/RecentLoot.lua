@@ -835,7 +835,7 @@ local function BagButton(bag, slot)
     for i = 1, NUM_CONTAINER_FRAMES or 13 do frames[#frames + 1] = _G["ContainerFrame" .. i] end
     for _, frame in ipairs(frames) do
         if frame and frame:IsShown() and frame.EnumerateValidItems then
-            for _, button in frame:EnumerateValidItems() do
+            for _, button in IF.BagButtons(frame) do
                 if button.GetBagID and button:GetBagID() == bag and button:GetID() == slot then return button end
             end
         end
