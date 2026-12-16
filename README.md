@@ -15,7 +15,6 @@ Free on [CurseForge](https://www.curseforge.com/wow/addons/improved-forever).
   <img src="media/wiki.webp" width="200" alt="Item wiki">
   <br>
   <img src="media/junk.webp" width="200" alt="Junk">
-  <img src="media/quest-tracker.webp" width="200" alt="Quest tracker">
   <img src="media/peek-map.webp" width="200" alt="Peek map">
   <img src="media/gathering-labels.webp" width="200" alt="Gathering labels">
 </p>
@@ -40,8 +39,7 @@ the core, **Improved Forever**:
 | `ImprovedForever_Wiki` | Everything about an item. |
 | `ImprovedForever_Journal` | A diary of your days, read as a book. |
 | `ImprovedForever_Fishing` | Fishing from the controller: fishing mode, a cast bar of its own, the session's stringer, the Fish Collection. |
-| `ImprovedForever_Immersion` | The game's HUD made immersive: the target's health across the top, yours bottom left in the same look in a ring of your experience, your health and power as lines along the bottom edge, your pet and party as cards, the gamepad bar as Hogwarts Legacy's spell diamonds bottom right, the chat as just its lines until used. Needs Journal and Spoken. |
-| `ImprovedForever_QuestTracker` | The objective tracker, rebuilt as the game's own: sorted quests (zone, level, title, distance, completed), an objective complete sound, full controller support. Formerly Improved Quest Tracker. |
+| `ImprovedForever_Immersion` | The game's HUD made immersive: the target's health across the top, yours bottom left in the same look in a ring of your experience, your health and power as lines along the bottom edge, your pet and party as cards, the gamepad bar as Hogwarts Legacy's spell diamonds bottom right, the chat as just its lines until used, your quests as sorted cards (zone, level, title, distance, completed) with a sound when an objective completes. Needs Journal and Spoken. |
 
 ## Features
 

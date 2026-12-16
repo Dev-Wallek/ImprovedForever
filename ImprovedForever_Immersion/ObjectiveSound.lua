@@ -1,4 +1,5 @@
-local _, IQT = ...
+local IF = ImprovedForever
+local IN = IF.Interface
 
 -- Play a sound when an objective of a tracked quest completes. Ported from
 -- the markgravity/kaliels-tracker mod, which played UI_QuesTrollingForward_01
@@ -42,18 +43,14 @@ local function Scan()
 	end
 	objectives = current
 
-	if completed and IQT.Settings().objectiveSound then
+	if completed and IN.QuestSettings().objectiveSound then
 		PlaySound(SOUND, "Master")
 	end
 end
 
-function IQT.SetObjectiveSound(on)
-	IQT.Settings().objectiveSound = on and true or false
-end
-
-function IQT.InitObjectiveSound()
+IF.OnLogin(function()
 	local frame = CreateFrame("Frame")
 	frame:RegisterEvent("QUEST_LOG_UPDATE")
 	frame:SetScript("OnEvent", Scan)
 	Scan()
-end
+end)

@@ -1572,7 +1572,7 @@ end
 -- its cursor on ours
 ---------------------------------------------------------------------------
 -- (the game's cursor and scroll hint faded while on its unseen window;
--- only changed when ours changes it: the Quest Tracker fades the cursor
+-- only changed when ours changes it: the quest cards fade the cursor
 -- too)
 local pointer = false
 local function HidePointer(hide)

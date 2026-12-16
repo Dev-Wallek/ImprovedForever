@@ -2303,7 +2303,7 @@ GB.Mirror, GB.SetBorder, GB.SLOT = Mirror, SetBorder, SLOT
 
 -- Where these are on screen, in screen pixels (left, bottom, right, top:
 -- every tile and its glyphs), or nil while hidden: another addon's frame
--- kept clear of them (the Quest Tracker module's tracker)
+-- kept clear of them
 function GB.Rect()
     if not holder:IsShown() then return nil end
     local l, b, r, t

@@ -28,6 +28,7 @@ Card.lua
 Tooltip.lua
 QuestSort.lua
 QuestPeek.lua
+ObjectiveSound.lua
 AuraNotice.lua
 SpellBuffs.lua
 SpellTracker.lua

@@ -9,7 +9,7 @@ standard library only.
 
 Each addon is versioned and released on its own: the tag is <Name>-v<version>,
 <Name> being its folder without the 'ImprovedForever_' prefix (Core for the
-ImprovedForever folder: Core, Controller, Wheel, QuestTracker...). CurseForge
+ImprovedForever folder: Core, Controller, Wheel, Minimap...). CurseForge
 needs CF_API_KEY: a GitHub secret in CI, or a line in the local .env
 (git-ignored) when run by hand. Each addon is its own CurseForge project: its
 ID from its TOC (## X-Curse-Project-ID; an addon without one isn't uploaded),
@@ -65,7 +65,7 @@ def module_versions():
 
 
 def short(folder):
-    """The addon's name in tags and the changelog: Core, Wheel, QuestTracker..."""
+    """The addon's name in tags and the changelog: Core, Wheel, Minimap..."""
     return "Core" if folder == ADDON else folder[len(ADDON):].lstrip("_")
 
 
@@ -133,7 +133,7 @@ def game_version_id(token):
 
 def slug(folder):
     """The CurseForge slug of an addon of ours: improved-forever,
-    improved-forever-quest-tracker..."""
+    improved-forever-minimap..."""
     module = folder[len(ADDON):].lstrip("_")
     words = re.findall(r"[A-Z][a-z]*", module)
     return "-".join(["improved", "forever"] + [w.lower() for w in words])

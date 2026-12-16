@@ -43,7 +43,7 @@
  },
  "100014985": {
   "date": "2026-11-28",
-  "note": "Tour fixed 0.15.0; asked taint log for QuestTracker",
+  "note": "Tour fixed 0.15.0; asked taint log for the quest tracker",
   "project": "improved-forever",
   "seen": 100026780,
   "status": "noted"

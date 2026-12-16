@@ -28,7 +28,6 @@ ICONS = {
     "Icon Junk": ("ic_mod_junk", "Junk"),
     "Icon Wiki": ("ic_mod_wiki", "Wiki"),
     "Icon Map": ("ic_mod_map", "Map"),
-    "Icon Quest Tracker": ("ic_mod_quests", "QuestTracker"),
     "Icon Wheel": ("ic_mod_wheel", "Wheel"),
     "Addon icon": ("ic_addon", "ImprovedForever"),
 }

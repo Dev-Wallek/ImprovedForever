@@ -315,6 +315,12 @@ local ITEMS = {
         IN.QuestSort.Changed()
     end, "Current zone first")),
     Item({
+        key = "questObjectiveSound", group = "body", section = "Sidebar/Quests", label = "Objective complete sound",
+        tip = "Plays a sound when an objective of a tracked quest completes.",
+    }, OnOff(function() return IN.QuestSettings().objectiveSound end, function(on)
+        IN.QuestSettings().objectiveSound = on
+    end, "Objective sound")),
+    Item({
         key = "questProgress", group = "body", section = "Sidebar/Quests", label = "Quest progress",
         tip = "Quest progress (\"Crystal Fragment: 6/12\") as a header for a few seconds. /if progresstest "
             .. "shows it.",

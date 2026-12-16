@@ -17,13 +17,12 @@
 local IF = ImprovedForever
 local F = IF.Fishing
 
--- (faded while fishing: frames of ours, by name, and the game's tracker
--- when ours isn't loaded)
+-- (faded while fishing: frames of ours, by name, and the game's tracker)
 local FADED = { "ImprovedForeverGamepadBar", "ImprovedForeverRecentSlot", "ImprovedForeverPlayerFrame",
     "ImprovedForeverMinionCard1", "ImprovedForeverPartyCard1", "ImprovedForeverPartyCard2",
     "ImprovedForeverPartyCard3", "ImprovedForeverPartyCard4", "ImprovedForeverPartyCasts",
     "ImprovedForeverBuffList", "ImprovedForeverCooldownTimeline",
-    "ImprovedForeverChatView", "ImprovedForeverPlayerHealth", "IFObjectiveTrackerFrame",
+    "ImprovedForeverChatView", "ImprovedForeverPlayerHealth",
     "ImprovedForeverQuestArrow", "ImprovedForeverZoneBanner",
     "ImprovedForeverHeaderRule", "ImprovedForeverTargetHeader",
     "ImprovedForeverLevelBanner", "ImprovedForeverQuestProgress" }
@@ -114,7 +113,7 @@ local function Fade(on)
             Model(f, on)
         end
     end
-    if not rawget(_G, "IFObjectiveTrackerFrame") and _G.ObjectiveTrackerFrame then
+    if _G.ObjectiveTrackerFrame then
         IF.Focus.Fade(ObjectiveTrackerFrame, on)
     end
     if not IF.Interface then

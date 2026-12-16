@@ -185,13 +185,3 @@ WN.Add("Map", "0.7.0", {
         },
     },
 })
-
-WN.Add("QuestTracker", "0.6.4", {
-    pages = {
-        {
-            name = "Quest cycle", icon = ICON .. "INV_Misc_Map_01",
-            lines = { "The quest cycle goes by distance and angle,",
-                "so the next quest is the one in front of you." },
-        },
-    },
-})

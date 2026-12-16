@@ -245,9 +245,9 @@ function IN.Settings()
     return settings
 end
 
--- The quest cards' sort (QuestSort.lua): the player's choice, per character, in the table the
--- Quest Tracker kept it in; a missing key is filled
-local QUEST_DEFAULTS = { sort = "none", sortCompleted = "none", currentZoneFirst = true }
+-- The quest cards' sort (QuestSort.lua) and objective sound (ObjectiveSound.lua): the player's
+-- choice, per character, in the saved table questTracker; a missing key is filled
+local QUEST_DEFAULTS = { sort = "none", sortCompleted = "none", currentZoneFirst = true, objectiveSound = true }
 function IN.QuestSettings()
     IF.charDB.questTracker = IF.charDB.questTracker or {}
     local db = IF.charDB.questTracker

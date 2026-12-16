@@ -2,7 +2,7 @@
 -- other tracked quests together in a group card under it, at the screen's top left, then the unit / object tooltip and the buff notice under them
 -- (they always have their room: MaxLines). The focused (super-tracked) quest comes first, its way in
 -- the diamond; swipe left to right to open it in full (story, every objective), again to shut it. The
--- old tracker (QuestTracker's) is out of sight while this shows. The world tooltip's mirror
+-- game's own tracker is out of sight while this shows. The world tooltip's mirror
 -- (Tooltip.lua, Card.lua). The swipe: only the finger's position is read (IF.Touch.FingerPosition),
 -- no button taken; right to left is not used here. The pad: L1 + R1 + D-pad Up (see PadFocus below).
 -- Setting questPeek.
@@ -24,10 +24,6 @@ for i = 1, MAX_CARDS do
 end
 local card = cards[1]
 IN.QuestPeek = { card = card, cards = cards }
--- (the old tracker's pad mirror (QuestTracker's Pad.lua) stands down while this one is the tracker)
-function IN.QuestPeek.Replaces()
-    return IF.db ~= nil and IN.Settings().questPeek ~= false
-end
 
 local function Wrap(text, out, r, g, b)
     local line = ""
@@ -371,13 +367,11 @@ end
 local faded = {}
 local function HideNative(on)
     local list = {}
-    for _, name in ipairs({ "ObjectiveTrackerFrame", "IFObjectiveTrackerFrame" }) do
-        local tracker = _G[name]
-        local footer = tracker and tracker.gamepadFooter
-        -- (the footer is a mixin holding the legend frame: its legend, and the footer where it is a frame)
-        list[#list + 1] = footer and footer.inputLegend
-        list[#list + 1] = footer
-    end
+    local tracker = _G.ObjectiveTrackerFrame
+    local footer = tracker and tracker.gamepadFooter
+    -- (the footer is a mixin holding the legend frame: its legend, and the footer where it is a frame)
+    list[#list + 1] = footer and footer.inputLegend
+    list[#list + 1] = footer
     for _, f in ipairs(list) do
         if f and f.GetObjectType then
             if on then
@@ -534,24 +528,12 @@ local function WatchSwipe()
     end
 end
 
--- The old tracker (QuestTracker's, bottom right) out of sight while ours shows: its frame, ours, at
--- alpha 0 (the game's own tracker runs unseen under it as always)
-local oldHidden = false
-local function HideOld(hide)
-    local old = _G.IFObjectiveTrackerFrame
-    if not old or hide == oldHidden then return end
-    oldHidden = hide
-    old:SetAlpha(hide and 0 or 1)
-end
-
--- The game's own tracker (the box under the minimap) out of sight while the cards show, for whoever has no
--- QuestTracker (it hides the game's tracker for its own, and the old one above is its). Never by its alpha: a
+-- The game's own tracker (the box under the minimap) out of sight while the cards show. Never by its alpha: a
 -- property of the game's frames set from addon code taints its gamepad focus; IF.Focus.Fade, an animation of
--- ours, draws its header, box and modules at 0 (the game's tracker keeps running unseen, as QuestTracker has it).
+-- ours, draws its header, box and modules at 0 (the game's tracker keeps running unseen).
 -- Not in Edit Mode, where the game's shows to be placed.
 local gameFaded, gameSince = false, 1
 local function HideGameTracker(hide, elapsed)
-    if _G.IFObjectiveTrackerFrame then return end
     local native = _G.ObjectiveTrackerFrame
     if not native then return end
     gameSince = gameSince + (elapsed or 0)
@@ -567,42 +549,11 @@ local function HideGameTracker(hide, elapsed)
 end
 
 ---------------------------------------------------------------------------
--- The mouse: a click on a quest's lines makes it the focused quest (again: opens / shuts it in full),
--- a right click gives its menu (QuestTracker's list, as the game's tracker). Hit areas of ours over
+-- The mouse: a click on a quest's lines makes it the focused quest (again: opens / shuts it in full,
+-- or puts its link into an open chat line). Hit areas of ours over
 -- each quest's rows; the cards themselves take no mouse.
 ---------------------------------------------------------------------------
-local function QuestMenu(id)
-    local Menu = _G.IFObjectiveTrackerMenu
-    if not (Menu and Menu.CreateContextMenu) or InCombatLockdown() then return end
-    Menu.CreateContextMenu(UIParent, function(_, root)
-        root:CreateTitle(C_QuestLog.GetTitleForQuestID(id) or "")
-        if C_SuperTrack.GetSuperTrackedQuestID() ~= id then
-            root:CreateButton(SUPER_TRACK_QUEST, function() C_SuperTrack.SetSuperTrackedQuestID(id) end)
-        else
-            root:CreateButton(STOP_SUPER_TRACK_QUEST, function() C_SuperTrack.SetSuperTrackedQuestID(0) end)
-        end
-        root:CreateButton(expanded == id and HIDE or SHOW, function()
-            expanded = (expanded ~= id) and id or nil
-            since = 1
-        end)
-        root:CreateButton(OBJECTIVES_VIEW_IN_QUESTLOG, function() QuestUtil.OpenQuestDetails(id) end)
-        root:CreateButton(OBJECTIVES_SHOW_QUEST_MAP, function() QuestMapFrame_OpenToQuestDetails(id) end)
-        if QuestUtil.CanRemoveQuestWatch() then
-            root:CreateButton(OBJECTIVES_STOP_TRACKING, function() C_QuestLog.RemoveQuestWatch(id) end)
-        end
-        if C_QuestLog.IsPushableQuest(id) and IsInGroup() then
-            root:CreateButton(SHARE_QUEST, function() QuestUtil.ShareQuest(id) end)
-        end
-        root:CreateButton(SHARE_IN_CHAT, function()
-            local link = GetQuestLink(id)
-            if link and not ChatFrameUtil.InsertLink(link) then ChatFrameUtil.OpenChat(link) end
-        end)
-        root:CreateButton(ABANDON_QUEST_ABBREV, function() QuestMapQuestOptions_AbandonQuest(id) end)
-    end)
-end
-
-local function QuestClick(id, button)
-    if button == "RightButton" then return QuestMenu(id) end
+local function QuestClick(id)
     if ChatFrameUtil and ChatFrameUtil.TryInsertQuestLinkForQuestID and ChatFrameUtil.TryInsertQuestLinkForQuestID(id) then
         return
     end
@@ -622,8 +573,8 @@ local function Hit(c, id)
     local b = list[id]
     if not b then
         b = CreateFrame("Button", nil, cards[c].panel)
-        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        b:SetScript("OnClick", function(self, button) QuestClick(self.id, button) end)
+        b:RegisterForClicks("LeftButtonUp")
+        b:SetScript("OnClick", function(self) QuestClick(self.id) end)
         b.hl = b:CreateTexture(nil, "BACKGROUND")
         b.hl:SetAllPoints()
         b.hl:SetColorTexture(1, 0.82, 0.3, 0.08)
@@ -671,7 +622,6 @@ IN.Script(ticker, "OnUpdate", "QuestPeek ticker", function(_, elapsed)
     end
     local on = IF.db and IN.Settings().questPeek ~= false
     if on then WatchSwipe() else expanded = nil end
-    HideOld(on and true or false)
     HideGameTracker(on and true or false, elapsed)
     local id = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID()
     local focus = id ~= 0 and id or nil

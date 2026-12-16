@@ -12,7 +12,6 @@ shapes, green accents, holes cut; shapes drawn with radial_icon's helpers):
   ic_mod_junk         a sack, a green junk coin in front
   ic_mod_wiki      an open book, a green bookmark
   ic_mod_journal      a closed diary (its lines cut), a green quill
-  ic_mod_quests       a quest list (its "!" and lines cut), green sort arrows
   ic_mod_chat         a speech bubble (a scribble cut in it), a green stylus
 
 Run: python3 tools/make_module_icons.py   (needs Pillow)
@@ -33,14 +32,13 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "ImprovedForever", "textures
 icon = Icon()
 ALL = []
 LOGOS = os.path.join(os.path.dirname(__file__), "..", "dist", "logos")
-LOGO_NAMES = {"ic_mod_quests": "QuestTracker"}   # (else the icon's name, capitalised)
 
 
 def logo(name, layers, size=400, inset=38, radius=69):
     """The icon on the addon logo's background (make_addon_icon.py), bigger"""
     from PIL import Image, ImageDraw
     os.makedirs(LOGOS, exist_ok=True)
-    module = LOGO_NAMES.get(name) or name[len("ic_mod_"):].capitalize()
+    module = name[len("ic_mod_"):].capitalize()   # (the icon's name, capitalised)
     path = os.path.join(LOGOS, module + ".png")
     render_solid(path, layers, out_size=size)
     art = Image.open(path).convert("RGBA")
@@ -205,22 +203,6 @@ def make():
     icon.polygon(dq, [(118, 10), (110, 34), (92, 62), (74, 88), (80, 66), (96, 38)])
     icon.stroke(dq, [(76, 86), (62, 108)], 4)
     save("ic_mod_journal", [(diary, GOLD), (quill, GREEN)])
-
-    # Quest Tracker: a list (a "!" and three lines cut in it), green arrows
-    # up and down beside it (sorting)
-    page, dp = new()
-    rounded(dp, 14, 14, 84, 114, 10)
-    cuts, dc = new()
-    icon.bar(dc, 32, 28, 56, 8)
-    icon.circle(dc, 32, 70, 5)
-    for y in (36, 60, 84):
-        icon.stroke(dc, [(48, y), (70, y)], 6)
-    page = icon.cut(page, cuts)
-    arrows, da = new()
-    icon.stroke(da, [(104, 30), (104, 98)], 7)
-    icon.polygon(da, [(90, 40), (104, 20), (118, 40)])
-    icon.polygon(da, [(90, 88), (104, 108), (118, 88)])
-    save("ic_mod_quests", [(page, GOLD), (arrows, GREEN)])
 
     # Chat: a speech bubble, a handwritten scribble cut in it, a stylus
     # (green) writing across its corner

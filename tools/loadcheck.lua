@@ -4488,7 +4488,7 @@ local CHECKS = {
             need = 0
             boards = {}
             done = { [4] = true }
-            -- the saved table of the Quest Tracker is used as it is
+            -- a saved table is used as it is
             IF.charDB.questTracker = { sort = "level", sortCompleted = "bottom", currentZoneFirst = true,
                 focusFirst = true, objectiveSound = true }
             IN.QuestSort.Changed()
@@ -4576,6 +4576,117 @@ local CHECKS = {
         for _, n in ipairs(names) do C_QuestLog[n] = savedQL[n] end
         for k, v in pairs(savedG) do rawset(_G, k, v) end
         IN.QuestSort.Changed()
+        if not ok then error(e, 0) end
+    end },
+    -- (S-197: the objective sound, now Immersion's, follows the watched quests)
+    { name = "objective sound", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local IN = IF and IF.Interface
+        if not (IN and IN.QuestSettings and IF.charDB) then return end
+        local scan
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnEvent
+            if fn and f.__events.QUEST_LOG_UPDATE and Up(fn, "objectives", 0) then scan = f end
+        end
+        assert(scan, "no objective sound frame")
+        local names = { "GetNumQuestWatches", "GetQuestIDForQuestWatchIndex", "GetLogIndexForQuestID" }
+        local savedQL, savedG = {}, { GetNumQuestLeaderBoards = rawget(_G, "GetNumQuestLeaderBoards"),
+            GetQuestLogLeaderBoard = rawget(_G, "GetQuestLogLeaderBoard"), PlaySound = rawget(_G, "PlaySound") }
+        for _, n in ipairs(names) do savedQL[n] = C_QuestLog[n] end
+        local savedDB = IF.charDB.questTracker
+        local watched, boards, finished, plays = 7, 2, { false, false }, 0
+        local ok, e = pcall(function()
+            C_QuestLog.GetNumQuestWatches = function() return 1 end
+            C_QuestLog.GetQuestIDForQuestWatchIndex = function() return watched end
+            C_QuestLog.GetLogIndexForQuestID = function() return 3 end
+            _G.GetNumQuestLeaderBoards = function() return boards end
+            _G.GetQuestLogLeaderBoard = function(i) return "", "", finished[i] end
+            _G.PlaySound = function() plays = plays + 1 end
+            IF.charDB.questTracker = nil
+            local function update(want, why)
+                fire("QUEST_LOG_UPDATE")
+                assert(plays == want, why .. ": " .. plays .. " sounds, want " .. want)
+            end
+            -- first seen finished: silent
+            finished = { true, true }
+            update(0, "first seen finished")
+            update(0, "finished stays finished")
+            -- unfinished, then finished: once; the same event again: silent
+            watched, finished = 8, { false, false }
+            update(0, "first seen unfinished")
+            finished = { true, false }
+            update(1, "an objective finished")
+            update(1, "the same event again")
+            -- a switch off: silent
+            IF.charDB.questTracker = { objectiveSound = false }
+            finished = { true, true }
+            update(1, "sound off")
+            -- an objective that is new, and finished at once, is no completion
+            IF.charDB.questTracker = nil
+            watched, boards, finished = 9, 1, { false }
+            update(1, "one objective")
+            boards, finished = 2, { false, true }
+            update(1, "a new objective, finished at once")
+            assert(IN.QuestSettings().objectiveSound == true, "the sound is on by default")
+        end)
+        IF.charDB.questTracker = savedDB
+        for _, n in ipairs(names) do C_QuestLog[n] = savedQL[n] end
+        for k, v in pairs(savedG) do rawset(_G, k, v) end
+        fire("QUEST_LOG_UPDATE")
+        if not ok then error(e, 0) end
+    end },
+    -- (S-197: the game's own tracker is faded while the quest cards show, never by its alpha)
+    { name = "quest cards: the game's tracker", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local IN = IF and IF.Interface
+        if not (IN and IN.QuestPeek and IF.db and IF.Focus) then return end
+        local ticker
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnUpdate
+            if fn and Up(fn, "HideGameTracker", 3) then ticker = f end
+        end
+        assert(ticker, "no quest cards ticker")
+        local tick = ticker.__scripts.OnUpdate
+        local header, nine, module = Frame(), Frame(), Frame()
+        local native = Frame()
+        native.Header, native.NineSlice, native.modules = header, nine, { module }
+        local state = {}
+        local saved = { IF.Focus.Fade, rawget(_G, "ObjectiveTrackerFrame"), rawget(_G, "EditModeManagerFrame"),
+            rawget(_G, "IFObjectiveTrackerFrame"), IN.Settings().questPeek }
+        local edit = false
+        local ok, e = pcall(function()
+            IF.Focus.Fade = function(region, on) state[region] = on end
+            rawset(_G, "ObjectiveTrackerFrame", native)
+            rawset(_G, "EditModeManagerFrame", { IsEditModeActive = function() return edit end })
+            -- (a frame of the removed module's name changes nothing)
+            rawset(_G, "IFObjectiveTrackerFrame", Frame())
+            local function all(want, why)
+                for name, part in pairs({ header = header, nine = nine, module = module }) do
+                    assert(state[part] == want, why .. ": " .. name .. " is " .. tostring(state[part]))
+                end
+            end
+            IN.Settings().questPeek = true
+            tick(ticker, 1)
+            all(true, "cards on")
+            IN.Settings().questPeek = false
+            tick(ticker, 1)
+            all(false, "cards off")
+            IN.Settings().questPeek = true
+            tick(ticker, 1)
+            all(true, "cards on again")
+            edit = true
+            tick(ticker, 1)
+            all(false, "Edit Mode")
+            edit = false
+            tick(ticker, 1)
+            all(true, "Edit Mode left")
+        end)
+        IN.Settings().questPeek = false
+        pcall(tick, ticker, 1)
+        IF.Focus.Fade, IN.Settings().questPeek = saved[1], saved[5]
+        rawset(_G, "ObjectiveTrackerFrame", saved[2])
+        rawset(_G, "EditModeManagerFrame", saved[3])
+        rawset(_G, "IFObjectiveTrackerFrame", saved[4])
         if not ok then error(e, 0) end
     end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)
