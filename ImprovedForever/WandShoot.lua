@@ -66,7 +66,31 @@ local function MacroBody(slot, id, subtype)
     return found
 end
 
+-- Slot and macro events come once per slot, in bursts: only when a setting
+-- here reads them, and one Apply for all of a frame's. A crossbar page change
+-- re-targets the buttons the layers copy from, so it comes here too
+local gathering
+local function Regather()
+    if not IF.db or gathering then return end
+    if not (IF.db.wandShoot == true or IF.db.squareAttack == true) then return end
+    gathering = true
+    C_Timer.After(0, function()
+        gathering = nil
+        IF.Override.Apply()
+    end)
+end
+
+local pageHooked
+local function HookPages()
+    local main = _G.GamepadMainActionBarFrame
+    local unit = main and main.PageUnit
+    if pageHooked or not (unit and unit.SetCurrentPage) then return end
+    pageHooked = true
+    hooksecurefunc(unit, "SetCurrentPage", Regather)
+end
+
 local function LayerMacro(layer)
+    HookPages()
     local button = GameButton(layer)
     if not button then return nil end
     local slot = tonumber(button.action or button:GetAttribute("action"))
@@ -159,18 +183,10 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("SPELLS_CHANGED")
 frame:RegisterEvent("UPDATE_MACROS")
 frame:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
--- Slot and macro events come once per slot, in bursts: only when a setting
--- here reads them, and one Apply for all of a frame's
-local gathering
 frame:SetScript("OnEvent", function(_, event)
     if not IF.db then return end
     if event ~= "ACTIONBAR_SLOT_CHANGED" and event ~= "UPDATE_MACROS" then return IF.Override.Apply() end
-    if not (IF.db.wandShoot == true or IF.db.squareAttack == true) or gathering then return end
-    gathering = true
-    C_Timer.After(0, function()
-        gathering = nil
-        IF.Override.Apply()
-    end)
+    Regather()
 end)
 
 IF.AddCommand("wandshoot", function()

@@ -1622,7 +1622,7 @@ local function Catcher(i)
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             local ok = false
             if kind == "spell" then
-                ok = pcall(GameTooltip.SetSpellByID, GameTooltip, tonumber(value))
+                ok = pcall(GameTooltip.SetSpellByID, GameTooltip, tonumber(value:match("^%d+")))
             elseif kind == "item" then
                 ok = pcall(GameTooltip.SetItemByID, GameTooltip, tonumber(value))
             end
@@ -1705,7 +1705,7 @@ local function ActionStandIn(action)
     local kind, value = action:match("^(%a+):(.+)$")
     local spellID, itemID
     if kind == "spell" then
-        spellID = tonumber(value)
+        spellID = tonumber(value:match("^%d+"))
     elseif kind == "item" then
         itemID = tonumber(value)
     elseif kind == "macro" then

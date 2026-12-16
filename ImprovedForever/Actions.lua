@@ -241,7 +241,7 @@ function AC.Pickup(action)
     local kind, value = (action or ""):match("^(%a+):(.+)$")
     if kind == "spell" then
         local pickup = (C_Spell and C_Spell.PickupSpell) or PickupSpell
-        pickup(tonumber(value))
+        pickup(tonumber(value:match("^%d+")))
     elseif kind == "item" then
         local pickup = (C_Item and C_Item.PickupItem) or PickupItem
         pickup(tonumber(value))
@@ -298,18 +298,27 @@ end
 
 -- A spell's rank as the spellbook names it ("Rank 1"), for one known in
 -- ranks; nil for one without ("Racial"...) or not in the book. Kept till the
--- book changes (an empty book, before login's, isn't kept)
+-- book changes or its texts arrive (a book without rank texts, as at login
+-- before they load, isn't kept)
 local rankOf
 local rankEvents = CreateFrame("Frame")
 rankEvents:RegisterEvent("SPELLS_CHANGED")
-rankEvents:SetScript("OnEvent", function() rankOf = nil end)
+rankEvents:RegisterEvent("SPELL_TEXT_UPDATE")
+rankEvents:SetScript("OnEvent", function(_, event)
+    rankOf = nil
+    -- (the texts came after the presses were built: build them again)
+    if event == "SPELL_TEXT_UPDATE" and IF.db and IF.Override then
+        IF.Override.Apply()
+        IF.Override.ApplyKeys()
+        if IF.Touch and not IF.InCombat() then IF.Touch.Apply() end
+    end
+end)
 local function RankText(id)
     if not rankOf then
         local found, any = {}, false
         for _, spell in ipairs(IF.GetSpellbookSpells()) do
-            any = true
             for _, r in ipairs(spell.ranks) do
-                if r.id and r.rank and r.rank:find("%d") then found[r.id] = r.rank end
+                if r.id and r.rank and r.rank:find("%d") then found[r.id] = r.rank any = true end
             end
         end
         if not any then return nil end
