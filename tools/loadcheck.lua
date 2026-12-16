@@ -2192,6 +2192,62 @@ local CHECKS = {
         fire("AUCTION_HOUSE_CLOSED")
         if not ok then error(err, 0) end
     end },
+    -- (the server takes 100 searches a minute: 10 kept for the player, a buy never counted)
+    { name = "auction searches a minute", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not (A and A.searchedAt) then return end
+        local AH = C_AuctionHouse
+        local saved = { AH.IsThrottledMessageSystemReady, AH.SendSearchQuery, A.IsOpen, GetTime, A.searchedAt }
+        local t0, now, sent = 5000, 5000, {}
+        AH.IsThrottledMessageSystemReady = function() return true end
+        AH.SendSearchQuery = function() sent[#sent + 1] = now end
+        A.IsOpen = function() return true end
+        GetTime = function() return now end
+        A.searchedAt = {}
+        local function ask(i) A.Search(-100 - i, true, nil, function() end) end
+        local function clock(to) now = to end
+        local ok, err = pcall(function()
+            for i = 1, 89 do
+                clock(t0 + (i - 1) * 0.55)
+                ask(i)
+                assert(#sent == i, "search " .. i .. " of the player's waited")
+            end
+            fire("AUCTION_HOUSE_CLOSED")
+            assert(A.Quiet(), "89 in a minute: the background held")
+            clock(t0 + 89 * 0.55)
+            ask(90)
+            assert(#sent == 90, "the 90th of the player's waited")
+            fire("AUCTION_HOUSE_CLOSED")
+            assert(not A.Quiet() and not A.Quiet(true), "90 in a minute: the background goes on")
+            for i = 91, 100 do
+                clock(t0 + (i - 1) * 0.55)
+                ask(i)
+                assert(#sent == i, "search " .. i .. " of the player's waited for the background")
+            end
+            fire("AUCTION_HOUSE_CLOSED")
+            assert(A.Takes() and A.Free(), "a buy waits for the counter")
+            clock(t0 + 55)
+            ask(101)
+            assert(#sent == 100, "the 101st in a minute went")
+            clock(t0 + 59.99)
+            fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+            assert(#sent == 100, "sent before the first one is a minute old")
+            clock(t0 + 60)
+            fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+            assert(#sent == 101, "not sent once the first one is a minute old")
+            for j = 1, #sent do
+                local n = 0
+                for k = 1, #sent do
+                    if sent[k] <= sent[j] and sent[j] - sent[k] < 60 then n = n + 1 end
+                end
+                assert(n <= 100, "more than 100 in a minute at " .. sent[j])
+            end
+        end)
+        fire("AUCTION_HOUSE_CLOSED")
+        AH.IsThrottledMessageSystemReady, AH.SendSearchQuery, A.IsOpen, GetTime, A.searchedAt = unpack(saved, 1, 5)
+        A.searchedAt = {}
+        if not ok then error(err, 0) end
+    end },
     -- (the mouse on the Buy list: over a row picks nothing, a click opens its item, in "Below vendor price" only a click on the picked row buys)
     { name = "auction rows with the mouse", fn = function()
         local IF = rawget(_G, "ImprovedForever")

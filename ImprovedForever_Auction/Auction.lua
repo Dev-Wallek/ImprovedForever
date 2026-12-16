@@ -1320,7 +1320,20 @@ end
 -- unanswered. So a buy goes first, then a search, then the background.
 -- With an item's screen in front (A.focused) only its own refresh (live)
 -- goes: the rest waits for the focus to move on.
+-- The server takes 100 searches a minute: the background stops at 90, the
+-- last 10 are the player's, and none goes at 100. A buy is no search.
+-- ponytail: only our own searches count (another addon's or the game's
+-- window's don't); a hooksecurefunc on the two search calls would count them.
 ---------------------------------------------------------------------------
+local SEARCH_LIMIT, SEARCH_RESERVE, SEARCH_MINUTE = 100, 10, 60
+A.searchedAt = {}   -- the times of the searches sent, oldest first
+
+local function SearchesInMinute()
+    local t, now = A.searchedAt, GetTime()
+    while t[1] and now - t[1] >= SEARCH_MINUTE do table.remove(t, 1) end
+    return #t
+end
+
 local queued   -- a message waits in the client's queue
 
 function A.Free()
@@ -1337,11 +1350,13 @@ A.focused = function() return false end
 
 function A.Quiet(live)
     return A.IsOpen() and A.Free() and not A.buying() and not search and (live or not A.focused())
+        and SearchesInMinute() < SEARCH_LIMIT - SEARCH_RESERVE
 end
 
 local function Send()
     if not search or search.sent then return end
-    if not A.Free() then return end -- (sent once it is: the poller asks each frame)
+    -- (sent once it is: the poller asks each frame)
+    if not A.Free() or SearchesInMinute() >= SEARCH_LIMIT then return end
     local key = search.itemKey or AH.MakeItemKey(search.itemID)
     if search.commodity then
         AH.SendSearchQuery(key, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }, false)
@@ -1352,6 +1367,7 @@ local function Send()
         AH.SendSellSearchQuery(key, { { sortOrder = Enum.AuctionHouseSortOrder.Buyout, reverseSort = false } }, false)
     end
     search.sent, search.sentAt = true, GetTime()
+    A.searchedAt[#A.searchedAt + 1] = search.sentAt
     A.lastQuery = search
     if probe then probe.sends = probe.sends + 1 end
     Log("send", search.itemID, search.commodity and "commodity" or search.itemKey and "item" or "sell")
