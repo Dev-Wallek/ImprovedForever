@@ -171,66 +171,6 @@ local P                       -- the picked item's sale: { entry, price, preset 
                               -- listings, lowestNow, searching, searched, warn, pending, message }
 local freeTop = false         -- the wheel scrolled the list (the pick out of view, kept)
 
----------------------------------------------------------------------------
--- A price typed with the keyboard (with the mouse): gold, silver and
--- copper boxes, each its coin after it; box:Set(copper), onSet: ST.Typed
----------------------------------------------------------------------------
-local COINS = {
-    { "Interface\\MoneyFrame\\UI-GoldIcon", 10000, 5 },
-    { "Interface\\MoneyFrame\\UI-SilverIcon", 100, 2 },
-    { "Interface\\MoneyFrame\\UI-CopperIcon", 1, 2 },
-}
-
-function ST.MoneyBox(parent)
-    local m = K.NewFrame("Frame", nil, parent)
-    m:SetSize(220, 30)
-    m.boxes = {}
-    local x = 0
-    for i, coin in ipairs(COINS) do
-        local e = K.NewFrame("EditBox", nil, m, "InputBoxTemplate")
-        local w = coin[3] == 5 and 56 or 30
-        e:SetSize(w, 24)
-        e:SetPoint("LEFT", m, "LEFT", x + 6, 0)
-        e:SetAutoFocus(false)
-        e:SetNumeric(true)
-        e:SetMaxLetters(coin[3])
-        e:SetJustifyH("RIGHT")
-        local icon = m:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(14, 14)
-        icon:SetTexture(coin[1])
-        icon:SetPoint("LEFT", e, "RIGHT", 2, 0)
-        x = x + 6 + w + 18
-        local function Typed()
-            local copper = 0
-            for j, b in ipairs(m.boxes) do copper = copper + (tonumber(b:GetText()) or 0) * COINS[j][2] end
-            ST.Typed(copper)
-        end
-        e:SetScript("OnEnterPressed", function(self)
-            Typed()
-            self:ClearFocus()
-        end)
-        e:SetScript("OnTabPressed", function()
-            local nextBox = m.boxes[i % #COINS + 1]
-            Typed()
-            nextBox:SetFocus()
-        end)
-        e:SetScript("OnEditFocusLost", Typed)
-        m.boxes[i] = e
-    end
-    m:SetWidth(x)
-    function m:Set(copper)
-        for _, b in ipairs(self.boxes) do
-            if b:HasFocus() then return end
-        end
-        copper = math.max(0, math.floor(copper or 0))
-        self.boxes[1]:SetText(math.floor(copper / 10000))
-        self.boxes[2]:SetText(math.floor(copper / 100) % 100)
-        self.boxes[3]:SetText(copper % 100)
-    end
-    m:Hide()
-    return m
-end
-
 -- A price still being typed: taken now (its box let go, ST.Typed)
 local function TakeTyped()
     for _, b in ipairs(left.money.boxes) do b:ClearFocus() end
@@ -434,7 +374,7 @@ function ST.Build(parent)
     left.leftArrow = K.Text(left, 20, KC.focus)
     left.leftArrow:SetPoint("RIGHT", left.price, "LEFT", -8, 0)
     left.leftArrow:SetText("‹")
-    left.money = ST.MoneyBox(left)
+    left.money = BY.MoneyBox(left, function(copper) ST.Typed(copper) end)
     left.money:SetPoint("BOTTOMRIGHT", left.prices, "TOPRIGHT", 0, 3)
     BY.Wheel({ left.prices }, function(dir) ST.StepPrice(-dir, IsShiftKeyDown()) BY.Render() end)
     -- (the lowest and usual prices, up to three lines, under the chart)
@@ -506,18 +446,10 @@ function ST.SetDuration(i)
     S().duration = i
 end
 
--- A price's step: about 1-10 % of it, in a round coin
-local function Step(price)
-    local step = 1
-    while step * 100 <= price do step = step * 10 end
-    if AH.SupportsCopperValues and not AH.SupportsCopperValues() then step = math.max(step, 100) end
-    return step
-end
-
 -- One's own price a step up or down (dir 1 / -1)
 function ST.StepPrice(dir, fast)
     if not (P and P.entry.auction) then return end
-    local step = Step(P.price) * (fast and 10 or 1)
+    local step = A.PriceStep(P.price) * (fast and 10 or 1)
     SetOwn(math.floor((P.price + dir * step) / step + 0.5) * step)
 end
 

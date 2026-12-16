@@ -209,9 +209,15 @@ local dQtyRightButton = BY.ArrowButton(dOwn, dQtyRight, function(fast) StepOwn(1
 
 local dStatus = K.ChatText(detail, 12, KC.warn)
 dStatus:SetJustifyH("CENTER")
-local dRefresh = BY.Button(detail, "Refresh", function() DT.Search() end, 80)
-dRefresh:SetPoint("TOPRIGHT", -12, -12)
-dRefresh:Hide()
+-- (with the mouse: a line of buttons over the item)
+local TOOLS_H = 28
+local dList = BY.Button(detail, "Return to list", function()
+    BY.detailFocus = false
+    BY.Render()
+end, 120)
+dList:SetPoint("TOPLEFT", 12, -10)
+local dWatch = BY.Button(detail, "Watch", function() DT.Press("X", nil, true) end, 90)
+dWatch:SetPoint("TOPRIGHT", -12, -10)
 
 ---------------------------------------------------------------------------
 -- An item: D = { result, info, itemID, commodity, listings, row, pick (a
@@ -1105,6 +1111,13 @@ end
 local function RenderDetail()
     if not D then return end
     if D.deal then return end
+    local top = Mouse() and TOOLS_H or 0
+    dList:SetShown(top > 0 and BY.detailFocus and detail:GetParent() == buyPage)
+    dWatch:SetShown(top > 0)
+    dWatch:SetText(IF.AuctionWatchlist.Has(D.itemID) and "Unwatch" or "Watch")
+    dIcon:SetPoint("TOPLEFT", 16, -14 - top)
+    dChart:SetPoint("TOPLEFT", 10, -66 - top)
+    dChart:SetPoint("TOPRIGHT", -10, -66 - top)
     dChart:SetHeight(ChartHeight())
     -- (gone into on the Buy tab: the faint focus frame)
     dGlow:SetShown(BY.detailFocus and detail:GetParent() == buyPage)
@@ -1179,7 +1192,7 @@ local function RenderDetail()
         if infoBottom and detailBottom then
             room = infoBottom - 22 - detailBottom - bottom
         else
-            room = detail:GetHeight() - (66 + ChartHeight() + 30) - bottom - 22
+            room = detail:GetHeight() - (66 + top + ChartHeight() + 30) - bottom - 22
         end
         -- (the last row needs no gap under it)
         local fit = math.max(1, math.min(AUCTION_ROWS, math.floor((room + 4) / AUCTION_H)))
@@ -1233,10 +1246,6 @@ local function RenderDetail()
     -- (no message: the mouse's way to bigger steps)
     dStatus:SetText(D.message or D.commodity and (D.waiting and "Buying..."
         or Mouse() and "|cff9d917aShift + arrow: by 10|r") or "")
-    dRefresh:SetShown(Mouse())
-    local buying = D.state == "buying"
-    dRefresh:SetText(buying and "Loading..." or "Refresh")
-    dRefresh:SetEnabled(not buying)
     if not D.commodity then ShowBuy() end
 end
 
@@ -1246,7 +1255,7 @@ function DT.Hints()
     local buying = D.state == "buying"
     return Glyph("RT") .. " + " .. Glyph("A") .. (buying and " Buying...   " or " Buy   ")
         .. (D.commodity and (Glyph("DPAD") .. " Amount   ") or (Glyph("DPAD_UD") .. " Auction   "))
-        .. Glyph("X") .. (buying and " Loading...   " or " Refresh   ")
+        .. Glyph("X") .. (IF.AuctionWatchlist.Has(D.itemID) and " Unwatch   " or " Watch   ")
 end
 
 ---------------------------------------------------------------------------
@@ -1385,7 +1394,8 @@ function DetailPress(name, fast, stay)
     -- (anything else pressed while a press waits: that one dropped)
     DT.DropPress()
     if name == "X" then
-        DT.Search()
+        IF.AuctionWatchlist.Toggle(D.itemID)
+        BY.Render()
         return true
     end
     if D.state then return true end

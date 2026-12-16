@@ -36,7 +36,7 @@ the core, **Improved Forever**:
 | `ImprovedForever_Professions` | Beside the profession window, the recipe it shows: its colours on a bar with your skill, the chance of a point, about how many crafts until it turns grey, what its reagents cost (vendor or auction) and what the result brings. |
 | `ImprovedForever_Threat` | A threat meter for your target (you, your pet, your party, off by default), with a warning before you lose or pull the aggro; with Immersion's party cards low, right of them (over the cooldowns when too few would fit after it), else under your target. |
 | `ImprovedForever_Chat` | The chat with the controller: pick a line, then an item or other link in it. |
-| `ImprovedForever_Auction` | The controller auction window, prices over time, tasks, what is listed under a vendor's pay. Other addons read its prices (see Development). |
+| `ImprovedForever_Auction` | The controller auction window, prices over time, tasks, what is listed under a vendor's pay, a watchlist that buys up to your price. Other addons read its prices (see Development). |
 | `ImprovedForever_Junk` | Finds and marks junk, sells it with the vendor's Sell All Junk, destroys it from the bags or the loot window. Formerly Destroy. |
 | `ImprovedForever_Addons` | Every installed addon with the controller: its commands, settings pages and launchers gathered per addon in the panel's Addons tab (`/if addons`): a heading per addon, L1 / R1 to the next one, A runs a command as typed or opens a page or launcher; a window that opens meanwhile gets the controller, the panel waits behind it. |
 | `ImprovedForever_Wiki` | Everything about an item. |

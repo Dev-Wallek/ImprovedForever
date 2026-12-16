@@ -3425,6 +3425,131 @@ local CHECKS = {
         if not ok then error(err, 0) end
         if not ok2 then error(err2, 0) end
     end },
+    -- (the watchlist: the items that are on searched in turn, a press buys one
+    -- item up to its max, without a max nothing)
+    { name = "auction watchlist", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local WL = IF and IF.AuctionWatchlist
+        if not WL then return end
+        local AH = C_AuctionHouse
+        local rig = AuctionRig(true)
+        local DT, BY, A = rig.DT, rig.BY, rig.A
+        local makeKey, db = AH.MakeItemKey, rawget(_G, "ImprovedForeverAuctionDB")
+        local quiet, searchItem = A.Quiet, A.Search
+        AH.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0 } end
+        local kept, copper = db and db.watchlist, AH.SupportsCopperValues
+        AH.SupportsCopperValues = function() return true end
+        ImprovedForeverAuctionDB = db or {}
+        ImprovedForeverAuctionDB.watchlist = nil
+        local ok, err = pcall(function()
+            local page
+            for _, t in ipairs(BY.TABS) do
+                if t.key == "watch" then page = t end
+            end
+            assert(page == WL, "no Watchlist tab")
+            if not page.frame then page.frame = page.Build(CreateFrame("Frame")) end
+            BY.tab = "watch"
+            page.Show()
+            WL.Toggle(-41)
+            WL.Toggle(-42)
+            WL.Toggle(-43)
+            local list = ImprovedForeverAuctionDB.watchlist
+            assert(#list == 3 and WL.Has(-42) and list[1].on and not list[1].max, "not kept in the saved variables")
+            WL.Toggle(-42)
+            assert(#list == 2 and not WL.Has(-42), "not taken off")
+            WL.Toggle(-42)
+            list[2].on = false
+            page.Render()
+            page.Hints()
+            page.MouseHints()
+            -- (in turn, those that are on; one off never; none while the house is busy)
+            local asked = {}
+            A.Search = function(id, commodity, _, fn) asked[#asked + 1] = id end
+            for _ = 1, 4 do
+                rig.now = rig.now + 1
+                page.Update(rig.now)
+            end
+            assert(table.concat(asked, " ") == "-41 -42 -41 -42", "searched: " .. table.concat(asked, " "))
+            A.Quiet = function() return false end
+            page.Update(rig.now + 1)
+            assert(#asked == 4, "searched while the house is busy")
+            A.Quiet, A.Search = quiet, searchItem
+            -- (its listings in: the max starts at the lowest price, a step up or down)
+            rig.rows = { { 1, 100, 5 }, { 2, 150, 4 }, { 3, 300, 9 } }
+            A.Search(-41, true, nil, function() end)
+            rig.answer()
+            page.StickStep(-5)
+            assert(page.FocusedItem() == -41, "not the first one picked: " .. tostring(page.FocusedItem()))
+            rig.calls = {}
+            BY.armed = true
+            page.Press("RT")
+            page.Press("A")
+            assert(rig.sent() == "" and DT.Said():find("Set a max", 1, true), "bought without a max")
+            BY.armed = false
+            page.Press("RIGHT")
+            assert(list[1].max == 100, "the max doesn't start at the lowest: " .. tostring(list[1].max))
+            page.Press("RIGHT")
+            assert(list[1].max == 110, "not a step up: " .. tostring(list[1].max))
+            for _ = 1, 4 do page.Press("RIGHT") end
+            page.Press("A")
+            assert(not list[1].on, "Cross alone doesn't turn it off")
+            page.Press("A")
+            -- (R2 not held: none in front, the round has the house)
+            A.Quiet = function() return false end
+            page.Update(rig.now)
+            page.Update(rig.now + 1)
+            assert(not DT.Get(), "the pick in front without R2")
+            A.Quiet = quiet
+            -- (R2 asks the price ahead, another item searched since or not; Cross buys:
+            -- all at 150 or less, nothing at 300)
+            A.lastQuery = "browse"
+            rig.calls = {}
+            BY.armed = true
+            page.Press("RT")
+            assert(rig.sent() == "StartCommoditiesPurchase:-41:9", "R2: not all up to the max asked for")
+            fire("COMMODITY_PRICE_UPDATED", 122, 5 * 100 + 4 * 150)
+            page.Press("A")
+            assert(rig.sent() == "ConfirmCommoditiesPurchase:-41:9", "Cross: not bought")
+            -- (R2 let go: the item kept till its buy is through)
+            BY.armed = false
+            rig.now = rig.now + 1
+            page.Update(rig.now)
+            assert(DT.Busy(), "the buy's item dropped with R2")
+            fire("COMMODITY_PURCHASE_SUCCEEDED")
+            assert(DT.Said():find("Bought 9", 1, true), tostring(DT.Said()))
+            page.Update(rig.now)
+            assert(not DT.Get(), "the item kept in front with R2 let go")
+            -- (down to none again; X takes it off)
+            for _ = 1, 40 do page.Press("LEFT", true) if not list[1].max then break end end
+            assert(not list[1].max, "the max never back to none")
+            page.Press("X")
+            assert(#list == 2 and not WL.Has(-41), "Square doesn't take it off")
+            assert(page.Press("B") == false, "Circle taken")
+        end)
+        A.Quiet, A.Search, AH.MakeItemKey, AH.SupportsCopperValues = quiet, searchItem, makeKey, copper
+        WL.Hide()
+        rig.restore()
+        ImprovedForeverAuctionDB.watchlist = kept
+        rawset(_G, "ImprovedForeverAuctionDB", db)
+        if not ok then error(err, 0) end
+    end },
+    -- (an item's screen: X puts it on the watchlist and off again, no search sent)
+    { name = "auction watch from the item", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local WL = IF and IF.AuctionWatchlist
+        if not WL then return end
+        local rig = AuctionRig(true)
+        rig.rows = { { 1, 100, 5 } }
+        local ok, err = pcall(function()
+            rig.open()
+            rig.DT.Press("X")
+            assert(WL.Has(-41) and rig.DT.Hints():find("Unwatch", 1, true), "not on the watchlist")
+            rig.DT.Press("X")
+            assert(not WL.Has(-41) and rig.sent() == "", "not off again, or searched")
+        end)
+        rig.restore()
+        if not ok then error(err, 0) end
+    end },
     -- (what a deal list buys at: what A.UnderVendor and the Bargains share take, no copper more)
     { name = "auction deal limits", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction

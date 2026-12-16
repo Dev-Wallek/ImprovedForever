@@ -1,0 +1,498 @@
+-- The auction house window's Watchlist tab (AuctionBuyClassic.lua's window):
+-- items the player picked (Watch on an item's screen, a name typed here,
+-- Shift + click on an item), one row each: searched or not, its lowest
+-- price, the most the player pays for one ("max buy-in"), how many are up
+-- at that or less, and a button that buys them.
+-- While the tab is up the items that are on are searched one after the
+-- other, as fast as the house takes it (the one searched longest ago next).
+-- One press buys one item: all at its max or less, as many as the money
+-- pays, the cheapest first (AuctionDetail.lua's deals, DT.BuyDeal); gear an
+-- auction a press. Without a max nothing is bought.
+-- The list is the account's: ImprovedForeverAuctionDB.watchlist = { { id,
+-- on, max (copper, nil: none) } }, in the order added.
+-- WL.Has(itemID), WL.Toggle(itemID).
+local IF = ImprovedForever
+
+local K = IF.ConfigKit
+local KC = K.C
+local A = IF.Auction
+local AH = C_AuctionHouse
+local BY = IF.AuctionBuy
+local DT = IF.AuctionDetail
+local Glyph, Mouse = BY.Glyph, BY.Mouse
+
+local WL = { key = "watch", label = "Watchlist", icon = "Interface\\Icons\\INV_Misc_Spyglass_03" }
+IF.AuctionWatchlist = WL
+
+local BOX_W = BY.W - 14 - 16
+local ROW_W, ROW_H = BOX_W - 20, 42
+local ROWS_TOP = 84
+local ROWS = math.floor((BY.H - 30 - 36 - ROWS_TOP - 8) / ROW_H)
+-- A row's columns, each one's right edge from the row's right, and its width
+local BUY_X, BUY_W = 8, 170
+local UNITS_X, UNITS_W = BUY_X + BUY_W + 10, 64
+local MAX_X, MAX_W = UNITS_X + UNITS_W + 8, 190
+local LOWEST_X, LOWEST_W = MAX_X + MAX_W + 10, 100
+
+local f, rows, search, money, emptyText, status
+local sel, top = 1, 1
+local lookedAt = {}            -- [itemID] = when its last search was sent
+local editing                  -- the entry whose max is being typed (with the mouse)
+
+---------------------------------------------------------------------------
+-- The list
+---------------------------------------------------------------------------
+local function List()
+    ImprovedForeverAuctionDB = ImprovedForeverAuctionDB or {}
+    local db = ImprovedForeverAuctionDB
+    db.watchlist = db.watchlist or {}
+    return db.watchlist
+end
+
+local function Find(itemID)
+    for i, e in ipairs(List()) do
+        if e.id == itemID then return i end
+    end
+end
+
+function WL.Has(itemID)
+    return Find(itemID) ~= nil
+end
+
+local function Add(itemID)
+    if not Find(itemID) then table.insert(List(), { id = itemID, on = true }) end
+    sel = Find(itemID)
+end
+
+local function Remove(i)
+    table.remove(List(), i)
+    editing = nil
+end
+
+function WL.Toggle(itemID)
+    local i = Find(itemID)
+    if i then Remove(i) else Add(itemID) end
+end
+
+local function Entry()
+    return List()[sel]
+end
+
+-- What the game knows of it (nil: not in yet, it comes with an event)
+local function Info(e)
+    return AH.GetItemKeyInfo(AH.MakeItemKey(e.id))
+end
+
+-- What others list of it, as last searched (nil: not yet): { { unit, count } }
+local function Listed(e)
+    local all = A.Listed(e.id)
+    if not all then return nil end
+    local list = {}
+    for _, l in ipairs(all) do
+        if l.count > l.own then list[#list + 1] = { l.unit, l.count - l.own } end
+    end
+    return list
+end
+
+-- What a press on it buys (A.Cheap): units, cost, how many are that cheap
+local function Cheap(e)
+    local list, info = e.max and Listed(e), Info(e)
+    if not (list and info) then return 0, 0, 0 end
+    return A.Cheap(list, e.max, not info.isCommodity and 1 or nil, GetMoney())
+end
+
+local function Deal(result)
+    local e = result.entry
+    return { limit = function() return e.max end, most = function() end, none = "None at your max or less" }
+end
+
+local function Result(e)
+    return { itemKey = AH.MakeItemKey(e.id), entry = e }
+end
+
+local function Buy(e)
+    if not e.max then return DT.Say("Set a max buy-in first") end
+    local result = Result(e)
+    DT.BuyDeal(result, Deal(result))
+end
+
+---------------------------------------------------------------------------
+-- Changing it
+---------------------------------------------------------------------------
+-- The max a step up or down; none yet: the lowest price now (else the
+-- usual one); under a step: none again
+local function StepMax(e, dir, fast)
+    if not e.max then
+        local list = Listed(e)
+        e.max = list and list[1] and list[1][1] or A.MarketPrice(e.id) or 100
+        e.max = math.max(1, math.floor(e.max))
+        return
+    end
+    local step = A.PriceStep(e.max) * (fast and 10 or 1)
+    local max = math.floor((e.max + dir * step) / step + 0.5) * step
+    e.max = max > 0 and max or nil
+end
+
+local function ToggleAll()
+    local on = true
+    for _, e in ipairs(List()) do
+        if e.on then on = false end
+    end
+    for _, e in ipairs(List()) do e.on = on end
+end
+
+-- What is typed or linked: an item's link or ID joins the list, a name is
+-- looked for in the Buy tab (its Watch adds it)
+local function Typed(text)
+    text = strtrim(text or "")
+    if text == "" then return end
+    search:SetText("")
+    local id = tonumber(text:match("item:(%d+)") or text)
+    if id then
+        Add(id)
+        return BY.Render()
+    end
+    BY.SetTab("buy")
+    BY.searchBox:SetText(text)
+    BY.searchBox.apply(text)
+end
+
+local function Edit(e)
+    -- (another one's typed: taken first)
+    for _, b in ipairs(money.boxes) do b:ClearFocus() end
+    editing = e
+    BY.Render()
+    money.boxes[1]:SetFocus()
+end
+
+---------------------------------------------------------------------------
+-- The page
+---------------------------------------------------------------------------
+local function Column(parent, x, width, size, color)
+    local text = K.ChatText(parent, size, color)
+    text:SetPoint("RIGHT", -x, 0)
+    text:SetWidth(width)
+    text:SetJustifyH("RIGHT")
+    text:SetWordWrap(false)
+    return text
+end
+
+local function MakeRow(box, i)
+    local r = K.NewFrame("Button", nil, box)
+    r:SetSize(ROW_W, ROW_H - 4)
+    r:SetPoint("TOPLEFT", 10, -ROWS_TOP - (i - 1) * ROW_H)
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    if not BY.Atlas(r.bg, "Looting_ItemCard_BG") then r.bg:SetColorTexture(0.1, 0.1, 0.1, 0.8) end
+    r.focus = BY.FocusStroke(r)
+    r.tick = r:CreateTexture(nil, "ARTWORK")
+    r.tick:SetSize(22, 22)
+    r.tick:SetPoint("LEFT", 10, 0)
+    r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
+    r.check = r:CreateTexture(nil, "OVERLAY")
+    r.check:SetAllPoints(r.tick)
+    r.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    r.icon = BY.ItemIcon(r, 28)
+    r.icon:SetPoint("LEFT", 40, 0)
+    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    r.name:SetPoint("LEFT", 78, 0)
+    r.name:SetPoint("RIGHT", -(LOWEST_X + LOWEST_W + 8), 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r.lowest = Column(r, LOWEST_X, LOWEST_W, 13, KC.cream2)
+    r.units = Column(r, UNITS_X, UNITS_W, 13, KC.cream2)
+    -- (no mouse of their own: the row stays the one under it, its click asks which)
+    for part, at in pairs({ max = { MAX_X, MAX_W }, buy = { BUY_X, BUY_W } }) do
+        local b = K.NewFrame("Frame", nil, r)
+        b:SetSize(at[2], 30)
+        b:SetPoint("RIGHT", -at[1], 0)
+        b:EnableMouse(false)
+        BY.SlotArt(b)
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b.text:SetPoint("CENTER")
+        r[part] = b
+    end
+    r:SetScript("OnMouseDown", function(self, button)
+        local e = self.entry
+        if button ~= "LeftButton" or not e or IsModifierKeyDown() then return end
+        sel = self.index
+        DT.DropPress()
+        if self.buy:IsMouseOver() then
+            Buy(e)
+        elseif self.max:IsMouseOver() then
+            return Edit(e)
+        elseif self.tick:IsMouseOver() then
+            e.on = not e.on
+        end
+        BY.Render()
+    end)
+    r:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then BY.MouseUp() end
+    end)
+    BY.Hover(r, function(self)
+        if not self.entry then return false end
+        GameTooltip:SetItemByID(self.entry.id)
+    end)
+    r.watched = true
+    return r
+end
+
+function WL.Build(parent)
+    f = K.NewFrame("Frame", nil, parent)
+    f:SetAllPoints(parent)
+    f:Hide()
+    local box = BY.Panel(f, 0.4)
+    box:SetPoint("TOPLEFT", 14, -30)
+    box:SetPoint("BOTTOMRIGHT", -16, 36)
+
+    local label = K.ChatText(box, 12, KC.dimGold)
+    label:SetPoint("TOPLEFT", 14, -15)
+    label:SetText("Add an item")
+    search = K.NewFrame("EditBox", nil, box, "InputBoxTemplate")
+    search:SetSize(240, 22)
+    search:SetPoint("LEFT", label, "RIGHT", 14, 0)
+    search:SetAutoFocus(false)
+    search.apply = Typed
+    search:SetScript("OnEnterPressed", function(self)
+        local text = self:GetText()
+        self:ClearFocus()
+        Typed(text)
+    end)
+    local how = K.ChatText(box, 11, KC.help)
+    how:SetPoint("LEFT", search, "RIGHT", 12, 0)
+    how:SetPoint("RIGHT", -14, 0)
+    how:SetJustifyH("LEFT")
+    how:SetWordWrap(false)
+    how:SetText("A name opens the search in Buy: Watch there adds it. Shift + click an item adds it at once.")
+    status = K.ChatText(box, 11, KC.help)
+    status:SetPoint("TOPLEFT", 14, -42)
+    status:SetPoint("RIGHT", -14, 0)
+    status:SetJustifyH("LEFT")
+    status:SetWordWrap(false)
+
+    for _, head in ipairs({ { "Lowest now", LOWEST_X, LOWEST_W }, { "Max buy-in, each", MAX_X, MAX_W },
+        { "To buy", UNITS_X, UNITS_W } }) do
+        local text = K.ChatText(box, 11, KC.dimGold)
+        text:SetPoint("TOPRIGHT", -(10 + head[2]), -ROWS_TOP + 18)
+        text:SetWidth(head[3])
+        text:SetJustifyH("RIGHT")
+        text:SetText(head[1])
+    end
+    emptyText = K.ChatText(box, 13, KC.grey)
+    emptyText:SetPoint("CENTER")
+    emptyText:SetText("Nothing watched yet")
+
+    rows = {}
+    for i = 1, ROWS do rows[i] = MakeRow(box, i) end
+    money = BY.MoneyBox(box, function(copper)
+        if editing then editing.max = copper > 0 and copper or nil end
+        BY.Render()
+    end)
+    BY.Wheel({ box, unpack(rows) }, function(dir)
+        top = math.max(1, math.min(math.max(1, #List() - ROWS + 1), top + dir))
+        BY.Render()
+    end)
+    return f
+end
+
+function WL.Show()
+    f:Show()
+end
+
+function WL.Hide()
+    editing = nil
+    f:Hide()
+end
+
+local function Select(i)
+    sel = math.max(1, math.min(i, #List()))
+    if sel < top then top = sel end
+    if sel > top + ROWS - 1 then top = sel - ROWS + 1 end
+end
+
+local function RenderRow(r, e, i)
+    local info = Info(e)
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[info and info.quality or 1]
+    local list = Listed(e)
+    local lowest = list and list[1] and list[1][1]
+    local units, cost, up = Cheap(e)
+    local D = DT.Get()
+    local busy = D and D.deal and DT.Busy() and D.itemID == e.id
+    r.check:SetShown(e.on and true or false)
+    r.icon:SetTexture(info and info.iconFileID or 134400)
+    r.icon.border:SetVertexColor(c and c.r or 0.6, c and c.g or 0.6, c and c.b or 0.6, 0.9)
+    r.name:SetText(info and info.itemName or "...")
+    r.name:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
+    r.lowest:SetText(not e.on and "off" or not list and "..." or lowest and A.Money(lowest) or "none up")
+    local color = e.on and lowest and e.max and lowest <= e.max and { 0.37, 0.83, 0.37 } or KC.cream2
+    r.lowest:SetTextColor(color[1], color[2], color[3])
+    r.max.text:SetText(e.max and A.Money(e.max) or "|cff9d917anone|r")
+    r.max:SetShown(editing ~= e)
+    if editing == e then
+        money:ClearAllPoints()
+        money:SetPoint("CENTER", r.max, "CENTER", 0, 0)
+        money:SetFrameLevel(r:GetFrameLevel() + 5)
+        money:Set(e.max)
+        money:Show()
+    end
+    r.units:SetText(e.on and up > 0 and up or "")
+    r.buy:SetShown(busy or e.on and up > 0)
+    r.buy.text:SetText(busy and "Buying..." or units == 0 and "Not enough money"
+        or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost))
+    if r.buy.text.SetTextScale then
+        r.buy.text:SetTextScale(1)
+        r.buy.text:SetTextScale(math.min(1, (BUY_W - 16) / math.max(1, r.buy.text:GetStringWidth())))
+    end
+    r.buy:SetAlpha((busy or units > 0) and 1 or 0.5)
+    r:SetAlpha(e.on and 1 or 0.6)
+    local fr, fg, fb = BY.FocusColor()
+    r.focus:SetShown(i == sel)
+    r.focus:SetVertexColor(fr, fg, fb)
+end
+
+-- The pick's tooltip beside the window, with the pad
+local function Tip()
+    if Mouse() then return end
+    local e = Entry()
+    if not e or BY.TipsOff() then
+        if GameTooltip:GetOwner() == BY.window then GameTooltip:Hide() end
+        return
+    end
+    GameTooltip:SetOwner(BY.window, "ANCHOR_NONE")
+    BY.PlaceTip()
+    GameTooltip:SetItemByID(e.id)
+    GameTooltip:Show()
+    BY.Compare()
+end
+
+local function RenderStatus()
+    local on, oldest = 0, nil
+    for _, e in ipairs(List()) do
+        local all = e.on and A.Listed(e.id)
+        if e.on then on = on + 1 end
+        if all then oldest = math.min(oldest or all.at, all.at) end
+    end
+    local text = on .. " of " .. #List() .. " searched"
+    if oldest then text = text .. "   ·   prices at most " .. math.ceil(GetTime() - oldest) .. " s old" end
+    status:SetText(DT.Said() or text)
+end
+
+function WL.Render()
+    local list = List()
+    sel = math.max(1, math.min(sel, #list))
+    top = math.max(1, math.min(top, #list - ROWS + 1))
+    emptyText:SetShown(#list == 0)
+    if not (editing and Mouse()) then
+        editing = nil
+        money:Hide()
+    end
+    for i, r in ipairs(rows) do
+        local index = top + i - 1
+        local e = list[index]
+        r.index, r.entry = index, e
+        r:SetShown(e ~= nil)
+        if e then RenderRow(r, e, index) end
+    end
+    RenderStatus()
+    Tip()
+end
+
+function WL.FocusedItem()
+    local e = Entry()
+    return e and e.id
+end
+
+function WL.Hints()
+    return Glyph("RT") .. " + " .. Glyph("A") .. " Buy   " .. Glyph("DPAD_UD") .. " Move   " .. Glyph("DPAD_LR")
+        .. " Max   " .. Glyph("A") .. " On / off   " .. Glyph("Y") .. " All   " .. Glyph("X") .. " Remove   "
+        .. Glyph("BACK") .. " Add   " .. Glyph("B") .. " Close"
+end
+
+function WL.MouseHints()
+    local e = Entry()
+    return { { "All on / off", function() ToggleAll() BY.Render() end },
+        e and { "Remove", function() Remove(sel) BY.Render() end } or nil }
+end
+
+function WL.StickStep(dir)
+    Select(sel + dir)
+    BY.Render()
+end
+
+function WL.Press(name, fast)
+    if name == "B" then return false end
+    local e = Entry()
+    if name == "BACK" then
+        BY.TypeInto(search, "")
+        return true
+    end
+    if not e then return true end
+    if name == "UP" or name == "DOWN" then
+        Select(sel + (name == "DOWN" and 1 or -1) * (fast and 5 or 1))
+    elseif name == "LEFT" or name == "RIGHT" then
+        StepMax(e, name == "RIGHT" and 1 or -1, fast)
+    elseif name == "RT" then
+        -- (held for Cross: the house kept free, a commodity's price asked ahead)
+        if e.on and Cheap(e) > 0 and not DT.Busy() then
+            local result = Result(e)
+            DT.OpenDeal(result, Deal(result))
+            DT.Press("RT")
+        end
+    elseif name == "A" and BY.armed then
+        Buy(e)
+    elseif name == "A" then
+        e.on = not e.on
+    elseif name == "X" then
+        Remove(sel)
+    elseif name == "Y" then
+        ToggleAll()
+    end
+    BY.Render()
+    return true
+end
+
+---------------------------------------------------------------------------
+-- The searches: the row about to be bought from in front (the mouse on one
+-- with something to buy, the pad's pick with R2 held), the others in turn
+---------------------------------------------------------------------------
+local function Next()
+    local best
+    for _, e in ipairs(List()) do
+        if e.on and Info(e) and (not best or (lookedAt[e.id] or 0) < (lookedAt[best.id] or 0)) then best = e end
+    end
+    return best
+end
+
+function WL.Update(now)
+    if editing then
+        local typing = false
+        for _, b in ipairs(money.boxes) do typing = typing or b:HasFocus() end
+        if not typing then
+            editing = nil
+            BY.Render()
+        end
+    end
+    local e
+    if not Mouse() then
+        e = BY.armed and Entry()
+    elseif BY.Hovering() and BY.hover.watched then
+        e = BY.hover.entry
+    end
+    BY.InFront(e and e.on and Cheap(e) > 0 and Result(e) or nil, Deal, now)
+    e = A.Quiet() and Next()
+    if not e then return end
+    local commodity = Info(e).isCommodity
+    lookedAt[e.id], BY.backAt = now, now
+    A.Search(e.id, commodity, nil, function() BY.Render() end, not commodity and AH.MakeItemKey(e.id) or nil)
+end
+
+if HandleModifiedItemClick then
+    hooksecurefunc("HandleModifiedItemClick", function(link)
+        local id = f and f:IsVisible() and IsShiftKeyDown() and type(link) == "string" and link:match("item:(%d+)")
+        if not id then return end
+        Add(tonumber(id))
+        BY.Render()
+    end)
+end
+
+BY.AddPage(WL)

@@ -19,6 +19,7 @@ AuctionChart.lua
 AuctionConfirm.lua
 AuctionBuyClassic.lua
 AuctionDetail.lua
+AuctionWatchlist.lua
 AuctionSellClassic.lua
 AuctionSales.lua
 AuctionOwnedClassic.lua

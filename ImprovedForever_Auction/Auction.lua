@@ -812,6 +812,14 @@ function A.VendorLimit(itemID)
     return math.min(sell - 1, math.floor(sell * 100 / (100 + A.Settings().belowPct)))
 end
 
+-- A price's step: about 1-10 % of it, in a round coin
+function A.PriceStep(price)
+    local step = 1
+    while step * 100 <= price do step = step * 10 end
+    if AH.SupportsCopperValues and not AH.SupportsCopperValues() then step = math.max(step, 100) end
+    return step
+end
+
 -- What one press on a deal buys of { { unit, count } }, the cheapest first:
 -- at limit a unit or less, most units (nil: all), as many as money pays.
 -- Units, what they cost, how many are up at the limit or less

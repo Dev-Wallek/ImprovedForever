@@ -3,7 +3,7 @@
 -- are tabs down its right, as the character window's (the right stick
 -- up / down):
 -- Buy (this file), Sell (AuctionSellClassic.lua), Auctions (AuctionOwnedClassic.lua),
--- Tasks (AuctionTasksClassic.lua), Settings (AuctionSettings.lua).
+-- Tasks (AuctionTasksClassic.lua), Watchlist (AuctionWatchlist.lua), Settings (AuctionSettings.lua).
 -- Buy: three levels of category (the game's own, AuctionCategories): the
 -- main ones down the left (the left stick up / down), the second along
 -- the top (L1 / R1), the third under it (L2, round and round), "All" first in each.
@@ -217,6 +217,64 @@ function BY.NumberBox(parent, width, onSet)
     e:SetScript("OnEditFocusLost", Set)
     e:Hide()
     return e
+end
+
+-- A price typed with the keyboard (with the mouse): gold, silver and
+-- copper boxes, each its coin after it: onTyped(copper), box:Set(copper)
+local COINS = {
+    { "Interface\\MoneyFrame\\UI-GoldIcon", 10000, 5 },
+    { "Interface\\MoneyFrame\\UI-SilverIcon", 100, 2 },
+    { "Interface\\MoneyFrame\\UI-CopperIcon", 1, 2 },
+}
+
+function BY.MoneyBox(parent, onTyped)
+    local m = K.NewFrame("Frame", nil, parent)
+    m:SetSize(220, 30)
+    m.boxes = {}
+    local x = 0
+    for i, coin in ipairs(COINS) do
+        local e = K.NewFrame("EditBox", nil, m, "InputBoxTemplate")
+        local w = coin[3] == 5 and 56 or 30
+        e:SetSize(w, 24)
+        e:SetPoint("LEFT", m, "LEFT", x + 6, 0)
+        e:SetAutoFocus(false)
+        e:SetNumeric(true)
+        e:SetMaxLetters(coin[3])
+        e:SetJustifyH("RIGHT")
+        local icon = m:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(14, 14)
+        icon:SetTexture(coin[1])
+        icon:SetPoint("LEFT", e, "RIGHT", 2, 0)
+        x = x + 6 + w + 18
+        local function Typed()
+            local copper = 0
+            for j, b in ipairs(m.boxes) do copper = copper + (tonumber(b:GetText()) or 0) * COINS[j][2] end
+            onTyped(copper)
+        end
+        e:SetScript("OnEnterPressed", function(self)
+            Typed()
+            self:ClearFocus()
+        end)
+        e:SetScript("OnTabPressed", function()
+            local nextBox = m.boxes[i % #COINS + 1]
+            Typed()
+            nextBox:SetFocus()
+        end)
+        e:SetScript("OnEditFocusLost", Typed)
+        m.boxes[i] = e
+    end
+    m:SetWidth(x)
+    function m:Set(copper)
+        for _, b in ipairs(self.boxes) do
+            if b:HasFocus() then return end
+        end
+        copper = math.max(0, math.floor(copper or 0))
+        self.boxes[1]:SetText(math.floor(copper / 10000))
+        self.boxes[2]:SetText(math.floor(copper / 100) % 100)
+        self.boxes[3]:SetText(copper % 100)
+    end
+    m:Hide()
+    return m
 end
 
 local Panel, FocusStroke = IF.UI.Panel, IF.UI.FocusStroke
@@ -1538,20 +1596,12 @@ local function Prefetch(now)
     end, itemKey)
 end
 
--- In a deal list the row in front (the mouse's, the pad's pick) looked up
--- without its screen and kept live, so a press buys at once (DT.OpenDeal);
--- none with the mouse off the rows: the house's browse goes at full pace
-local function Front(now)
+-- A deal's row in front looked up without its screen and kept live, so a
+-- press buys at once (DT.OpenDeal); result nil: none. deal(result): its limit
+function BY.InFront(result, deal, now)
     local D = Item()
     if D and not D.deal then return DT().Close() end
     if DT().Busy() then return end
-    local row = BY.hover
-    local result
-    if not Mouse() then
-        result = BY.results[BY.index]
-    elseif BY.Hovering() and row.listed then
-        result = BY.results[row.index]
-    end
     if not result then
         BY.previewOn = nil
         if D then DT().Close() end
@@ -1561,7 +1611,20 @@ local function Front(now)
     if D and KeyString(D.result.itemKey) == key then return end
     if BY.previewOn ~= key then BY.previewOn, BY.previewSince = key, now end
     if now - BY.previewSince < DEAL_AFTER then return end
-    DT().OpenDeal(result, DealOf(result))
+    DT().OpenDeal(result, deal(result))
+end
+
+-- In a deal list: the mouse's row, the pad's pick; none with the mouse off
+-- the rows (the house's browse goes at full pace)
+local function Front(now)
+    local row = BY.hover
+    local result
+    if not Mouse() then
+        result = BY.results[BY.index]
+    elseif BY.Hovering() and row.listed then
+        result = BY.results[row.index]
+    end
+    BY.InFront(result, DealOf, now)
 end
 
 -- Where the item's screen goes on the Buy tab: beside the list
