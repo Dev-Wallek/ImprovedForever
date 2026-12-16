@@ -4268,6 +4268,57 @@ local CHECKS = {
         settings.nameplateQuestMark, _G.issecretvalue, _G.C_NamePlate, C_QuestLog.UnitIsRelatedToActiveQuest = unpack(saved, 1, 4)
         if not ok then error(e, 0) end
     end },
+    -- (S-193: "Keep for quests to come": on keeps an item for a quest not taken yet, off judges it as any, its note stays)
+    { name = "item verdict: a quest still to come", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local IV, GD = IF and IF.ItemValue, IF and IF.GameData
+        if not (IV and IV.Judge and IV.Settings and GD) then return end
+        local starts, open, inLog = nil, true, false
+        local saved = { GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, C_Container.GetContainerItemInfo,
+            C_Item.GetItemInfo, C_QuestLog.GetLogIndexForQuestID, GameTooltip.GetOwner, GameTooltip.AddLine,
+            IV.Settings().keepFutureQuests }
+        local lines = {}
+        local ok, e = pcall(function()
+            GD.ItemQuests = function() return starts, { 77 } end
+            GD.QuestOpen = function() return open end
+            GD.SoldByVendor = function() return false end
+            C_Container.GetContainerItemInfo = function()
+                return { itemID = 5, stackCount = 1, isBound = false, quality = 1, hyperlink = "|Hitem:5|h[Fang]|h" }
+            end
+            C_Item.GetItemInfo = function() return "Fang", "|Hitem:5|h[Fang]|h", 1, 1, 1, nil, nil, nil, "", nil, 100, 0, 0, 0 end
+            C_QuestLog.GetLogIndexForQuestID = function() return inLog and 1 or nil end
+            local owner = { GetBagID = function() return 0 end, GetID = function() return 1 end }
+            GameTooltip.GetOwner = function() return owner end
+            GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+            local function judge()
+                IV.Changed()
+                return IV.Judge(0, 1)
+            end
+            local function tip()
+                lines = {}
+                for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 5 }) end
+                return lines[#lines]
+            end
+            IV.Settings().keepFutureQuests = true
+            local on = judge()
+            assert(on and on.verdict == "keep" and on.tag == "Quest", "switch on: a quest to come keeps the item ")
+            assert(on.quest and tip() == on.quest, "switch on: the tooltip names the quest")
+            IV.Settings().keepFutureQuests = false
+            local off = judge()
+            assert(off.verdict ~= "keep" and off.tag ~= "Quest", "switch off: the item is judged as any")
+            assert(off.why:sub(-#off.quest - 1) == off.quest .. ")", "switch off: the reason ends with the quest")
+            assert(off.quest == on.quest and tip() == off.quest, "switch off: the tooltip still names the quest")
+            inLog = true
+            assert(judge().verdict == "keep", "switch off: a quest in the log still keeps the item")
+            inLog, starts = false, 77
+            assert(judge().verdict == "keep", "switch off: an item that starts a quest is still kept")
+        end)
+        GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, C_Container.GetContainerItemInfo = unpack(saved, 1, 4)
+        C_Item.GetItemInfo, C_QuestLog.GetLogIndexForQuestID = saved[5], saved[6]
+        GameTooltip.GetOwner, GameTooltip.AddLine, IV.Settings().keepFutureQuests = saved[7], saved[8], saved[9]
+        IV.Changed()
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)
     { name = "B.InGame with the settings panel open", fn = function()
         local IF = rawget(_G, "ImprovedForever")
