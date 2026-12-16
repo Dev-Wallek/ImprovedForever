@@ -3036,43 +3036,6 @@ local CHECKS = {
                     assert(rig.sent() == "CancelCommoditiesPurchase" and not D.state, "Don't buy did not drop it")
                 end
             end
-            -- (an unanswered request survives a dropped message: its answer is not the next one's)
-            D = setup()
-            DT.Press("RT")
-            rig.sent()
-            fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
-            DT.Press("RIGHT")
-            assert(D.qty == 6 and rig.sent() == "", "a second request after a drop")
-            -- (a search with the buy's request out keeps it asked)
-            D = setup()
-            DT.Press("A")
-            rig.sent()
-            DT.Search()
-            rig.answer()
-            rig.sent()
-            DT.Press("RIGHT")
-            assert(rig.sent() == "", "a second request after a search")
-            fire("COMMODITY_PRICE_UPDATED", 18, 90)
-            assert(D.ahead.total == 90 and D.ahead.qty == 5, "the answer lost")
-            -- (a second press while the request is out keeps the plan)
-            D = setup()
-            rig.now = rig.now + 5
-            rig.poll()
-            DT.Press("A")
-            rig.sent()
-            local plan = D.plan
-            rig.rows = { { 601, 40, 12 } }
-            rig.answer()
-            assert(D.state == "quote" and D.listings[1].unit == 40, "the refresh did not come in")
-            DT.Press("A")
-            assert(D.plan == plan, "a second press raised the plan")
-            -- (the answer arriving under the jump question is kept)
-            D = setup()
-            DT.Press("RT")
-            rig.sent()
-            D.state = "ask"
-            fire("COMMODITY_PRICE_UPDATED", 18, 90)
-            assert(D.ahead and D.ahead.total == 90, "the answer under the question lost")
         end)
         rig.restore()
         if not ok then error(err, 0) end

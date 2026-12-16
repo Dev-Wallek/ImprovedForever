@@ -315,16 +315,9 @@ local function Listings(itemID, listings)
         end
         if new then D.offerAt = now end
         -- (what was shown before, for a price jump just before a press: kept
-        -- while answers that change something come within JUMP of each
-        -- other, its time that of the last change)
-        local changed = #listings ~= #D.listings
-        for i, l in ipairs(listings) do
-            local o = D.listings[i]
-            if not changed and not (o and o.unit == l.unit and o.count == l.count and o.own == l.own) then changed = true end
-        end
-        if D.was and now - D.was.at < JUMP then
-            if changed then D.was.at = now end
-        else
+        -- for JUMP, so an answer without a change doesn't wipe it; answers
+        -- closer than JUMP apart shorten it)
+        if not (D.was and now - D.was.at < JUMP) then
             local rows = {}
             for i, l in ipairs(D.listings) do rows[i] = { unit = l.unit, count = l.count, own = l.own } end
             D.was = { at = now, listings = rows, price = picked and (picked.total or picked.unit * picked.count) }
@@ -367,8 +360,6 @@ end
 
 function DT.Search()
     if not D then return end
-    -- (a price asked and unanswered stays asked: its answer must not pass for the next one's)
-    if D.state == "quote" then D.ahead, D.buyOnQuote = { qty = D.qty, at = GetTime() }, nil end
     D.searching, D.state, D.message = true, nil, nil
     local itemID = D.itemID
     A.Search(itemID, D.commodity, nil, function(listings) Listings(itemID, listings) end,
@@ -567,7 +558,7 @@ end
 -- Another button picked (own: one's own amount, set too); not while a buy
 -- is under way: it is of the amount pressed
 function SetPick(pick, own)
-    if D.state or D.holdStart then return end
+    if D.state then return end
     D.pick, D.own, D.message = pick, math.max(1, own or D.own), nil
     SetQty()
 end
@@ -591,7 +582,7 @@ DT.BelowVendorShown = BelowVendorShown
 -- A commodity's price asked of the server (a hardware event's: a press
 -- or its release); dearer than D.plan, it isn't bought
 local function AskPrice()
-    D.state, D.quote, D.buyingAt = "quote", nil, GetTime()
+    D.state, D.quote = "quote", nil
     AH.StartCommoditiesPurchase(D.itemID, D.qty, math.ceil(D.plan / D.qty))
     Log("buy: price asked", D.itemID, D.qty, D.plan)
 end
@@ -665,7 +656,7 @@ local function Buy()
             return false
         elseif a and a.total == nil then
             -- (the price asked ahead for this amount is this buy's: its answer buys)
-            D.state, D.quote, D.buyOnQuote, D.message, D.buyingAt = "quote", nil, true, "Buying...", a.at
+            D.state, D.quote, D.buyOnQuote, D.message = "quote", nil, true, "Buying..."
         elseif a and a.total and a.qty == D.qty and not QuoteRanOut() and a.total <= D.plan then
             D.state, D.quote = "confirm", { unit = math.ceil(a.total / D.qty), total = a.total }
             ConfirmQuote()
@@ -770,8 +761,7 @@ local function BuyStart()
             D.message = "Not enough money"
             return BY.Render()
         end
-        -- (a price already asked keeps the plan it was asked with)
-        if D.state == nil then D.plan = total end
+        if D.state ~= "confirm" then D.plan = total end
     else
         local auction = Auctions()[D.row]
         if not auction then return end
@@ -962,11 +952,6 @@ function MouseBuy(pick)
     -- (an amount being typed: taken)
     dQtyEdit:ClearFocus()
     if D.state then return end
-    -- (a press waiting from the pad: this click is another)
-    if D.holdStart then
-        EndPress()
-        DropQuote()
-    end
     if detail:GetParent() == buyPage then BY.detailFocus = true end
     if pick then SetPick(pick) end
     BuyStart()
@@ -1240,16 +1225,7 @@ function DT.Update(now)
         BY.Render()
     end
     -- (a price asked ahead and never answered: forgotten)
-    -- (cancelled, so no late answer passes for the next request's)
-    if D.ahead and not D.ahead.total and now - D.ahead.at > BUY_TIMEOUT then
-        D.ahead = nil
-        if AH.CancelCommoditiesPurchase then AH.CancelCommoditiesPurchase() end
-    end
-    if D.state == "quote" and now - (D.buyingAt or now) > BUY_TIMEOUT then
-        DropQuote()
-        EndPress()
-        D.message = "No answer from the auction house: press again"
-    end
+    if D.ahead and not D.ahead.total and now - D.ahead.at > BUY_TIMEOUT then D.ahead = nil end
     if D.state == "confirm" and D.buyOnQuote and A.Takes() then ConfirmQuote() end
     if D.afterBrowse and now - D.afterBrowse > 5 then DT.AfterBrowse(true) end
     local ready = BuyReady()
@@ -1375,7 +1351,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "COMMODITY_PRICE_UPDATED" then
         local unit, total = ...
-        if D and (D.state == nil or D.state == "ask") and D.ahead and not D.ahead.total then
+        if D and D.state == nil and D.ahead and not D.ahead.total then
             D.ahead.total = total
         elseif D and D.state == "quote" then
             if D.plan and total > D.plan then
@@ -1426,6 +1402,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         -- The event doesn't say which message: a bid counts as dropped only
         -- right after it went, a later drop is another's, the bid's answer awaited)
         local justBid = D and D.state == "buying" and GetTime() - (D.buyingAt or 0) < DROP_WINDOW
+        if D and D.ahead and not D.ahead.total then D.ahead = nil end
         if D and (justBid or D.state == "quote") then
             Log("buy: dropped", D.itemID, D.state)
             D.state, D.quote, D.buyOnQuote, D.message = nil, nil, nil, BUSY
