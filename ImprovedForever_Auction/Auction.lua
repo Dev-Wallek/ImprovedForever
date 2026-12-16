@@ -1318,6 +1318,8 @@ end
 -- player's own auctions) go only while A.Quiet(): free, no buy under
 -- way or about to be (A.buying, the item screen's), no search waiting or
 -- unanswered. So a buy goes first, then a search, then the background.
+-- With an item's screen in front (A.focused) only its own refresh (live)
+-- goes: the rest waits for the focus to move on.
 ---------------------------------------------------------------------------
 local queued   -- a message waits in the client's queue
 
@@ -1331,8 +1333,10 @@ end
 
 A.buying = function() return false end
 
-function A.Quiet()
-    return A.IsOpen() and A.Free() and not A.buying() and not search
+A.focused = function() return false end
+
+function A.Quiet(live)
+    return A.IsOpen() and A.Free() and not A.buying() and not search and (live or not A.focused())
 end
 
 local function Send()
@@ -1534,7 +1538,7 @@ end
 
 local function WatchTick(now)
     local w = watch
-    if not w or not A.Quiet() or (w.paused and w.paused()) then return end
+    if not w or not A.Quiet(true) or (w.paused and w.paused()) then return end
     if now - (w.last or 0) < REFRESH_EVERY then return end
     w.last = now
     A.Search(w.itemID, w.commodity, w.itemLevel, function(listings)

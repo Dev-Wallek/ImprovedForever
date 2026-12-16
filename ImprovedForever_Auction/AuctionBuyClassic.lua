@@ -16,14 +16,14 @@
 -- game's green arrow or only them, Upgrades.lua; sort); those in use stand
 -- over the list. Beside the
 -- list the picked item's screen (a moment after it is picked, by the pad
--- or the mouse over it; its prices searched again while it is up,
--- A.Watch): its price chart (AuctionChart.lua), and for goods sold by
+-- or a click; its prices searched again while it is up,
+-- A.Watch; an item opened has the house to itself): its price chart (AuctionChart.lua), and for goods sold by
 -- the unit (commodities) a button an amount with its cost, for the rest
 -- its auctions one by one. Cross goes into it; there R2 held + Cross buys
 -- (Cross alone never; with the mouse a click on the button);
 -- a commodity dearer than its listings said is never bought; the
 -- categories' buttons still change them. In "Below vendor price" R2 + Cross
--- on a row (a click) buys from its cheapest while under a vendor's pay
+-- on a row (a click on the picked row) buys from its cheapest while under a vendor's pay
 -- (left / right: how many, as on its screen beside it), and
 -- nothing at or over a vendor's pay is bought there. Select
 -- searches. Circle comes
@@ -461,20 +461,20 @@ for i = 1, LIST_ROWS do
     local r = ItemRow(content, SIDE_LIST_W, LIST_H - 4, NAME_ROOM)
     r:SetPoint("TOPLEFT", listTop, "TOPLEFT", 0, -(i - 1) * LIST_H)
     r:SetScript("OnClick", function(self)
-        if not self.index then return end
+        local result = self.index and BY.results[self.index]
+        if not result then return end
+        -- (in "Below vendor price" a click on the picked row, its screen up, buys:
+        -- pressed and let go at once; any other click only opens it)
+        local D = Item()
+        local buys = DT().BelowVendorShown() and self.index == BY.index
+            and D and BY.KeyString(D.result.itemKey) == BY.KeyString(result.itemKey)
         BY.index = self.index
-        -- (back in the list: the item's screen follows the row picked)
-        BY.detailFocus = false
-        -- (in "Below vendor price" a click buys: pressed and let go at once)
-        if DT().BelowVendorShown() then return DT().QuickBuy(BY.results[self.index], true) end
-        BY.Render()
-    end)
-    -- (the mouse on a row picks it, as the pad's: its screen beside, its prices live)
-    r:HookScript("OnEnter", function(self)
-        if Mouse() and self.index and self.index ~= BY.index and not BY.detailFocus then
-            BY.index = self.index
-            BY.Render()
+        if buys then
+            DT().QuickBuy(result, true)
+            BY.detailFocus = Item() ~= nil
+            return BY.Render()
         end
+        BY.OpenPicked()
     end)
     listRows[i] = r
 end
@@ -920,6 +920,12 @@ local function SendQuery()
         BY.queryWaiting = true
         return
     end
+    -- (an item in front has the house: held till the focus moves on, only
+    -- its reload after a buy goes)
+    if A.focused() and not (Item() and Item().afterBrowse) then
+        BY.queryWaiting, BY.searching = true, false
+        return
+    end
     BY.queryWaiting = false
     local ours = OursShown()
     if ours then
@@ -967,6 +973,8 @@ end
 
 -- After the categories settle; keep: the same list again (after buying), its place kept
 function BY.Query(keep)
+    -- (a list asked for: the item's screen gives the house up)
+    if not keep then BY.detailFocus = false end
     BY.browseSent = false
     if not keep then BY.results, BY.allResults, BY.index, BY.top = {}, {}, 1, 1 end
     BY.searching = true
@@ -984,7 +992,6 @@ function BY.SetMain(i)
     if Searching() then EndSearch() end
     BY.main = (i - 1) % n + 1
     BY.sub, BY.subsub = 1, 1
-    BY.detailFocus = false
     BY.Query()
 end
 
@@ -1107,7 +1114,7 @@ local function ResultsIn()
     BY.searching = false
     -- Only upgrades, and few among what came: the rest asked for
     if S().buyUpgrades == "only" and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
-        and not AH.HasFullBrowseResults() then
+        and not AH.HasFullBrowseResults() and not A.focused() then
         A.Log("send browse more (upgrades)")
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
@@ -1434,7 +1441,7 @@ local function Prefetch(now)
         BY.restingOn, BY.restingSince = key, now
         return
     end
-    if prefetched[key] or now - BY.restingSince < PREFETCH_AFTER then return end
+    if prefetched[key] or now - BY.restingSince < PREFETCH_AFTER or not A.Quiet() then return end
     local info = KeyInfo(result)
     if not info or info.isCommodity or not info.isEquipment then return end
     prefetched[key] = true
@@ -1861,6 +1868,7 @@ end
 
 -- The list asked for again; one of ours: the whole house browsed again
 function BY.Refresh()
+    BY.detailFocus = false
     BY.swept = false
     BY.Query(true)
 end
@@ -1868,7 +1876,6 @@ end
 -- A filter changed: the list at once
 local function FiltersChanged()
     PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
-    BY.detailFocus = false
     BY.Query()
 end
 
@@ -1903,6 +1910,20 @@ drawer:SetScript("OnHide", function()
     if buyPage:IsVisible() then BY.Render() end
 end)
 IF.Focus.EscapeClose(drawer)
+
+-- The picked row's item screen opened (another's closed) and given the pad's
+-- focus: the pad's Cross, the mouse's click
+function BY.OpenPicked()
+    local result = BY.results[BY.index]
+    if not result then return end
+    local D = Item()
+    if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
+        if D then DT().Close() end
+        DT().OpenResult(result)
+    end
+    BY.detailFocus = Item() ~= nil
+    BY.Render()
+end
 
 function BY.Press(name, fast)
     -- (the search's keyboard up: its presses, none ours)
@@ -1971,12 +1992,7 @@ function BY.Press(name, fast)
         local result = BY.results[BY.index]
         if not result then return end
         if BY.armed and DT().BelowVendorShown() then return DT().QuickBuy(result) end
-        if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
-            if D then DT().Close() end
-            DT().OpenResult(result)
-        end
-        BY.detailFocus = Item() ~= nil
-        return BY.Render()
+        return BY.OpenPicked()
     elseif name == "BACK" then
         return BY.Search()
     elseif name == "X" then
@@ -2183,6 +2199,8 @@ win:SetScript("OnUpdate", function()
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end
+    -- (a list search held for the focus: sent when it moves on)
+    if BY.queryWaiting then SendQuery() end
     ShowStatus()
     local held = BY.held
     if held and now >= held.next then

@@ -327,7 +327,8 @@ local function Watch()
     d.watch = A.Watch({ itemID = d.itemID, commodity = d.commodity, itemKey = not d.commodity and d.result.itemKey or nil,
         fn = function(listings) Listings(d.itemID, listings) end,
         paused = function()
-            return D ~= d or d.searching or BY.searching or BY.queryWaiting or BY.sweeping
+            -- (the item in front has the house: the list's own waits don't hold it)
+            return D ~= d or d.searching or (not A.focused() and (BY.searching or BY.queryWaiting or BY.sweeping))
                 or BY.typing or not win:IsShown() or IF.AuctionConfirm.IsShown()
         end })
 end
@@ -824,6 +825,7 @@ end
 local function DetailActive()
     return BY.detailFocus or detail:GetParent() ~= buyPage
 end
+A.focused = function() return D ~= nil and DetailActive() end
 
 -- A commodity's buttons: each amount, what it costs in all; the pad's
 -- pick lit (in "Below vendor price" from the list too, dimmed)

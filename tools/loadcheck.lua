@@ -2062,6 +2062,198 @@ local CHECKS = {
         AH.IsThrottledMessageSystemReady, AH.SendSearchQuery, A.IsOpen = unpack(saved)
         if not ok then error(err, 0) end
     end },
+    -- (an item's screen in front: only its own refresh goes; the rest waits for the focus to move on)
+    { name = "auction item in front has the house", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local DT, BY, A = IF and IF.AuctionDetail, IF and IF.AuctionBuy, IF and IF.Auction
+        if not (DT and BY and A) then return end
+        local AH = C_AuctionHouse
+        local key, other = { itemID = -21, itemLevel = 0, itemSuffix = 0 }, { itemID = -22, itemLevel = 0, itemSuffix = 0 }
+        local names = { "IsThrottledMessageSystemReady", "GetItemKeyInfo", "HasFullItemSearchResults",
+            "GetNumItemSearchResults", "GetItemSearchResultInfo", "SendSearchQuery", "SendSellSearchQuery",
+            "SendBrowseQuery", "RequestMoreBrowseResults", "QueryOwnedAuctions" }
+        local saved, sent = {}, {}
+        for _, n in ipairs(names) do saved[n] = AH[n] end
+        for _, n in ipairs({ "SendSearchQuery", "SendSellSearchQuery", "SendBrowseQuery", "RequestMoreBrowseResults",
+            "QueryOwnedAuctions" }) do
+            AH[n] = function() sent[#sent + 1] = n end
+        end
+        AH.IsThrottledMessageSystemReady = function() return true end
+        AH.GetItemKeyInfo = function() return { isCommodity = false, isEquipment = true, itemName = "Test", quality = 1 } end
+        AH.HasFullItemSearchResults = function() return true end
+        AH.GetNumItemSearchResults = function() return 1 end
+        AH.GetItemSearchResultInfo = function()
+            return { buyoutAmount = 50, quantity = 1, auctionID = 321, itemKey = key }
+        end
+        local poller
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnUpdate
+            for i = 1, 20 do
+                if fn and debug.getupvalue(fn, i) == "WatchTick" then poller = fn end
+            end
+        end
+        assert(poller, "the live refresh's poller not found")
+        -- (the screen's frame, which the stand-in leaves outside the Buy page: SetParent does nothing)
+        local detail
+        for i = 1, 40 do
+            local n, v = debug.getupvalue(DT.Home, i)
+            if n == "detail" then detail = v end
+        end
+        assert(detail, "the item screen's frame not found")
+        local detailParent = detail.__parent
+        detail.__parent = BY.buyPage
+        local getTime0, isOpen, cats, shown = GetTime, A.IsOpen, rawget(_G, "AuctionCategories"), BY.window.__shown
+        local openResult = DT.OpenResult
+        local keep = { BY.main, BY.search, BY.tab, BY.swept, BY.IsShown }
+        local now = 1000
+        GetTime = function() return now end
+        A.IsOpen = function() return true end
+        BY.window:Show()
+        rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+        BY.main, BY.search, BY.tab, BY.swept = 2, "", "buy", true
+        local function window() BY.window:GetScript("OnUpdate")(BY.window, 0.1) end
+        local function clear(want, what)
+            assert(table.concat(sent, " ") == want, what .. ": " .. table.concat(sent, " "))
+            sent = {}
+        end
+        -- (a search of the poller's timed out: nothing pending)
+        local function settle()
+            now = now + 10
+            poller()
+        end
+        local ok, err = pcall(function()
+            DT.OpenResult({ itemKey = key })
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            local D = DT.Get()
+            assert(D and #D.listings == 1, "the item's listings not in")
+            -- (its opening keeps the house a moment: past it)
+            now = now + 10
+            sent = {}
+            BY.detailFocus = true
+            assert(A.focused(), "an open item has no focus")
+            assert(not A.Quiet() and A.Quiet(true), "the focus does not hold the background only")
+            BY.toCheck, BY.sweeping, BY.sweepMore, BY.queryWaiting = { { itemKey = other } }, true, true, true
+            assert(not D.watch.paused(), "the list's waits stop the focused item's refresh")
+            window()
+            poller()
+            clear("SendSearchQuery", "with the focus: only the item's refresh")
+            assert(BY.toCheck[1] and BY.sweepMore and BY.queryWaiting, "the focus let a waiting one go")
+            settle()
+            sent = {}
+            BY.toCheck = {}
+            window()
+            clear("", "the house's browse with the focus")
+            -- (its reload after a buy goes)
+            D.afterBrowse = now
+            BY.window:GetScript("OnUpdate")(BY.window, 0.1)
+            D.afterBrowse = nil
+            assert(not BY.queryWaiting, "the list's search after a buy held")
+            -- (no focus: each goes, one at a time)
+            BY.detailFocus = false
+            settle()
+            sent = {}
+            assert(not A.focused(), "the focus stays")
+            assert(A.Quiet(), "not quiet: a search pending")
+            BY.toCheck, BY.sweeping, BY.sweepMore, BY.queryWaiting = { { itemKey = other } }, false, false, false
+            window()
+            clear("SendSearchQuery", "an offer check without the focus")
+            settle()
+            BY.sweepMore = true
+            window()
+            clear("RequestMoreBrowseResults", "the house's browse without the focus")
+            BY.queryWaiting = true
+            window()
+            assert(not BY.queryWaiting, "the list's search held without the focus")
+            -- (a search pending, no item open: no preload; the list's own preview opens nothing here)
+            DT.Close(true)
+            DT.OpenResult = function() end
+            BY.results, BY.index, BY.searching, BY.restingOn =
+                { { itemKey = other, minPrice = 50, totalQuantity = 1 } }, 1, false, nil
+            A.Search(-23, true, nil, function() end)
+            sent = {}
+            window()
+            now = now + 1
+            window()
+            clear("", "a preload behind a pending search")
+            settle()
+            now = now + 1
+            window()
+            clear("SendSearchQuery", "a preload when quiet")
+        end)
+        GetTime, A.IsOpen, DT.OpenResult = getTime0, isOpen, openResult
+        detail.__parent = detailParent
+        BY.window.__shown = shown
+        rawset(_G, "AuctionCategories", cats)
+        BY.main, BY.search, BY.tab, BY.swept, BY.IsShown = unpack(keep)
+        BY.toCheck, BY.results, BY.restingOn = {}, {}, nil
+        BY.sweeping, BY.sweepMore, BY.queryWaiting, BY.detailFocus = false, false, false, false
+        DT.Close(true)
+        for _, n in ipairs(names) do AH[n] = saved[n] end
+        fire("AUCTION_HOUSE_CLOSED")
+        if not ok then error(err, 0) end
+    end },
+    -- (the mouse on the Buy list: over a row picks nothing, a click opens its item, in "Below vendor price" only a click on the picked row buys)
+    { name = "auction rows with the mouse", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local DT, BY = IF and IF.AuctionDetail, IF and IF.AuctionBuy
+        if not (DT and BY) then return end
+        local AH = C_AuctionHouse
+        local row
+        for _, f in ipairs(frames) do
+            if not row and f.__scripts.OnEnter and f.__scripts.OnClick and rawget(f, "gain") and rawget(f, "deal") then
+                row = f
+            end
+        end
+        assert(row, "a list row not found")
+        local keys = { { itemID = -31, itemLevel = 0, itemSuffix = 0 }, { itemID = -32, itemLevel = 0, itemSuffix = 0 } }
+        local saved = { AH.GetItemKeyInfo, DT.BelowVendorShown, DT.QuickBuy, IF.Input.Pad, BY.results, BY.index,
+            BY.detailFocus }
+        local below, bought = false, 0
+        AH.GetItemKeyInfo = function() return { isCommodity = false, itemName = "Test", quality = 1 } end
+        DT.BelowVendorShown = function() return below end
+        DT.QuickBuy = function() bought = bought + 1 end
+        IF.Input.Pad = function() return false end
+        BY.results = { { itemKey = keys[1], minPrice = 50, totalQuantity = 1 },
+            { itemKey = keys[2], minPrice = 60, totalQuantity = 1 } }
+        local function click(i)
+            row.index = i
+            row.__scripts.OnClick(row, "LeftButton")
+        end
+        local function open() return DT.Get() and DT.Get().result.itemKey.itemID end
+        local ok, err = pcall(function()
+            DT.Close(true)
+            BY.index, BY.detailFocus = 1, false
+            row.index = 2
+            row.__scripts.OnEnter(row)
+            assert(BY.index == 1, "the mouse over a row picked it")
+            click(2)
+            assert(BY.index == 2 and open() == -32 and BY.detailFocus, "a click did not open the row's item with the focus")
+            assert(bought == 0, "a click bought outside Below vendor price")
+            below = true
+            -- (picked, its screen not up: another's)
+            DT.Close(true)
+            DT.OpenResult(BY.results[1])
+            BY.index, BY.detailFocus = 2, false
+            click(2)
+            assert(bought == 0 and open() == -32, "a click bought on another item's screen")
+            -- (a row not picked yet)
+            BY.index = 1
+            click(2)
+            assert(bought == 0 and BY.index == 2, "the first click on a row bought")
+            BY.detailFocus = false
+            click(2)
+            assert(bought == 1 and BY.detailFocus, "a click on the picked row, its screen up, did not buy once")
+            DT.Close(true)
+            BY.index = 2
+            click(2)
+            assert(bought == 1 and open() == -32, "a click bought with no screen up")
+        end)
+        AH.GetItemKeyInfo, DT.BelowVendorShown, DT.QuickBuy, IF.Input.Pad, BY.results, BY.index, BY.detailFocus =
+            unpack(saved, 1, 7)
+        DT.Close(true)
+        fire("AUCTION_HOUSE_CLOSED")
+        if not ok then error(err, 0) end
+    end },
     -- (the keyboard's search taken when it closes, the box hidden: not on its OnTextChanged)
     { name = "auction search from the keyboard", fn = function()
         local IF = rawget(_G, "ImprovedForever")
