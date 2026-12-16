@@ -2200,7 +2200,7 @@ local CHECKS = {
         A.IsOpen = function() return true end
         BY.window:Show()
         rawset(_G, "AuctionCategories", { { name = "Weapons" } })
-        BY.main, BY.search, BY.tab, BY.swept = 2, "", "buy", true
+        BY.main, BY.search, BY.tab, BY.swept = 1, "", "buy", true
         local function window() BY.window:GetScript("OnUpdate")(BY.window, 0.1) end
         local function clear(want, what)
             assert(table.concat(sent, " ") == want, what .. ": " .. table.concat(sent, " "))
@@ -2233,17 +2233,19 @@ local CHECKS = {
             BY.toCheck = {}
             window()
             clear("", "the house's browse with the focus")
-            -- (one of our lists up, the house not browsed yet: its browse waits for the focus too, then goes)
-            BY.main, BY.swept, BY.sub, BY.subsub = 2, false, 1, 1
+            -- (a category up: its list waits for the focus too)
+            BY.main, BY.sub, BY.subsub = 1, 1, 1
             BY.queryWaiting = true
             window()
-            assert(not BY.swept and BY.queryWaiting, "the house's browse started with the focus")
-            clear("", "our list's browse with the focus")
-            BY.detailFocus, BY.sweepMore = false, false
+            assert(BY.queryWaiting, "a category's browse sent with the focus")
+            clear("", "a category's browse with the focus")
+            -- (one of our lists up: an item in front holds nothing)
+            BY.main, BY.swept, BY.sweepMore = 2, false, false
             settle()
-            BY.window:GetScript("OnUpdate")(BY.window, 0.1)
-            assert(BY.swept, "the house's browse never started after the focus")
-            clear("SendBrowseQuery", "the house's browse once the focus is gone")
+            assert(BY.detailFocus and not A.focused(), "an item in a deal list has the house to itself")
+            window()
+            assert(BY.swept and not BY.queryWaiting, "the house's browse held by an item in a deal list")
+            clear("SendBrowseQuery", "the house's browse with an item of a deal list in front")
             BY.swept = true
             BY.detailFocus = true
             -- (no focus: each goes, one at a time)
@@ -2363,7 +2365,7 @@ local CHECKS = {
         A.searchedAt = {}
         if not ok then error(err, 0) end
     end },
-    -- (the mouse on the Buy list: over a row picks nothing, a click opens its item, in "Below vendor price" only a click on the picked row buys)
+    -- (the mouse on the Buy list: over a row picks nothing, a click opens its item, in "Below vendor price" a click buys)
     { name = "auction rows with the mouse", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         local DT, BY = IF and IF.AuctionDetail, IF and IF.AuctionBuy
@@ -2401,23 +2403,43 @@ local CHECKS = {
             assert(BY.index == 2 and open() == -32 and BY.detailFocus, "a click did not open the row's item with the focus")
             assert(bought == 0, "a click bought outside Below vendor price")
             below = true
-            -- (picked, its screen not up: another's)
-            DT.Close(true)
-            DT.OpenResult(BY.results[1])
-            BY.index, BY.detailFocus = 2, false
-            click(2)
-            assert(bought == 0 and open() == -32, "a click bought on another item's screen")
-            -- (a row not picked yet)
+            -- (a row not picked yet: bought too, the list keeps the focus)
             BY.index = 1
             click(2)
-            assert(bought == 0 and BY.index == 2, "the first click on a row bought")
-            BY.detailFocus = false
-            click(2)
-            assert(bought == 1 and BY.detailFocus, "a click on the picked row, its screen up, did not buy once")
+            assert(bought == 1 and BY.index == 2 and not BY.detailFocus, "a click on a row did not buy once")
+            -- (the row under the mouse looked up, the background held for it; its pick stays)
+            BY.index = 1
             DT.Close(true)
-            BY.index = 2
-            click(2)
-            assert(bought == 1 and open() == -32, "a click bought with no screen up")
+            local A, getTime = IF.Auction, GetTime
+            local stubs = { BY.Hovering, BY.hover, A.Search, A.Quiet, BY.window.__shown, BY.tab }
+            local now, looked = 9000, {}
+            GetTime = function() return now end
+            BY.Hovering, BY.hover, BY.tab = function() return true end, row, "buy"
+            A.Quiet = function() return not A.buying() end
+            A.Search = function(itemID) if itemID == -32 then looked[#looked + 1] = itemID end end
+            local ran, why = pcall(function()
+                local function frame(t)
+                    now = now + t
+                    BY.window:GetScript("OnUpdate")(BY.window, t)
+                end
+                BY.previewOn, BY.previewSince = nil, nil
+                frame(0)
+                assert(#looked == 0, "looked up before the mouse rested")
+                frame(0.15)
+                assert(looked[1] == -32 and BY.index == 1 and not A.Quiet(), "the row under the mouse not looked up")
+                looked = {}
+                DT.Close(true)
+                frame(0.5)
+                assert(#looked == 0, "looked up again at once")
+                frame(1.5)
+                assert(looked[1] == -32, "not looked up again while the mouse rests")
+                below = false
+                frame(0)
+                assert(not BY.HoverHolds(), "the background held outside Below vendor price")
+            end)
+            GetTime = getTime
+            BY.Hovering, BY.hover, A.Search, A.Quiet, BY.window.__shown, BY.tab = unpack(stubs, 1, 6)
+            assert(ran, why)
         end)
         AH.GetItemKeyInfo, DT.BelowVendorShown, DT.QuickBuy, IF.Input.Pad, BY.results, BY.index, BY.detailFocus =
             unpack(saved, 1, 7)

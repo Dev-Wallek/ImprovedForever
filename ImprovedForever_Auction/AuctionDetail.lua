@@ -232,7 +232,7 @@ end
 
 -- A buy under way or about to be: no background messages (A.Quiet)
 A.buying = function(live)
-    return D ~= nil and (D.holdStart ~= nil or D.state ~= nil
+    return BY.HoverHolds() or D ~= nil and (D.holdStart ~= nil or D.state ~= nil
         or D.awaitClient ~= nil or not live and GetTime() - (D.input or 0) < INTENT
         or D.offerAt ~= nil and GetTime() - D.offerAt < OFFER_HOLD)
 end
@@ -869,8 +869,7 @@ function DT.Release(name)
     BY.Render()
 end
 
--- In "Below vendor price", R2 + Cross on a row (the mouse: a click on the
--- picked one, its screen up):
+-- In "Below vendor price", R2 + Cross on a row (the mouse: a click):
 -- its amount (a commodity's: left / right) bought from its cheapest, no
 -- screen to go into; its
 -- screen not in yet: opened, the press held, its release buying once it
@@ -887,7 +886,7 @@ function DT.QuickBuy(result, click)
     if D.searching and #D.listings == 0 then
         Log("buy: press", D.itemID, "held till in")
         if click then
-            D.message = "Loading... press again"
+            D.message = "Loading... click again"
         else
             D.holdStart, D.quick = GetTime(), true
         end
@@ -1033,7 +1032,11 @@ end
 local function DetailActive()
     return BY.detailFocus or detail:GetParent() ~= buyPage
 end
-A.focused = function() return D ~= nil and DetailActive() end
+-- The item in front has the house (A.Quiet); not in our deal lists, where
+-- the search for more goes on beside it
+A.focused = function()
+    return D ~= nil and DetailActive() and not (detail:GetParent() == buyPage and BY.OursShown())
+end
 
 -- A commodity's buttons: each amount, what it costs in all; the pad's
 -- pick lit (in "Below vendor price" from the list too, dimmed)

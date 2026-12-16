@@ -463,19 +463,17 @@ for i = 1, LIST_ROWS do
     r:SetScript("OnClick", function(self)
         local result = self.index and BY.results[self.index]
         if not result then return end
-        -- (in "Below vendor price" a click on the picked row, its screen up, buys:
-        -- pressed and let go at once; any other click only opens it)
-        local D = Item()
-        local buys = DT().BelowVendorShown() and self.index == BY.index
-            and D and BY.KeyString(D.result.itemKey) == BY.KeyString(result.itemKey)
         BY.index = self.index
-        if buys then
+        -- (in "Below vendor price" a click buys, its auctions looked up under the
+        -- mouse already, HoverLook; the list keeps the focus)
+        if DT().BelowVendorShown() then
+            BY.detailFocus = false
             DT().QuickBuy(result, true)
-            BY.detailFocus = Item() ~= nil
             return BY.Render()
         end
         BY.OpenPicked()
     end)
+    r.listed = true
     listRows[i] = r
 end
 
@@ -1452,6 +1450,36 @@ local function Prefetch(now)
     end, itemKey)
 end
 
+-- In "Below vendor price" the row under the mouse looked up, so a click
+-- buys at once: again as long as the mouse rests on it, the background
+-- between (held HOVER_HOLD each time, the client's last search the row's)
+local HOVER_AFTER, HOVER_HOLD = 0.1, 1.5
+local hovered                   -- { key, since, at (its last lookup) }
+
+function BY.HoverHolds()
+    return hovered ~= nil and hovered.at ~= nil and GetTime() - hovered.at < HOVER_HOLD
+end
+
+local function HoverLook(now)
+    local row = BY.Hovering() and BY.hover
+    local result = row and row.listed and DT().BelowVendorShown() and BY.results[row.index]
+    local key = result and KeyString(result.itemKey)
+    local D = Item()
+    -- (its screen up: kept live by it)
+    if not key or D and KeyString(D.result.itemKey) == key then
+        hovered = nil
+        return
+    end
+    if not hovered or hovered.key ~= key then hovered = { key = key, since = now } end
+    if now - hovered.since < HOVER_AFTER or not A.Quiet() then return end
+    local info = KeyInfo(result)
+    if not info then return end
+    hovered.at = now
+    -- (gone meanwhile: out of the list)
+    A.Search(result.itemKey.itemID, info.isCommodity, nil, function() BY.RemakeOurs() end,
+        not info.isCommodity and result.itemKey or nil)
+end
+
 -- Where the item's screen goes on the Buy tab: beside the list
 local function PlaceDetail()
     local detail = DT().frame
@@ -2155,6 +2183,7 @@ win:SetScript("OnUpdate", function()
     end
     if BY.tab == "buy" then
         Stick(now)
+        HoverLook(now)
         Prefetch(now)
         Preview(now)
     else
