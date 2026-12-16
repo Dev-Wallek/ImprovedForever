@@ -35,14 +35,6 @@ local ITEMS = {
         IV.Changed()
     end, "Other characters")),
     Item({
-        key = "keepFutureQuests", group = "junk", label = "Keep for quests to come",
-        tip = "An item for a quest you can still do but haven't taken yet is kept, never junk. Off: it is judged"
-            .. " as any item (so it can be sold or marked junk), and its tooltip still names the quest.",
-    }, OnOff(function() return IV.Settings().keepFutureQuests end, function(on)
-        IV.Settings().keepFutureQuests = on
-        IV.Changed()
-    end, "Keep for quests to come")),
-    Item({
         key = "icons", group = "junk", label = "Bag coins",
         tip = "The game's junk coin on every junk item in the bags.",
     }, OnOff(function() return S().icons end, function(on)
