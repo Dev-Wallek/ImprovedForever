@@ -59,7 +59,7 @@ end
 function IF.ActionInfo(action)
     local kind, value = Parse(action)
     if kind == "spell" then
-        local name, icon = IF.SpellInfo(tonumber(value))
+        local name, icon = IF.SpellInfo(tonumber(value:match("^%d+")))
         return name, icon
     elseif kind == "item" then
         local id = tonumber(value)
@@ -318,6 +318,13 @@ local function RankText(id)
     return id and rankOf[id]
 end
 
+-- A spell's action with its rank pinned ("spell:<id>:rank"): the press casts
+-- that rank. Plain "spell:<id>" casts the highest known, as every press saved
+-- before ranks could be picked
+function AC.PinnedRank(id)
+    return "spell:" .. id .. ":rank"
+end
+
 -- What the secure click runs for a region's action, or nil
 function AC.Macro(key)
     if IsGameAction(key) then
@@ -325,9 +332,10 @@ function AC.Macro(key)
         if kind == "spell" then
             local name = IF.ActionInfo(key)
             if not name then return nil end
-            -- (its own rank: by its name alone, the game casts the highest
-            -- known, so a press put on Rank 1 cast Rank 2)
-            local rank = RankText(tonumber(value))
+            -- (by its name alone, the game casts the highest rank known: a rank
+            -- is named only for a pinned one)
+            local id, pinned = value:match("^(%d+)(:rank)$")
+            local rank = pinned and RankText(tonumber(id))
             return "/cast " .. name .. (rank and ("(" .. rank .. ")") or "")
         elseif kind == "item" then
             return "/use item:" .. value

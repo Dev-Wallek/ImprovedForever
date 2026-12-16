@@ -201,7 +201,8 @@ end
 local function Pickup(kind, value)
     if kind == "spell" then
         local pickup = (C_Spell and C_Spell.PickupSpell) or PickupSpell
-        return pickup, tonumber(value)
+        -- (a pinned rank, "<id>:rank", goes in its slot as the spell itself)
+        return pickup, tonumber(value:match("^%d+"))
     elseif kind == "item" then
         local pickup = (C_Item and C_Item.PickupItem) or PickupItem
         return pickup, tonumber(value)

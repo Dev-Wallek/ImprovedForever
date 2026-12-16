@@ -247,7 +247,7 @@ local function KeysOf(name)
         wipe(keysOf)
         local ok, bound = pcall(IF.Native.Bound)
         for _, b in ipairs(ok and bound or {}) do
-            local id = tonumber(b.action:match("^spell:(%d+)$"))
+            local id = tonumber(b.action:match("^spell:(%d+)"))
             local spell = id and SpellName(id)
             if spell and not keysOf[spell] then
                 local held, pressed = IF.Binds.Parse(b.spec)

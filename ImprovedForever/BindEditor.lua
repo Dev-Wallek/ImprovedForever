@@ -243,6 +243,7 @@ local function PressesOf(e, map)
         local list = {}
         for _, r in ipairs(e.ranks) do
             for _, press in ipairs(map["spell:" .. r.id] or {}) do list[#list + 1] = press end
+            for _, press in ipairs(map[IF.Actions.PinnedRank(r.id)] or {}) do list[#list + 1] = press end
         end
         return list
     end
@@ -253,7 +254,11 @@ end
 local function BoundRank(e, map)
     if not (e and e.ranks) then return nil end
     for i, r in ipairs(e.ranks) do
-        if (map["spell:" .. r.id] or {})[1] or KeyOfAction("spell:" .. r.id) then return r.rank or ("Rank " .. i) end
+        local pinned = IF.Actions.PinnedRank(r.id)
+        if (map["spell:" .. r.id] or {})[1] or KeyOfAction("spell:" .. r.id)
+            or (map[pinned] or {})[1] or KeyOfAction(pinned) then
+            return r.rank or ("Rank " .. i)
+        end
     end
 end
 
@@ -265,7 +270,7 @@ local function KeyOf(e)
         if action == e.action then return key end
         if e.ranks then
             for _, r in ipairs(e.ranks) do
-                if action == "spell:" .. r.id then return key end
+                if action == "spell:" .. r.id or action == IF.Actions.PinnedRank(r.id) then return key end
             end
         end
     end
@@ -932,7 +937,9 @@ function P:Bind()
         local i, list = self:RankIndex(e)
         local copy = {}
         for k, v in pairs(e) do copy[k] = v end
-        copy.action, copy.ranks = "spell:" .. list[i].id, nil
+        -- (an explicit rank is pinned in the action; "Highest", the last, is not)
+        copy.action = i < #list and IF.Actions.PinnedRank(list[i].id) or "spell:" .. list[i].id
+        copy.ranks = nil
         return self:BindEntry(copy)
     end
     self:BindEntry(e)
@@ -1283,7 +1290,10 @@ function P:Unbind(which)
     elseif e.ranks then
         -- (a spell with ranks: each rank's presses, as PressesOf found them;
         -- e.action is one rank only, the others stayed bound)
-        for _, r in ipairs(e.ranks) do TakeOff("spell:" .. r.id) end
+        for _, r in ipairs(e.ranks) do
+            TakeOff("spell:" .. r.id)
+            TakeOff(IF.Actions.PinnedRank(r.id))
+        end
     else
         TakeOff(e.action)
     end
