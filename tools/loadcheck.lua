@@ -2099,8 +2099,8 @@ local CHECKS = {
         BY.allResults, BY.results = {}, {}
         if not ok then error(err, 0) end
     end },
-    -- (the house's browse under way: our list's rows kept still, only the gone
-    -- ones out; new ones once it is through)
+    -- (the house's browse under way: our list's rows kept where they are, the gone
+    -- ones out, new ones at the end; in their order once it is through)
     { name = "auction list still while browsing", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
@@ -2115,16 +2115,23 @@ local CHECKS = {
             A.Store().image = { at = 1, owners = {}, items = { [-3] = "0,1,0,50,3", [-4] = "0,1,0,60,3" } }
             local function Ids()
                 local ids = {}
-                for _, r in ipairs(BY.allResults) do ids[#ids + 1] = r.itemKey.itemID end
+                for _, r in ipairs(BY.allResults) do
+                    local id = r.itemKey.itemID
+                    if id == -3 or id == -4 or id == -77 then ids[#ids + 1] = id end
+                end
                 return table.concat(ids, " ")
             end
             BY.allResults = { { itemKey = { itemID = -77 } }, { itemKey = { itemID = -3 } } }
             BY.results, BY.sweeping = {}, true
             BY.RemakeOurs(true)
-            assert(Ids() == "-3", "rows changed while browsing: " .. Ids())
+            assert(Ids() == "-3 -4", "rows moved while browsing: " .. Ids())
+            assert(BY.allResults[1].under, "a row kept as it was made before")
             BY.sweeping = false
             BY.RemakeOurs(true)
-            assert(Ids():find("-3", 1, true) and Ids():find("-4", 1, true) and not Ids():find("-77", 1, true), "the new one not in once browsed: " .. Ids())
+            -- (-3 gains the most)
+            BY.allResults = { BY.allResults[2], BY.allResults[1] }
+            BY.RemakeOurs(true)
+            assert(Ids() == "-3 -4", "not in their order once browsed: " .. Ids())
         end)
         rawset(_G, "AuctionCategories", cats)
         BY.main, BY.sub, BY.sweeping, C_Item.GetItemInfo = main, sub, false, getInfo
@@ -2195,6 +2202,7 @@ local CHECKS = {
         local getTime0, isOpen, cats, shown = GetTime, A.IsOpen, rawget(_G, "AuctionCategories"), BY.window.__shown
         local openResult = DT.OpenResult
         local keep = { BY.main, BY.search, BY.tab, BY.swept, BY.IsShown }
+        local padWas = IF.Input.Pad
         local now = 1000
         GetTime = function() return now end
         A.IsOpen = function() return true end
@@ -2239,22 +2247,74 @@ local CHECKS = {
             window()
             assert(BY.queryWaiting, "a category's browse sent with the focus")
             clear("", "a category's browse with the focus")
-            -- (one of our lists up: an item in front holds nothing)
-            BY.main, BY.swept, BY.sweepMore = 2, false, false
+            -- (one of our lists up: its row in front keeps the house free for a
+            -- press a second after its answer, then the house's browse has its turn, then
+            -- the row again; the last part in, the browse begins anew; R2 held: none)
+            DT.Close(true)
+            BY.main, BY.swept, BY.sweeping, BY.sweepMore, BY.queryWaiting = 2, true, false, false, false
+            BY.searching, BY.backAt = false, 0
+            IF.Input.Pad = function() return true end
+            local deal = { limit = function() return 100 end, most = function() end, none = "none" }
+            local row = { { itemKey = key, minPrice = 50, totalQuantity = 1, under = { { 50, 1 } }, ref = 100, against = "now" } }
+            BY.results, BY.index = row, 1
+            DT.OpenDeal({ itemKey = key }, deal)
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            sent = {}
+            assert(DT.Get().deal and not A.focused(), "an item in a deal list has the house to itself")
+            local function frame(by)
+                now = now + by
+                BY.results = row
+                window()
+                poller()
+            end
+            frame(0.5)
+            clear("", "the hold after a row's answer")
+            BY.armed = true
+            frame(0.6)
+            clear("", "the background with R2 held")
+            BY.armed = false
+            frame(0)
+            clear("SendBrowseQuery", "the house's browse after the hold")
+            frame(0.1)
+            clear("", "the row's refresh with the browse unanswered")
+            C_AuctionHouse.HasFullBrowseResults = function() return false end
+            C_AuctionHouse.GetBrowseResults = function() return {} end
+            fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+            sent = {}
+            BY.results = row
+            poller()
+            clear("SendSearchQuery", "the row's turn after a part of the browse")
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            frame(0.5)
+            clear("", "the hold after the same auctions again")
+            frame(0.6)
+            clear("RequestMoreBrowseResults", "the browse's next part")
+            C_AuctionHouse.HasFullBrowseResults = function() return true end
+            fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+            DT.Close(true)
             settle()
-            assert(BY.detailFocus and not A.focused(), "an item in a deal list has the house to itself")
+            BY.results, BY.index = {}, 1
+            sent = {}
             window()
-            assert(BY.swept and not BY.queryWaiting, "the house's browse held by an item in a deal list")
-            clear("SendBrowseQuery", "the house's browse with an item of a deal list in front")
-            BY.swept = true
+            clear("SendBrowseQuery", "the browse from the start again")
+            window()
+            clear("", "a second browse beside the first")
+            now = now + 6
+            window()
+            clear("SendBrowseQuery", "a browse never answered begun anew")
+            BY.main, BY.sweeping, BY.sweepMore = 1, false, false
+            C_AuctionHouse.HasFullBrowseResults, C_AuctionHouse.GetBrowseResults = nil, nil
+            DT.OpenResult({ itemKey = key })
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             BY.detailFocus = true
             -- (no focus: each goes, one at a time)
             BY.detailFocus = false
             settle()
+            settle()
             sent = {}
             assert(not A.focused(), "the focus stays")
             assert(A.Quiet(), "not quiet: a search pending")
-            BY.toCheck, BY.sweeping, BY.sweepMore, BY.queryWaiting = { { itemKey = other } }, false, false, false
+            BY.main, BY.toCheck, BY.sweeping, BY.sweepMore, BY.queryWaiting = 2, { { itemKey = other } }, false, false, false
             window()
             clear("SendSearchQuery", "an offer check without the focus")
             settle()
@@ -2264,6 +2324,7 @@ local CHECKS = {
             BY.queryWaiting = true
             window()
             assert(not BY.queryWaiting, "the list's search held without the focus")
+            sent = {}
             -- (a category's own browse: held on another tab, and by a new list asked for till that settles)
             local ours = BY.main
             for i = 1, 10 do
@@ -2284,6 +2345,7 @@ local CHECKS = {
             -- (a search pending, no item open: no preload; the list's own preview opens nothing here)
             DT.Close(true)
             DT.OpenResult = function() end
+            BY.main = 1
             BY.results, BY.index, BY.searching, BY.restingOn =
                 { { itemKey = other, minPrice = 50, totalQuantity = 1 } }, 1, false, nil
             A.Search(-23, true, nil, function() end)
@@ -2297,7 +2359,8 @@ local CHECKS = {
             window()
             clear("SendSearchQuery", "a preload when quiet")
         end)
-        GetTime, A.IsOpen, DT.OpenResult = getTime0, isOpen, openResult
+        GetTime, A.IsOpen, DT.OpenResult, IF.Input.Pad = getTime0, isOpen, openResult, padWas
+        A.Store().browsed, A.Store().browsedAll = nil, nil
         detail.__parent = detailParent
         BY.window.__shown = shown
         rawset(_G, "AuctionCategories", cats)
@@ -2368,7 +2431,7 @@ local CHECKS = {
     -- (the mouse on the Buy list: over a row picks nothing, a click opens its item, in "Below vendor price" a click buys)
     { name = "auction rows with the mouse", fn = function()
         local IF = rawget(_G, "ImprovedForever")
-        local DT, BY = IF and IF.AuctionDetail, IF and IF.AuctionBuy
+        local DT, BY, A = IF and IF.AuctionDetail, IF and IF.AuctionBuy, IF and IF.Auction
         if not (DT and BY) then return end
         local AH = C_AuctionHouse
         local row
@@ -2379,17 +2442,21 @@ local CHECKS = {
         end
         assert(row, "a list row not found")
         local keys = { { itemID = -31, itemLevel = 0, itemSuffix = 0 }, { itemID = -32, itemLevel = 0, itemSuffix = 0 } }
-        local saved = { AH.GetItemKeyInfo, DT.BelowVendorShown, DT.QuickBuy, IF.Input.Pad, BY.results, BY.index,
-            BY.detailFocus }
-        local below, bought = false, 0
+        local saved = { AH.GetItemKeyInfo, DT.BuyDeal, IF.Input.Pad, BY.results, BY.index, BY.detailFocus, BY.main,
+            BY.search, rawget(_G, "AuctionCategories"), rawget(_G, "IsModifierKeyDown") }
+        local bought = {}
         AH.GetItemKeyInfo = function() return { isCommodity = false, itemName = "Test", quality = 1 } end
-        DT.BelowVendorShown = function() return below end
-        DT.QuickBuy = function() bought = bought + 1 end
+        DT.BuyDeal = function(result) bought[#bought + 1] = result.itemKey.itemID end
         IF.Input.Pad = function() return false end
-        BY.results = { { itemKey = keys[1], minPrice = 50, totalQuantity = 1 },
-            { itemKey = keys[2], minPrice = 60, totalQuantity = 1 } }
+        rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+        BY.main, BY.search = 1, ""
+        local list = { { itemKey = keys[1], minPrice = 50, totalQuantity = 1, under = { { 50, 1 } }, ref = 100, against = "now" },
+            { itemKey = keys[2], minPrice = 60, totalQuantity = 1, under = { { 60, 1 } }, ref = 100, against = "now" } }
+        BY.results = list
         local function click(i)
             row.index = i
+            row.__scripts.OnMouseDown(row, "LeftButton")
+            row.__scripts.OnMouseUp(row, "LeftButton")
             row.__scripts.OnClick(row, "LeftButton")
         end
         local function open() return DT.Get() and DT.Get().result.itemKey.itemID end
@@ -2401,48 +2468,84 @@ local CHECKS = {
             assert(BY.index == 1, "the mouse over a row picked it")
             click(2)
             assert(BY.index == 2 and open() == -32 and BY.detailFocus, "a click did not open the row's item with the focus")
-            assert(bought == 0, "a click bought outside Below vendor price")
-            below = true
-            -- (a row not picked yet: bought too, the list keeps the focus)
-            BY.index = 1
-            click(2)
-            assert(bought == 1 and BY.index == 2 and not BY.detailFocus, "a click on a row did not buy once")
-            -- (the row under the mouse looked up, the background held for it; its pick stays)
-            BY.index = 1
+            assert(#bought == 0, "a click bought outside the deal lists")
+            -- (Bargains and Below vendor price: the first click buys, the list keeps the focus)
             DT.Close(true)
-            local A, getTime = IF.Auction, GetTime
+            for main = 2, 3 do
+                BY.main, BY.index, bought = main, 1, {}
+                click(2)
+                assert(#bought == 1 and bought[1] == -32 and BY.index == 2 and not BY.detailFocus and not open(),
+                    "a click on a deal did not buy once")
+            end
+            -- (the row says what that press buys: the amount over the list, as far as the money goes)
+            local s, money = A.Settings(), rawget(_G, "GetMoney")
+            local amount = s.dealAmount
+            BY.window:Show()
+            BY.tab = "buy"
+            BY.results = { { itemKey = keys[1], minPrice = 50, totalQuantity = 7, stacks = true, sell = 100,
+                under = { { 50, 3 }, { 60, 4 } } } }
+            local function says(want, pick, gold)
+                s.dealAmount = pick
+                rawset(_G, "GetMoney", function() return gold end)
+                BY.Render()
+                local text = tostring(BY.listRows[1].buy.text:GetText())
+                assert(text:find(want, 1, true), pick .. " with " .. gold .. ": " .. text)
+            end
+            local ran1, why1 = pcall(function()
+                says("Buy 7", "all", 1000)
+                says(A.Money(390), "all", 1000)
+                says("Buy 5", 5, 1000)
+                says(A.Money(270), 5, 1000)
+                says("Buy 4", "all", 220)
+                says("Not enough money", "all", 49)
+            end)
+            s.dealAmount = amount
+            rawset(_G, "GetMoney", money)
+            assert(ran1, why1)
+            BY.results = list
+            rawset(_G, "IsModifierKeyDown", function() return true end)
+            click(1)
+            assert(#bought == 1, "a click with a key held bought")
+            rawset(_G, "IsModifierKeyDown", saved[10])
+            -- (the row under the mouse looked up without its screen; off the rows none)
+            local getTime = GetTime
             local stubs = { BY.Hovering, BY.hover, A.Search, A.Quiet, BY.window.__shown, BY.tab }
-            local now, looked = 9000, {}
+            local now, looked, over = 9000, {}, true
             GetTime = function() return now end
-            BY.Hovering, BY.hover, BY.tab = function() return true end, row, "buy"
-            A.Quiet = function() return not A.buying() end
-            A.Search = function(itemID) if itemID == -32 then looked[#looked + 1] = itemID end end
+            BY.Hovering, BY.hover, BY.tab = function() return over end, row, "buy"
+            A.Quiet = function() return false end
+            A.Search = function(itemID) looked[#looked + 1] = itemID end
             local ran, why = pcall(function()
                 local function frame(t)
                     now = now + t
+                    BY.results = list
                     BY.window:GetScript("OnUpdate")(BY.window, t)
                 end
-                BY.previewOn, BY.previewSince = nil, nil
+                row.index, BY.index, BY.previewOn = 2, 1, nil
                 frame(0)
                 assert(#looked == 0, "looked up before the mouse rested")
                 frame(0.15)
-                assert(looked[1] == -32 and BY.index == 1 and not A.Quiet(), "the row under the mouse not looked up")
-                looked = {}
-                DT.Close(true)
-                frame(0.5)
-                assert(#looked == 0, "looked up again at once")
-                frame(1.5)
-                assert(looked[1] == -32, "not looked up again while the mouse rests")
-                below = false
+                assert(DT.Get().deal.limit and DT.Get().deal.none, "a row looked up without its limit")
+                assert(looked[1] == -32 and BY.index == 1 and DT.Get().deal and not DT.frame:IsShown(),
+                    "the row under the mouse not looked up, or with its screen")
+                frame(1)
+                assert(#looked == 1, "looked up again at once")
+                -- (a buy under way keeps its item)
+                DT.Get().state, over = "buying", false
+                frame(1)
+                assert(open() == -32, "the item being bought closed")
+                DT.Get().state = nil
                 frame(0)
-                assert(not BY.HoverHolds(), "the background held outside Below vendor price")
+                assert(not open(), "an item kept with the mouse off the rows")
             end)
             GetTime = getTime
             BY.Hovering, BY.hover, A.Search, A.Quiet, BY.window.__shown, BY.tab = unpack(stubs, 1, 6)
             assert(ran, why)
         end)
-        AH.GetItemKeyInfo, DT.BelowVendorShown, DT.QuickBuy, IF.Input.Pad, BY.results, BY.index, BY.detailFocus =
-            unpack(saved, 1, 7)
+        AH.GetItemKeyInfo, DT.BuyDeal, IF.Input.Pad, BY.results, BY.index, BY.detailFocus, BY.main, BY.search =
+            unpack(saved, 1, 8)
+        rawset(_G, "AuctionCategories", saved[9])
+        rawset(_G, "IsModifierKeyDown", saved[10])
         DT.Close(true)
         fire("AUCTION_HOUSE_CLOSED")
         if not ok then error(err, 0) end
@@ -2700,21 +2803,22 @@ local CHECKS = {
             assert(#bids == n and D.message == "No more at that price", "a press too many bought a dearer one")
             DT.Press("A")
             assert(#bids == n + 1 and bids[#bids][2] == 70, "the dearer one not bought once asked for")
-            -- ("Below vendor price": a press before the item is in held, its release says so, nothing bought)
+            -- (a deal's press before its item is in held, its release says so, nothing bought)
+            local deal = { limit = function() return 100 end, most = function() end, none = "none" }
             DT.Close(true)
             A.lastQuery = "browse"
             n = #bids
-            DT.QuickBuy({ itemKey = key })
+            DT.BuyDeal({ itemKey = key }, deal)
             D = DT.Get()
             assert(D and D.holdStart and D.quick, "a press before the item is in not held")
             DT.Release("A")
             assert(#bids == n and D.message:find("Getting ready", 1, true), "released early: " .. tostring(D.message))
-            -- (its screen up already, its search under way: the press held too)
+            -- (looked up already, its search under way: the press held too)
             DT.Close(true)
             A.lastQuery = "browse"
-            DT.OpenResult({ itemKey = key })
+            DT.OpenDeal({ itemKey = key }, deal)
             D = DT.Get()
-            DT.QuickBuy({ itemKey = key })
+            DT.BuyDeal({ itemKey = key }, deal)
             assert(D.holdStart and D.quick, "a press while its search is under way not held: " .. tostring(D.message))
         end)
         GetTime = getTime0
@@ -2909,7 +3013,10 @@ local CHECKS = {
             D = setup()
             IF.Input.Pad = function() return false end
             BY.armed = false
-            DT.QuickBuy({ itemKey = rig.key }, true)
+            DT.OpenDeal({ itemKey = rig.key }, { limit = function() return 1000 end, most = function() end, none = "none" })
+            DT.BuyDeal({ itemKey = rig.key })
+            D = DT.Get()
+            BY.MouseUp()
             assert(bid() == "" and not D.holdStart and D.message:find("click again", 1, true), tostring(D.message))
             IF.Input.Pad = function() return true end
         end)
@@ -3243,6 +3350,114 @@ local CHECKS = {
         end
     end },
     -- (the Sell tab's buttons: the price, the amount; Cross alone never posts)
+    -- (a deal: one press buys the cheapest up to its limit, the amount and the
+    -- money, nothing dearer and nothing asked)
+    { name = "auction deal buys up to its limit", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.AuctionDetail) then return end
+        local rig = AuctionRig(true)
+        local DT, BY, A = rig.DT, rig.BY, rig.A
+        local limit, most = 200, nil
+        local deal = { limit = function() return limit end, most = function() return most end, none = "none that cheap" }
+        local shown, was = 0, IF.AuctionConfirm.Show
+        IF.AuctionConfirm.Show = function() shown = shown + 1 end
+        local function press()
+            DT.Close(true)
+            A.lastQuery = "browse"
+            DT.OpenDeal({ itemKey = rig.key }, deal)
+            if DT.Get().searching then rig.answer() end
+            rig.now = rig.now + 20
+            rig.calls = {}
+            DT.BuyDeal({ itemKey = rig.key }, deal)
+            return rig.sent()
+        end
+        local ok, err = pcall(function()
+            rig.rows = { { 1, 100, 5, 2 }, { 2, 150, 4 }, { 3, 201, 9 } }
+            assert(press() == "StartCommoditiesPurchase:-41:7", "not all up to the limit, ours left out")
+            most = 4
+            assert(press() == "StartCommoditiesPurchase:-41:4", "not the amount")
+            most, rig.money = nil, 3 * 100 + 2 * 150 + 149
+            assert(press() == "StartCommoditiesPurchase:-41:5", "more than the money pays, or less")
+            rig.money = 99
+            assert(press() == "" and DT.Get().message == "Not enough money", tostring(DT.Get().message))
+            rig.money, limit = 100000, 99
+            assert(press() == "" and DT.Get().message == "none that cheap", tostring(DT.Get().message))
+            limit = nil
+            assert(press() == "", "bought without a limit")
+            -- (the server's price: a copper over the listings' isn't bought nor asked, theirs is)
+            limit = 200
+            press()
+            fire("COMMODITY_PRICE_UPDATED", 130, 3 * 100 + 4 * 150 + 1)
+            assert(not rig.sent():find("Confirm", 1, true) and shown == 0 and DT.Get().state == nil,
+                "dearer at the server: bought or asked")
+            assert(DT.Get().message:find("went up", 1, true), tostring(DT.Get().message))
+            rig.answer()
+            press()
+            fire("COMMODITY_PRICE_UPDATED", 129, 3 * 100 + 4 * 150)
+            assert(rig.sent() == "ConfirmCommoditiesPurchase:-41:7", "the price listed not bought")
+            -- (another row's press while this one is bought: not taken, this one kept)
+            DT.BuyDeal({ itemKey = { itemID = -49, itemLevel = 0, itemSuffix = 0 } }, deal)
+            assert(DT.Get().itemID == -41 and DT.Get().state == "buying", "a buy under way dropped for another")
+            fire("COMMODITY_PURCHASE_SUCCEEDED")
+            assert(DT.Said():find("Bought 7", 1, true) and #DT.Get().listings == 2, tostring(DT.Said()))
+            DT.Close(true)
+            assert(DT.Said():find("Bought 7", 1, true), "what was bought not said once its row is left")
+        end)
+        rig.restore()
+        local gear = AuctionRig(false)
+        rig, limit, most = gear, 100, nil
+        DT, BY, A = gear.DT, gear.BY, gear.A
+        local ok2, err2 = pcall(function()
+            gear.rows = { { 1, 90 }, { 2, 100 }, { 3, 101 } }
+            assert(press() == "PlaceBid:1:90", "not the cheapest")
+            fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 1)
+            assert(DT.Said():find("1 more", 1, true), tostring(DT.Said()))
+            gear.rows = { { 4, 101 } }
+            gear.now = gear.now + 1
+            DT.Update(gear.now)
+            gear.answer()
+            gear.calls = {}
+            DT.BuyDeal({ itemKey = gear.key }, deal)
+            assert(gear.sent() == "" and DT.Said() == "none that cheap", "a dearer auction bought: " .. tostring(DT.Said()))
+        end)
+        gear.restore()
+        IF.AuctionConfirm.Show = was
+        if not ok then error(err, 0) end
+        if not ok2 then error(err2, 0) end
+    end },
+    -- (what a deal list buys at: what A.UnderVendor and the Bargains share take, no copper more)
+    { name = "auction deal limits", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local CI, getInfo, market = C_Item, C_Item.GetItemInfo, A.MarketPrice
+        local s = A.Settings()
+        local pct, share = s.belowPct, s.bargainShare
+        local ok, err = pcall(function()
+            for _, sell in ipairs({ 1, 2, 99, 100, 101, 12345 }) do
+                CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, sell end
+                for _, p in ipairs({ 0, 1, 5, 25 }) do
+                    s.belowPct = p
+                    local limit = A.VendorLimit(-61) or 0
+                    assert((limit == 0 or A.UnderVendor(limit, sell, p)) and not A.UnderVendor(limit + 1, sell, p),
+                        "sells for " .. sell .. " at " .. p .. "%: " .. limit)
+                end
+            end
+            CI.GetItemInfo = getInfo
+            s.bargainShare = 30
+            A.Store().image = { at = 1, owners = {}, items = { [-62] = "0,1,0,10,3;0,50,0,5000,3;0,50,0,5050,3;0,50,0,5100,3;0,50,0,5150,3" } }
+            local limit = A.BargainLimit(-62)
+            assert(limit and limit >= 10 and A.BargainAgainst(-62, limit) and not A.BargainAgainst(-62, limit + 1),
+                "against now: " .. tostring(limit))
+            A.MarketPrice = function() return 1000, 10 end
+            assert(A.BargainLimit(-63) == 700, "against its usual price: " .. tostring(A.BargainLimit(-63)))
+            A.MarketPrice = function() return 1000, 1 end
+            assert(A.BargainLimit(-63) == nil, "a usual price known for a day")
+        end)
+        CI.GetItemInfo, A.MarketPrice, s.belowPct, s.bargainShare = getInfo, market, pct, share
+        A.Store().image = nil
+        A.BargainsChanged()
+        if not ok then error(err, 0) end
+    end },
     { name = "auction sell buttons", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         local ST, BY, A = IF and IF.AuctionSellTab, IF and IF.AuctionBuy, IF and IF.Auction

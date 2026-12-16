@@ -21,11 +21,11 @@
 -- the unit (commodities) a button an amount with its cost, for the rest
 -- its auctions one by one. Cross goes into it; there R2 held + Cross buys
 -- (Cross alone never; with the mouse a click on the button);
--- a commodity dearer than its listings said is never bought; the
--- categories' buttons still change them. In "Below vendor price" R2 + Cross
--- on a row (a click on the picked row) buys from its cheapest while under a vendor's pay
--- (left / right: how many, as on its screen beside it), and
--- nothing at or over a vendor's pay is bought there. Select
+-- the categories' buttons still change them. Bargains and Below vendor
+-- price (OURS) are lists to buy from at once: their rows all across, only
+-- what is cheap in them, no item's screen; R2 + Cross or a click buys up to
+-- the amount over the list (left / right), never a unit that is no deal,
+-- while the whole house is browsed again and again. Select
 -- searches. Circle comes
 -- back to the list, and from it closes the auction house. R3 (a click) shows / hides the tooltips (with what is
 -- worn in the item's place beside them).
@@ -59,7 +59,13 @@ local NAME_ROOM = MAIN_W - 50 - 200     -- a list row's name (the price on the r
 local PREVIEW_W = 360
 local SIDE_LIST_W = MAIN_W - PREVIEW_W - 10
 local PREVIEW_AFTER = 0.3          -- resting on an item this long: its screen beside the list
-local PREVIEW_FAST = 0.1           -- in "Below vendor price" (another may buy it first)
+local DEAL_AFTER = 0.1             -- in a deal list, on a row: looked up (another may buy it first)
+-- A deal list (Bargains, Below vendor price): one bar over it (the amount
+-- a press buys) in place of the categories' two, its rows all across
+local DEAL_UP = 38
+local DEAL_ROWS = math.floor((CONTENT_H + DEAL_UP) / LIST_H)
+local DEAL_BUY_W = 190             -- a row's buy button
+local DEALS = { "all", 1, 5, 20, "own" }
 local SIDE_ROWS = 16
 local STICK_ON, STICK_OFF = 0.6, 0.3
 local REPEAT_DELAY, REPEAT_EVERY, FAST_AFTER = 0.35, 0.1, 1.5
@@ -244,21 +250,12 @@ local BADGE_PRICE = "|T" .. K.TEX .. "ic_badge_price:0:0:0:0|t "
 local BADGE_UP = "|T" .. K.TEX .. "ic_badge_up:0:0:0:0|t "
 
 -- Listed under what a vendor pays (A.UnderVendor), an item's gain at the lowest price as a
--- badge; in "Below vendor price" a stackable item's gain in all too
--- (A.VendorGain: "+5c each · +1s for 20"); nil: none
+-- badge; nil: none
 local function VendorBadge(result)
-    local each, count = result.each, result.stacks and result.units
-    if not each then
-        local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(result.itemKey.itemID))
-        local price = result.minPrice
-        each = sell and price and price > 0 and A.UnderVendor(price, sell, S().belowPct) and sell - price
-    end
-    if not each then return nil end
-    local text = BADGE_PRICE .. "+" .. A.Money(each)
-    if count and count > 1 then
-        text = text .. " each · +" .. A.Money(result.gain) .. " for " .. count
-    end
-    return { text, "good" }
+    local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(result.itemKey.itemID))
+    local price = result.minPrice
+    if not (sell and price and price > 0 and A.UnderVendor(price, sell, S().belowPct)) then return nil end
+    return { BADGE_PRICE .. "+" .. A.Money(sell - price), "good" }
 end
 
 -- Well under what it sells for now or usually (the Bargains share or
@@ -333,13 +330,30 @@ end
 
 local bar2 = TopBar(-30, "LB", "RB", function(i) BY.SetSub(i) end)
 local bar3 = TopBar(-68, "LT", nil, function(i) BY.SetSubSub(i) end)
+local dealBar
+dealBar = IF.UI.ChipBar(buyPage, "DPAD_LR", nil, function(i)
+    dealBar.own:ClearFocus()
+    BY.SetDealAmount(i)
+end)
+dealBar:SetPoint("TOPLEFT", MAIN_X + 110, -30)
+dealBar:SetWidth(MAIN_W - 110)
+dealBar.label = K.ChatText(dealBar, 12, KC.dimGold)
+dealBar.label:SetPoint("RIGHT", dealBar, "LEFT", -8, 0)
+dealBar.label:SetText("Each press buys")
+-- (one's own amount typed, with the mouse)
+dealBar.own = BY.NumberBox(dealBar, 60, function(n)
+    if S().dealAmount == "own" then BY.SetDealAmount(#DEALS, n) end
+end)
+dealBar.own:SetPoint("RIGHT", -14, 0)
+dealBar.own:SetFrameLevel(dealBar:GetFrameLevel() + 10)
+dealBar:Hide()
 
 ---------------------------------------------------------------------------
 -- The status line, the content (the list), the legend
 ---------------------------------------------------------------------------
 local status = K.ChatText(buyPage, 11, KC.help)
-status:SetPoint("TOPLEFT", MAIN_X + 4, -106 + 6)
-status:SetPoint("RIGHT", win, "RIGHT", -20, 0)
+status:SetWidth(MAIN_W - 8)
+status:SetWordWrap(false)
 status:SetJustifyH("LEFT")
 
 -- The scan's progress: a bar along the window's bottom left (every
@@ -359,7 +373,7 @@ scanBar.text:SetPoint("CENTER")
 scanBar:Hide()
 
 local function ShowStatus()
-    status:SetText(statusBase)
+    status:SetText(BY.OursShown() and DT().Said() or statusBase)
     local scanning, read, total = A.Scanning()
     scanBar:SetShown(scanning)
     if not scanning then return end
@@ -380,8 +394,7 @@ function BY.ToggleScan()
 end
 
 local content = K.NewFrame("Frame", nil, buyPage)
-content:SetPoint("TOPLEFT", MAIN_X, CONTENT_TOP)
-content:SetSize(MAIN_W, CONTENT_H)
+content:SetWidth(MAIN_W)
 
 local emptyText = K.ChatText(content, 13, KC.grey)
 emptyText:SetPoint("CENTER")
@@ -434,7 +447,7 @@ local function ItemRow(parent, width, height, nameW)
         self.name:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
         self.price:SetText(o.price or "")
         -- (the name: all the room up to the price, however wide the row)
-        local priceW = (o.price and o.price ~= "") and (self.price:GetStringWidth() + 8) or 0
+        local priceW = ((o.price and o.price ~= "") and (self.price:GetStringWidth() + 8) or 0) + (self.inset or 0)
         self.name:SetWidth(math.max(40, self:GetWidth() - 50 - 12 - priceW))
         self.upgrade:SetShown(o.upgrade and true or false)
         self.gain:Set(o.gain and o.gain[1], o.gain and o.gain[2])
@@ -453,25 +466,76 @@ local function ItemRow(parent, width, height, nameW)
     return r
 end
 
+-- A button's look: the game's footer slot, lit under the mouse
+function BY.SlotArt(f)
+    f.bg = f:CreateTexture(nil, "BACKGROUND")
+    f.bg:SetAllPoints()
+    if not Atlas(f.bg, "gamepad-footer-slot-bg") then f.bg:SetColorTexture(0.05, 0.04, 0.03, 0.92) end
+    f.border = f:CreateTexture(nil, "BORDER")
+    f.border:SetAllPoints()
+    Atlas(f.border, "gamepad-footer-slot-frameneutral")
+    f.lit = f:CreateTexture(nil, "HIGHLIGHT")
+    f.lit:SetAllPoints()
+    f.lit:SetColorTexture(1, 0.9, 0.6, 0.08)
+end
+
+-- A deal's row: a button at its right says what a press buys, the gain
+-- under the price (the press is the whole row's). row:SetBuy(text, price,
+-- off, gain) (nil: none)
+local function DealRow(r)
+    r.buy = K.NewFrame("Frame", nil, r)
+    r.buy:SetPoint("RIGHT", -8, 0)
+    r.buy:SetSize(DEAL_BUY_W, 32)
+    r.buy:EnableMouse(false)
+    BY.SlotArt(r.buy)
+    r.buy.text = r.buy:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    r.buy.text:SetPoint("CENTER")
+    r.gainText = K.ChatText(r, 11, KC.cream2)
+    r.gainText:SetPoint("TOPRIGHT", r.price, "BOTTOMRIGHT", 0, -4)
+    function r:SetBuy(text, off, gain)
+        self.buy:SetShown(text ~= nil)
+        self.gainText:SetShown(text ~= nil)
+        self.inset = text and DEAL_BUY_W + 8 or 0
+        self.price:SetPoint("TOPRIGHT", -12 - self.inset, -7)
+        if not text then return end
+        self.buy.text:SetText(text)
+        if self.buy.text.SetTextScale then
+            self.buy.text:SetTextScale(1)
+            self.buy.text:SetTextScale(math.min(1, (DEAL_BUY_W - 16) / math.max(1, self.buy.text:GetStringWidth())))
+        end
+        self.buy:SetAlpha(off and 0.5 or 1)
+        self.gainText:SetText(gain or "")
+    end
+end
+
 -- The browse list's rows, under the line of the filters in use
 local listTop = K.NewFrame("Frame", nil, content)
 listTop:SetSize(SIDE_LIST_W, 1)
 local listRows = {}
-for i = 1, LIST_ROWS do
+BY.listRows = listRows
+for i = 1, DEAL_ROWS do
     local r = ItemRow(content, SIDE_LIST_W, LIST_H - 4, NAME_ROOM)
+    DealRow(r)
     r:SetPoint("TOPLEFT", listTop, "TOPLEFT", 0, -(i - 1) * LIST_H)
     r:SetScript("OnClick", function(self)
         local result = self.index and BY.results[self.index]
-        if not result then return end
+        if not result or BY.OursShown() then return end
         BY.index = self.index
-        -- (in "Below vendor price" a click buys, its auctions looked up under the
-        -- mouse already, HoverLook; the list keeps the focus)
-        if DT().BelowVendorShown() then
-            BY.detailFocus = false
-            DT().QuickBuy(result, true)
-            return BY.Render()
-        end
         BY.OpenPicked()
+    end)
+    -- (a deal's press buys, its auctions looked up under the mouse already,
+    -- Front; let go: what the house didn't take yet. With a key held it is
+    -- another's: the Wiki's)
+    r:SetScript("OnMouseDown", function(self, button)
+        local result = self.index and BY.results[self.index]
+        if button ~= "LeftButton" or not result or not BY.OursShown() or IsModifierKeyDown() then return end
+        BY.index = self.index
+        dealBar.own:ClearFocus()
+        DT().DropPress()
+        BY.BuyDeal(result)
+    end)
+    r:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" and BY.OursShown() then BY.MouseUp() end
     end)
     r.listed = true
     listRows[i] = r
@@ -617,7 +681,7 @@ local function RenderChips()
         local chip = chips[i] or Badge(content, 11)
         chips[i] = chip
         chip:Set(name, "plain")
-        if x > 0 and x + chip:GetWidth() > SIDE_LIST_W and line < 2 then x, line = 0, line + 1 end
+        if x > 0 and x + chip:GetWidth() > (BY.OursShown() and MAIN_W or SIDE_LIST_W) and line < 2 then x, line = 0, line + 1 end
         chip:ClearAllPoints()
         chip:SetPoint("TOPLEFT", x, -(line - 1) * CHIP_LINE)
         x = x + chip:GetWidth() + 6
@@ -644,19 +708,6 @@ end
 -- The pages' buttons: a choice (an amount, a price), and the box along a
 -- panel's bottom that says what R2 + Cross or a click does
 ---------------------------------------------------------------------------
--- A button's look: the game's footer slot, lit under the mouse
-function BY.SlotArt(f)
-    f.bg = f:CreateTexture(nil, "BACKGROUND")
-    f.bg:SetAllPoints()
-    if not Atlas(f.bg, "gamepad-footer-slot-bg") then f.bg:SetColorTexture(0.05, 0.04, 0.03, 0.92) end
-    f.border = f:CreateTexture(nil, "BORDER")
-    f.border:SetAllPoints()
-    Atlas(f.border, "gamepad-footer-slot-frameneutral")
-    f.lit = f:CreateTexture(nil, "HIGHLIGHT")
-    f.lit:SetAllPoints()
-    f.lit:SetColorTexture(1, 0.9, 0.6, 0.08)
-end
-
 -- A choice's button. b:Set(text, price, off): one line, or the text over a
 -- price, scaled to stay inside its frame; off: can't be had. b:SetOn(on): the
 -- picked one, filled gold
@@ -762,10 +813,12 @@ BY.results = {}
 -- house browsed since (BY.Sweep) rather than a query: what is listed well
 -- under its usual price (A.Bargains), what is listed under a vendor's pay
 -- (A.BelowVendor)
+-- limit: the dearest unit price it buys at; none: said when none is that cheap
 local OURS = {
-    { name = "Bargains", list = A.Bargains, line = " at a bargain",
+    { name = "Bargains", list = A.Bargains, limit = A.BargainLimit, none = "No bargain any more",
         empty = "Nothing well under its usual price in the last scan or since" },
-    { name = "Below vendor price", list = A.BelowVendor, line = " under a vendor's pay",
+    { name = "Below vendor price", list = A.BelowVendor, limit = A.VendorLimit,
+        none = "Not under a vendor's pay any more",
         empty = "Nothing under a vendor's pay in the last scan or since" },
 }
 
@@ -806,6 +859,39 @@ local function OursShown()
     return main and main.list and main or nil
 end
 
+-- How many a press buys there (nil: all that are cheap)
+local function DealMost()
+    local s = S()
+    if s.dealAmount == "all" then return nil end
+    return s.dealAmount == "own" and s.dealOwn or s.dealAmount
+end
+
+-- A deal row's: what DT.OpenDeal and DT.BuyDeal take
+local function DealOf(result)
+    local ours = OursShown()
+    return { limit = function() return ours.limit(result.itemKey.itemID) end, most = DealMost, none = ours.none }
+end
+
+function BY.BuyDeal(result)
+    DT().BuyDeal(result, DealOf(result))
+end
+
+-- The amount a press buys: the bar's i-th, own: one's own, set too
+function BY.SetDealAmount(i, own)
+    local s = S()
+    s.dealAmount = DEALS[math.max(1, math.min(#DEALS, i))]
+    if own then s.dealOwn = math.max(1, math.min(9999, own)) end
+    DT().AmountChanged()
+    BY.Render()
+end
+
+local function DealIndex()
+    for i, v in ipairs(DEALS) do
+        if v == S().dealAmount then return i end
+    end
+    return 1
+end
+
 -- The search ended (Circle, the box emptied, a category chosen): the
 -- categories again
 local function EndSearch()
@@ -830,9 +916,11 @@ local CheckOffer
 -- dropped before they are looked at
 BY.toCheck = {}
 local CHECK_MOST = 2                 -- ponytail: a page's first few only, the browse's pace kept
-local CHECK_SHOWN = 5                -- the rows shown at a browse's start looked up, the top ones
+local CHECK_SHOWN = 5                -- the rows shown at the first browse's start looked up, the top ones
 
--- One of ours made again (a scan done, the house browsed: swept), the pick kept on its item
+-- One of ours made again (a scan done, the house browsed: swept), the pick
+-- kept on its item. While the house is browsed or the mouse is on a row the
+-- rows stay where they are: the gone ones out, new ones at the end
 function BY.RemakeOurs(swept)
     local ours = OursShown()
     if not ours then return end
@@ -841,13 +929,12 @@ function BY.RemakeOurs(swept)
     local had = {}
     for _, r in ipairs(BY.allResults or {}) do had[r.itemKey.itemID] = true end
     local made = ours.list()
-    if BY.sweeping then
-        -- (the house's browse under way: the rows kept still, only the gone
-        -- ones out; new ones and the order once it is through)
+    if BY.sweeping or BY.Hovering() then
         local up, kept = {}, {}
-        for _, r in ipairs(made) do up[r.itemKey.itemID] = true end
-        for _, r in ipairs(BY.allResults or {}) do
-            if up[r.itemKey.itemID] then kept[#kept + 1] = r end
+        for _, r in ipairs(made) do up[r.itemKey.itemID] = r end
+        for _, r in ipairs(BY.allResults or {}) do kept[#kept + 1] = up[r.itemKey.itemID] end
+        for _, r in ipairs(made) do
+            if not had[r.itemKey.itemID] then kept[#kept + 1] = r end
         end
         made = kept
     end
@@ -856,7 +943,7 @@ function BY.RemakeOurs(swept)
     for _, r in ipairs(BY.allResults) do
         if not had[r.itemKey.itemID] then
             A.Log("listed new", r.itemKey.itemID, r.minPrice)
-            if swept and ours.list == A.BelowVendor and queued < CHECK_MOST then
+            if swept and queued < CHECK_MOST then
                 queued = queued + 1
                 BY.toCheck[#BY.toCheck + 1] = r
             end
@@ -870,20 +957,20 @@ function BY.RemakeOurs(swept)
     BY.Render()
 end
 
--- Every item up, browsed once a visit while one of ours is shown: their
+-- Every item up, browsed again and again while one of ours is shown: their
 -- lowest prices over the last full scan's (the server allows one in 15
 -- minutes), what has gone since left out (A.BrowseHouse)
+local SWEEP_LOST = 5                 -- a part not answered by then: the browse begun anew
 function BY.Sweep()
-    -- (the rows shown looked up first: those gone since the browse before
+    -- (the rows shown looked up first: those gone since the last visit
     -- leave before it is through)
-    local ours = OursShown()
-    if ours and ours.list == A.BelowVendor then
+    if not BY.swept then
         wipe(BY.toCheck)
         for i = 1, math.min(CHECK_SHOWN, #BY.results) do BY.toCheck[i] = BY.results[i] end
     end
     local filters = {}
     for q = 0, 5 do filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
-    BY.swept, BY.sweeping = true, true
+    BY.swept, BY.sweeping, BY.sweepMore, BY.backAt = true, true, false, GetTime()
     A.Log("send browse (whole house)")
     AH.SendBrowseQuery({ searchString = "", filters = filters, minLevel = 0, maxLevel = 0,
         sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } })
@@ -909,6 +996,7 @@ function BY.Swept()
     local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
     A.BrowseHouse(AH.GetBrowseResults() or {}, full)
     BY.sweeping, BY.sweepMore = not full, not full
+    if full then BY.passAt = GetTime() end
     BY.RemakeOurs(true)
 end
 
@@ -930,7 +1018,6 @@ local function SendQuery()
         BY.allResults = ours.list()
         BY.FilterResults()
         BY.searching = false
-        if not BY.swept and not A.Scanning() then BY.Sweep() end
         BY.Render()
         return
     end
@@ -970,6 +1057,7 @@ function BY.Query(keep)
     -- (a list asked for: the item's screen gives the house up)
     if not keep then BY.detailFocus = false end
     BY.queryWaiting = false
+    if not keep and Item() and Item().deal then DT().Close(true) end
     if not keep then BY.results, BY.allResults, BY.index, BY.top = {}, {}, 1, 1 end
     BY.searching = true
     queryToken = queryToken + 1
@@ -1061,8 +1149,8 @@ function BY.FilterResults()
         -- (by the item's required level, the server's order kept within one; those
         -- not known yet last, sorted in as their data come)
         Rank = function(result) return MinLevel(result.itemKey.itemID) or 999 end
-    elseif below and money and not BY.sweeping then
-        -- (A.BelowVendor's order is by the gains without the gold; a browse keeps the order)
+    elseif below and money and not (BY.sweeping or BY.Hovering()) then
+        -- (A.BelowVendor's order is by the gains without the gold; RemakeOurs keeps the order)
         Rank = function(result) return -result.gain end
     end
     if Rank then
@@ -1450,34 +1538,30 @@ local function Prefetch(now)
     end, itemKey)
 end
 
--- In "Below vendor price" the row under the mouse looked up, so a click
--- buys at once: again as long as the mouse rests on it, the background
--- between (held HOVER_HOLD each time, the client's last search the row's)
-local HOVER_AFTER, HOVER_HOLD = 0.1, 1.5
-local hovered                   -- { key, since, at (its last lookup) }
-
-function BY.HoverHolds()
-    return hovered ~= nil and hovered.at ~= nil and GetTime() - hovered.at < HOVER_HOLD
-end
-
-local function HoverLook(now)
-    local row = BY.Hovering() and BY.hover
-    local result = row and row.listed and DT().BelowVendorShown() and BY.results[row.index]
-    local key = result and KeyString(result.itemKey)
+-- In a deal list the row in front (the mouse's, the pad's pick) looked up
+-- without its screen and kept live, so a press buys at once (DT.OpenDeal);
+-- none with the mouse off the rows: the house's browse goes at full pace
+local function Front(now)
     local D = Item()
-    -- (its screen up: kept live by it)
-    if not key or D and KeyString(D.result.itemKey) == key then
-        hovered = nil
+    if D and not D.deal then return DT().Close() end
+    if DT().Busy() then return end
+    local row = BY.hover
+    local result
+    if not Mouse() then
+        result = BY.results[BY.index]
+    elseif BY.Hovering() and row.listed then
+        result = BY.results[row.index]
+    end
+    if not result then
+        BY.previewOn = nil
+        if D then DT().Close() end
         return
     end
-    if not hovered or hovered.key ~= key then hovered = { key = key, since = now } end
-    if now - hovered.since < HOVER_AFTER or not A.Quiet() then return end
-    local info = KeyInfo(result)
-    if not info then return end
-    hovered.at = now
-    -- (gone meanwhile: out of the list)
-    A.Search(result.itemKey.itemID, info.isCommodity, nil, function() BY.RemakeOurs() end,
-        not info.isCommodity and result.itemKey or nil)
+    local key = KeyString(result.itemKey)
+    if D and KeyString(D.result.itemKey) == key then return end
+    if BY.previewOn ~= key then BY.previewOn, BY.previewSince = key, now end
+    if now - BY.previewSince < DEAL_AFTER then return end
+    DT().OpenDeal(result, DealOf(result))
 end
 
 -- Where the item's screen goes on the Buy tab: beside the list
@@ -1510,8 +1594,7 @@ local function Preview(now)
         BY.previewOn, BY.previewSince = key, now
         return
     end
-    local ours = OursShown()
-    if now - BY.previewSince < (ours and ours.list == A.BelowVendor and PREVIEW_FAST or PREVIEW_AFTER) then return end
+    if now - BY.previewSince < PREVIEW_AFTER then return end
     if D then DT().Close() end
     DT().OpenResult(result)
     BY.Render()
@@ -1528,7 +1611,7 @@ do
         local n = #BY.results
         if n == 0 then return end
         BY.freeTop = true
-        BY.top = math.max(1, math.min(math.max(1, n - LIST_ROWS + 1), BY.top + dir))
+        BY.top = math.max(1, math.min(math.max(1, n - (OursShown() and DEAL_ROWS or LIST_ROWS) + 1), BY.top + dir))
         MoreIfNeeded(BY.top + LIST_ROWS - 1)
         BY.Render()
     end
@@ -1637,10 +1720,38 @@ local function RenderFilters()
     filterDone:SetShown(not pad)
 end
 
+-- Those of its arguments that are a text
+local function Texts(...)
+    local list = {}
+    for i = 1, select("#", ...) do
+        local text = select(i, ...)
+        if text then list[#list + 1] = text end
+    end
+    return list
+end
+
+-- The page laid out: a deal list, or the categories' with an item's screen beside it
+local function PlaceList()
+    local up = OursShown() and DEAL_UP or 0
+    status:ClearAllPoints()
+    status:SetPoint("TOPLEFT", buyPage, "TOPLEFT", MAIN_X + 4, -100 + up)
+    content:ClearAllPoints()
+    content:SetPoint("TOPLEFT", buyPage, "TOPLEFT", MAIN_X, CONTENT_TOP + up)
+    content:SetHeight(CONTENT_H + up)
+    dealBar:SetShown(up > 0)
+    if up == 0 then return end
+    local s, names = S(), {}
+    for i, v in ipairs(DEALS) do names[i] = v == "all" and "All cheap ones" or v == "own" and "Own: " .. s.dealOwn or tostring(v) end
+    dealBar:Render(names, DealIndex())
+    dealBar.own:SetShown(Mouse() and s.dealAmount == "own")
+    if not dealBar.own:HasFocus() then dealBar.own:SetText(s.dealOwn) end
+end
+
 local function RenderResults()
     local results = BY.results
     local n = #results
-    local per = LIST_ROWS
+    local ours = OursShown()
+    local per = ours and DEAL_ROWS or LIST_ROWS
     BY.index = math.max(1, math.min(BY.index, math.max(1, n)))
     -- Scrolled keeping the picked one in view (unless the wheel scrolled it)
     if not BY.freeTop then
@@ -1649,18 +1760,19 @@ local function RenderResults()
     end
     BY.top = math.max(1, math.min(BY.top, math.max(1, n - per + 1)))
     emptyText:SetShown(n == 0)
-    local ours = OursShown()
     emptyText:SetText(BY.searching and "Searching..."
         or ours and (A.Stats() == 0 and "Nothing scanned yet" or ours.empty)
         or "Nothing listed here")
     local fr, fg, fb = FocusColor()
     -- (a row shown again stays shown: hidden in between, its cursor's
     -- intro played anew at every redraw)
+    local D = Item()
     for i, f in ipairs(listRows) do
         local index = BY.top + i - 1
-        local result = results[index]
+        local result = i <= per and results[index]
         if result then
             f.index = index
+            f:SetWidth(ours and MAIN_W or SIDE_LIST_W)
             local info = KeyInfo(result)
             local price = result.minPrice
             local upgrade, gain, needLevel = BY.GroupUpgrade(result.itemKey)
@@ -1670,14 +1782,25 @@ local function RenderResults()
             local priceText = price and price > 0 and A.Money(price) or "bid only"
             local trend = A.TrendText(result.itemKey.itemID, true)
             local level = ReqLevel(result.itemKey.itemID, true)
+            if ours then
+                -- (what a press buys: the units at its prices, A.Cheap)
+                local units, cost = A.Cheap(result.under, math.huge, not result.stacks and 1 or DealMost(), GetMoney())
+                local busy = D and D.deal and DT().Busy() and KeyString(D.result.itemKey) == KeyString(result.itemKey)
+                f:SetBuy(busy and "Buying..." or units == 0 and "Not enough money"
+                    or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost), units == 0,
+                    units > 0 and (result.sell and "|cff5fd35f+" or "|cff5fd35fsaves ")
+                        .. A.Money(math.floor((result.sell or result.ref) * units - cost)) .. "|r")
+                local dearest = result.under[#result.under][1]
+                priceText = result.totalQuantity .. (dearest > price and " from " or " × ") .. priceText
+            else
+                f:SetBuy(nil)
+            end
             f:Fill({
                 icon = info and info.iconFileID, quality = info and info.quality,
                 name = info and info.itemName or "...", price = priceText, upgrade = upgrade,
-                line = result.totalQuantity .. (ours and ours.line or " up")
-                    .. (level and ("  ·  " .. level) or "")
-                    .. (trend and ("  ·  " .. trend) or ""),
+                line = table.concat(Texts(not ours and result.totalQuantity .. " up", level, trend), "  ·  "),
                 gain = gainText and { gainText, gainColor },
-                deal = VendorBadge(result) or BargainBadge(result),
+                deal = not ours and VendorBadge(result) or not (ours and result.sell) and BargainBadge(result) or nil,
             })
             -- (dimmed only under the filters: the item's screen gone into
             -- keeps its row bright)
@@ -1694,9 +1817,9 @@ local function RenderResults()
     RenderChips()
     if Searching() then path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories" end
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
-        .. (ours and ("   ·   scanned " .. A.Ago(A.Store().scannedAt)
-            .. ((BY.sweeping or BY.sweepMore) and ", |cffd8ccb0checking the whole house...|r"
-                or BY.swept and ", checked since" or "")) or "")
+        .. (ours and ("   ·   " .. (A.Scanning() and "scanning"
+            or "|cffd8ccb0checking the whole house all the time|r"
+                .. (BY.passAt and ", last through " .. math.floor(GetTime() - BY.passAt) .. " s ago" or ""))) or "")
     ShowStatus()
 end
 
@@ -1836,8 +1959,10 @@ function BY.Render()
     titleText:SetText("Auction House  ·  Buy")
     RenderSide()
     local main, sub = Chosen()
-    bar2:SetShown(not Searching())
-    bar3:SetShown(not Searching())
+    local ours = OursShown()
+    bar2:SetShown(not Searching() and not ours)
+    bar3:SetShown(not Searching() and not ours)
+    PlaceList()
     bar2:Render(Names(main), BY.sub)
     local names3 = Names(sub)
     if not sub then names3 = { "—" } end
@@ -1854,15 +1979,20 @@ function BY.Render()
     elseif Item() and BY.detailFocus then
         text = DT().Hints() .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("LB") .. " " .. Glyph("RB")
             .. " Category   " .. Glyph("B") .. " Back"
+    elseif ours then
+        text = Glyph("RT") .. " + " .. Glyph("A") .. " Buy   " .. Glyph("DPAD_UD") .. " Move   "
+            .. Glyph("DPAD_LR") .. " Amount   "
+            .. (S().dealAmount == "own" and Glyph("LB") .. " " .. Glyph("RB") .. " Own amount   " or "")
+            .. Glyph("LS") .. " Filters   " .. Glyph("BACK") .. " Search   " .. Glyph("Y") .. " " .. scanLabel .. "   "
+            .. Glyph("B") .. " Close"
     else
-        text = (DT().BelowVendorShown() and (Glyph("RT") .. " + " .. Glyph("A") .. " Buy   " .. Glyph("DPAD_LR")
-            .. " Amount   ") or "") .. Glyph("A") .. " Open   " .. Glyph("DPAD_UD") .. " Move   " .. Glyph("LS") .. " Filters   "
+        text = Glyph("A") .. " Open   " .. Glyph("DPAD_UD") .. " Move   " .. Glyph("LS") .. " Filters   "
             .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   "
             .. Glyph("B") .. (Searching() and " End search" or " Close")
     end
-    SetHints(text, { { "Filters", function() BY.ToggleFilters() end },
-        { "Refresh", function() BY.Refresh() end },
-        { scanLabel, function() BY.ToggleScan() end } })
+    local buttons = { { "Filters", function() BY.ToggleFilters() end }, { scanLabel, function() BY.ToggleScan() end } }
+    if not ours then table.insert(buttons, 2, { "Refresh", function() BY.Refresh() end }) end
+    SetHints(text, buttons)
     BY.Tip()
 end
 
@@ -1888,10 +2018,9 @@ local function MoveResults(name, fast)
     MoreIfNeeded()
 end
 
--- The list asked for again; one of ours: the whole house browsed again
+-- The list asked for again
 function BY.Refresh()
     BY.detailFocus = false
-    BY.swept = false
     BY.Query(true)
 end
 
@@ -1947,13 +2076,6 @@ function BY.OpenPicked()
     BY.Render()
 end
 
--- "Below vendor price" shown, its picked row's screen up beside it
-local function BelowRowScreen()
-    local D, result = Item(), BY.results[BY.index]
-    return D ~= nil and result ~= nil and DT().BelowVendorShown()
-        and KeyString(D.result.itemKey) == KeyString(result.itemKey)
-end
-
 function BY.Press(name, fast)
     -- (the search's keyboard up: its presses, none ours)
     local CK = IF.ChatKeyboard
@@ -1990,7 +2112,7 @@ function BY.Press(name, fast)
     -- (R2, held for Cross to buy: drawn lit; a commodity's price asked ahead
     -- where the screen takes the press)
     if name == "RT" then
-        if D and (BY.detailFocus or BelowRowScreen()) then return DT().Press(name) end
+        if D and (BY.detailFocus or D.deal) then return DT().Press(name) end
         return DT().Render()
     end
     if D and BY.detailFocus then
@@ -2005,10 +2127,20 @@ function BY.Press(name, fast)
             return
         end
     end
-    -- (left / right: in "Below vendor price" the amount R2 + Cross buys of the
-    -- row, its screen's beside it; else nothing in the list)
+    -- (left / right: in a deal list the amount a press buys, L1 / R1 one's
+    -- own; else nothing in the list)
+    local ours = OursShown()
     if name == "LEFT" or name == "RIGHT" then
-        if D and BelowRowScreen() then DT().Press(name, fast) end
+        if ours then BY.SetDealAmount(DealIndex() + (name == "RIGHT" and 1 or -1)) end
+        return
+    elseif ours and (name == "LB" or name == "RB") then
+        local own = S().dealOwn
+        if S().dealAmount == "own" then
+            BY.SetDealAmount(#DEALS, fast and (name == "RB" and (math.floor(own / 10) + 1) * 10
+                or (math.ceil(own / 10) - 1) * 10) or own + (name == "RB" and 1 or -1))
+        end
+        return
+    elseif ours and (name == "LT" or name == "X") then
         return
     elseif name == "UP" or name == "DOWN" then
         MoveResults(name, fast)
@@ -2022,8 +2154,9 @@ function BY.Press(name, fast)
         -- (the list view: into the screen beside it, opened now if not yet)
         local result = BY.results[BY.index]
         if not result then return end
-        if BY.armed and DT().BelowVendorShown() then return DT().QuickBuy(result) end
-        return BY.OpenPicked()
+        if not ours then return BY.OpenPicked() end
+        if BY.armed then return BY.BuyDeal(result) end
+        return DT().Say("Hold " .. Glyph("RT", 16) .. " and press " .. Glyph("A", 16) .. " to buy")
     elseif name == "BACK" then
         return BY.Search()
     elseif name == "X" then
@@ -2183,9 +2316,12 @@ win:SetScript("OnUpdate", function()
     end
     if BY.tab == "buy" then
         Stick(now)
-        HoverLook(now)
-        Prefetch(now)
-        Preview(now)
+        if OursShown() then
+            Front(now)
+        else
+            Prefetch(now)
+            Preview(now)
+        end
     else
         local page = CurrentPage()
         if page and page.Update then page.Update(now) end
@@ -2220,16 +2356,23 @@ win:SetScript("OnUpdate", function()
         if not scanning then BY.RemakeOurs() end
         BY.Render()
     end
-    -- (a new offer under a vendor's pay looked up before the browse goes on)
+    -- (a new offer looked up before the browse goes on)
     if BY.toCheck[1] and BY.tab == "buy" and A.Quiet() then
+        BY.backAt = now
         CheckOffer(table.remove(BY.toCheck, 1))
     end
-    -- (the house's browse: its next part, in the background)
-    if BY.sweepMore and BY.tab == "buy" and A.Quiet() and not BY.toCheck[1] then
-        BY.sweepMore = false
-        A.Log("send browse more (whole house)")
-        AH.RequestMoreBrowseResults()
-        A.lastQuery = "browse"
+    -- (the house's browse, in the background: its next part, from the start
+    -- again once through or lost)
+    if BY.sweeping and not BY.sweepMore and now - (BY.backAt or 0) > SWEEP_LOST then BY.sweeping = false end
+    if BY.tab == "buy" and not BY.toCheck[1] and A.Quiet() then
+        if BY.sweepMore then
+            BY.sweepMore, BY.backAt = false, now
+            A.Log("send browse more (whole house)")
+            AH.RequestMoreBrowseResults()
+            A.lastQuery = "browse"
+        elseif not BY.sweeping and not BY.searching and OursShown() and not A.Scanning() then
+            BY.Sweep()
+        end
     end
     -- (a list search held: sent when the focus or the tab moves on)
     if BY.queryWaiting then SendQuery() end
@@ -2329,7 +2472,7 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "AUCTION_HOUSE_SHOW" then
         BY.results = {}
-        BY.swept, BY.sweeping, BY.sweepMore = false, false, false
+        BY.swept, BY.sweeping, BY.sweepMore, BY.passAt = false, false, false, nil
         -- (after the game's own window has settled, and its own first query)
         C_Timer.After(0.4, function()
             if IF.db and S().buy then BY.Show() end

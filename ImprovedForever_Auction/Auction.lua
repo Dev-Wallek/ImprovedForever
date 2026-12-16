@@ -39,6 +39,8 @@ local DEFAULTS = {
     tasksTracker = true,   -- tasks tracked in the objective tracker (Tasks.lua)
     buyUpgrades = "mark",  -- upgrades (Upgrades.lua) in it: off, mark (an arrow), only
     destroy = true,        -- junk (ItemValue.lua) is never what sells better here than to a vendor
+    dealAmount = "all",    -- what a press in Buy's deal lists buys: all of the cheap ones, 1, 5, 20 or "own"
+    dealOwn = 10,
     share = 25,            -- "sells better here": by this many percent over a vendor's pay
     minGain = 100,         -- and by at least this much (copper)
     bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under now or the usual price
@@ -802,6 +804,27 @@ function A.UnderVendor(unit, sell, pct)
     return unit < sell and unit * (100 + pct) <= sell * 100
 end
 
+-- The dearest unit price a deal still buys at (nil: none): what returns the
+-- setting's percent at a vendor, and what is a bargain (A.BargainLimit)
+function A.VendorLimit(itemID)
+    local sell = select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID))
+    if not sell or sell <= 1 then return nil end
+    return math.min(sell - 1, math.floor(sell * 100 / (100 + A.Settings().belowPct)))
+end
+
+-- What one press on a deal buys of { { unit, count } }, the cheapest first:
+-- at limit a unit or less, most units (nil: all), as many as money pays.
+-- Units, what they cost, how many are up at the limit or less
+function A.Cheap(list, limit, most, money)
+    local units, cost, up = 0, 0, 0
+    for _, l in ipairs(list) do
+        if l[1] > limit then break end
+        local n = math.min(l[2], (most or math.huge) - units, math.floor((money - cost) / l[1]))
+        units, cost, up = units + n, cost + n * l[1], up + l[2]
+    end
+    return units, cost, up
+end
+
 -- What a "Below vendor price" row gains, and how many it buys for that: a
 -- stackable item all its units under a vendor's pay, any other one item
 -- (bought singly). With money: only what it pays for, the cheapest first
@@ -963,6 +986,20 @@ function A.BargainAgainst(itemID, price)
     if usual and days >= BARGAIN_DAYS then return Against({ usual = usual }, price, share) end
 end
 
+function A.BargainLimit(itemID)
+    local keep = 1 - A.Settings().bargainShare / 100
+    local b = Bargained(itemID)
+    local usual = b and b.usual
+    if not b then
+        local days
+        usual, days = A.MarketPrice(itemID)
+        if usual and days < BARGAIN_DAYS then usual = nil end
+    end
+    local limit = math.max(usual and math.floor(usual * keep) or 0,
+        b and b.now and math.min(math.ceil(b.kept) - 1, math.floor(b.now * keep)) or 0)
+    return limit > 0 and limit or nil
+end
+
 -- The Buy tab's "Bargains": what is listed at least the setting's share
 -- under now or its usual price, as browse results, the most saved first
 function A.Bargains()
@@ -970,17 +1007,19 @@ function A.Bargains()
     local list = {}
     for itemID in pairs(ImageItems()) do
         local b = Bargained(itemID)
-        local units, saving, lowest, ref, against = 0, 0, nil, nil, nil
+        local units, saving, lowest, ref, against, under = 0, 0, nil, nil, nil, {}
         for _, l in ipairs(b and b.listings or {}) do
             local r, what = Against(b, l[1], share)
             if r then
                 units, saving = units + l[2], saving + (r - l[1]) * l[2]
+                under[#under + 1] = l
                 if not lowest or l[1] < lowest then lowest, ref, against = l[1], r, what end
             end
         end
         if units > 0 then
+            local stack = select(8, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID))
             list[#list + 1] = { itemKey = AH.MakeItemKey(itemID), totalQuantity = units, minPrice = lowest,
-                saving = math.floor(saving), ref = ref, against = against }
+                saving = math.floor(saving), ref = ref, against = against, under = under, stacks = (stack or 1) > 1 }
         end
     end
     table.sort(list, function(a, b) return a.saving > b.saving end)
@@ -1268,7 +1307,7 @@ function A.MarkBought(auctionID)
     bought[auctionID] = true
 end
 
--- The item's listings from its last search (nil: none this session);
+-- The item's listings from its last search (nil: none this session; at: when);
 -- itemLevel: gear's own, those of that level when there are any
 function A.Listed(itemID, itemLevel)
     local all = listed[A.House()][itemID]
@@ -1467,6 +1506,7 @@ local function Answer(s, all, shown)
     search = nil
     table.sort(all, function(a, b) return a.unit < b.unit end)
     if shown ~= all then table.sort(shown, function(a, b) return a.unit < b.unit end) end
+    all.at = GetTime()
     listed[A.House()][s.itemID] = all
     local plain = {}
     for i, l in ipairs(all) do plain[i] = { l.unit, l.count } end
