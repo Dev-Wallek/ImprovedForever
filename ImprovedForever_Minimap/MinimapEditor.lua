@@ -137,11 +137,8 @@ local ITEMS = {
     })),
     Item({
         key = "alertWith", group = "alert", label = "Alert with",
-        tip = "How an alert tells you. The message at the top of the screen always shows; vibration needs"
-            .. " Vibration on (Vibration tab).",
+        tip = "How an alert tells you. The message at the top of the screen always shows.",
     }, Choice("alertWith", "Alert with", {
-        { "both", "Vibration and sound" },
-        { "vibe", "Vibration" },
         { "sound", "Sound" },
         { "show", "Message only" },
     })),

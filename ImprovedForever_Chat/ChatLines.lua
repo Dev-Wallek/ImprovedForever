@@ -276,7 +276,6 @@ function CL.Open(window)
     if overlay.EnableGamePadButton then overlay:EnableGamePadButton(true) end
     F.DimNative(overlay, true)
     F.Fade(ChatLegend(chat), true)
-    if IF.Vibe then IF.Vibe.Play("pulse") end
     Render()
 end
 
@@ -346,7 +345,6 @@ local function Press(button)
             local text = link.link
             if link.kind == "player" or link.kind == "BNplayer" then text = link.data:match("^[^:]+:([^:]+)") end
             if text then box:Insert(text) end
-            if IF.Vibe then IF.Vibe.Play("pulse") end
         end
     end
 end

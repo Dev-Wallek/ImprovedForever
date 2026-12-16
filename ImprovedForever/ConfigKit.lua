@@ -538,7 +538,7 @@ local RIM = {
     { size = 1, color = { 0.05, 0.04, 0.03, 0.9 } },  -- inner edge
 }
 
--- Tabs with one slot in the middle (Touchpad, Vibration, General): their
+-- Tabs with one slot in the middle (Touchpad, General): their
 -- lists' rings centred this far to the side, so the lists sit close to it
 ---------------------------------------------------------------------------
 -- The config tabs' two layouts. Every tab is one or the other:
@@ -551,7 +551,7 @@ local RIM = {
 --     shown); the picker: p:Center(f, STAGE.picker, STAGE.mid) after each
 --     render (its rows centred, its list's name and tabs above them).
 --
---   Columns (Gather, Vibration): three columns K.GAP apart, their tops on
+--   Columns (Gather): three columns K.GAP apart, their tops on
 --     one line: the list on the left, the choices in the middle (centred on
 --     the screen), and what is selected on the right: its icon, its value,
 --     what it does (K.ColumnDetail). K.COLS.

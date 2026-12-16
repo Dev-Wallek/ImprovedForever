@@ -578,9 +578,7 @@ function W:ShowDialog(text, hints)
 end
 
 -- A press, or a hold (0.6 s): Triangle and Square do one thing each way;
--- a rumble rises once it is clearly a hold, a thump when it acts
--- (Vibration.lua, when loaded)
-local HOLD, FEEL_AFTER = 0.6, 0.15
+local HOLD = 0.6
 
 function W:PressOrHold(key, onPress, onHold)
     if self.holding then return end
@@ -592,15 +590,11 @@ function W:PressOrHold(key, onPress, onHold)
         if held and elapsed >= HOLD then
             ticker:Cancel()
             W.holding = nil
-            if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
             onHold()
         elseif not held then
             ticker:Cancel()
             W.holding = nil
-            if IF.Vibe and elapsed >= FEEL_AFTER then IF.Vibe.Hold(nil) end
             onPress()
-        elseif elapsed >= FEEL_AFTER and IF.Vibe then
-            IF.Vibe.Hold(elapsed / HOLD)
         end
     end)
 end

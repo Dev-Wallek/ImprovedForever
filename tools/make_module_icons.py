@@ -5,7 +5,6 @@ panel), in the addon logo's colours, solid (line_icon.py's render_solid: cream
 shapes, green accents, holes cut; shapes drawn with radial_icon's helpers):
   ic_mod_controller   a gamepad, its face buttons in green
   ic_mod_wheel        a disc of eight slots, its picked one in green
-  ic_mod_vibration    a gamepad's grip, green waves either side
   ic_mod_gather       a leaf and an ore nugget
   ic_mod_map          a folded map, a green pin on it
   ic_mod_auction      a stack of coins, a green tag
@@ -102,18 +101,6 @@ def make():
         icon.circle(dk if i == 0 else dh, x, y, 9)
     disc = icon.cut(disc, holes)
     save("ic_mod_wheel", [(disc, GOLD), (picked, GREEN)])
-
-    # Vibration: a grip in the middle, waves (green) either side
-    m, d = new()
-    rounded(d, 46, 26, 82, 104, 18)
-    btn, db = new()
-    icon.circle(db, 64, 50, 6)
-    m = icon.cut(m, btn)
-    waves, dw = new()
-    for r in (34, 48):
-        icon.arc(dw, 64, 64, r, 145, 215, 7)
-        icon.arc(dw, 64, 64, r, -35, 35, 7)
-    save("ic_mod_vibration", [(m, GOLD), (waves, GREEN)])
 
     # Gather: a leaf (green, its vein cut) and an ore nugget
     ore, do = new()

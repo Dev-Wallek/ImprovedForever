@@ -1218,8 +1218,6 @@ local function ShowTooltip(entry)
 end
 
 local function Highlight(pick)
-    -- A new slot picked: a tick (Vibration tab: Wheel, Slot change)
-    if pick and pick ~= highlighted and IF.Vibe then IF.Vibe.Fire("wheelTick") end
     highlighted = pick
     local entries = ringData[ring:GetAttribute("ic-active")] or {}
     local slot = pick and slots[pick]

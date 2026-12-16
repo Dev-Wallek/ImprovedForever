@@ -9,7 +9,7 @@
 ## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_mod_auction
 ## Group: ImprovedForever
 ## Dependencies: ImprovedForever
-## OptionalDeps: ImprovedForever_Vibration, ImprovedForever_Immersion
+## OptionalDeps: ImprovedForever_Immersion
 ## SavedVariables: ImprovedForeverAuctionDB
 
 Module.lua

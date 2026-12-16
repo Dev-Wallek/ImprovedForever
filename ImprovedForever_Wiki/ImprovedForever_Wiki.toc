@@ -9,8 +9,7 @@
 ## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_mod_wiki
 ## Group: ImprovedForever
 ## Dependencies: ImprovedForever
-## OptionalDeps: QuestieDB, ImprovedForever_Auction, ImprovedForever_Junk, ImprovedForever_Minimap, ImprovedForever_Vibration
-
+## OptionalDeps: QuestieDB, ImprovedForever_Auction, ImprovedForever_Junk, ImprovedForever_Minimap
 Module.lua
 Wiki.lua
 WikiPage.lua

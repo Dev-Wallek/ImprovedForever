@@ -535,7 +535,6 @@ watch:SetScript("OnUpdate", function()
         addLegend:SetPoint("TOPRIGHT", legend, "BOTTOMRIGHT", 0, -4)
     end
     if press and IsKeyDown(ADD_HELD) then
-        if IF.Vibe then IF.Vibe.Confirm() end
         -- (the window's amount is the recipe's it shows)
         TC.Open(recipe, recipe == IF.Recipes.Shown() and CurrentAmount() or 1)
     end

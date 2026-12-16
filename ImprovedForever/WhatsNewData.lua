@@ -195,13 +195,3 @@ WN.Add("QuestTracker", "0.6.4", {
         },
     },
 })
-
-WN.Add("Vibration", "0.6.3", {
-    pages = {
-        {
-            name = "Seals", icon = ICON .. "Spell_Holy_SealOfMight",
-            lines = { "Forever's own seals vibrate like the others:",
-                "Fury, Might, Protection, Reckoning, Sacrifice and Martyrdom." },
-        },
-    },
-})

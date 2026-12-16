@@ -11,7 +11,6 @@ Free on [CurseForge](https://www.curseforge.com/wow/addons/improved-forever).
 
 <p align="center">
   <img src="media/wheel.webp" width="200" alt="Radial wheels">
-  <img src="media/vibration.webp" width="200" alt="Vibration">
   <img src="media/auction-house.webp" width="200" alt="Auction house">
   <img src="media/wiki.webp" width="200" alt="Item wiki">
   <br>
@@ -28,7 +27,6 @@ the core, **Improved Forever**:
 |---|---|
 | `ImprovedForever` | The core: button glyphs, the configuration panel, the Bindings tab (every press on one drawing of the controller, and its keyboard / mouse press), bag clean-up, mail to your bank character (a press puts a bag item into the mail, nothing sent by itself), touchpad corners, other addons' windows that close with Escape in L2 / R2 with a cursor in them, the game data (QuestieDB's, recipes) and the item verdict every module shares. Required. Holds the former Controller module. |
 | `ImprovedForever_Wheel` | Wheels on R3 combos, the recent action slot. |
-| `ImprovedForever_Vibration` | Vibration on game events and spell casts. |
 | `ImprovedForever_Minimap` | Names beside the minimap's dots (herbs, ore, quests, NPCs, party members: you choose), gathering alerts, a square minimap, all interact icons (corpses, chests, herbs, ore) and Find Herbs / Find Minerals kept on, each if you like. Formerly Gather. |
 | `ImprovedForever_Map` | The peek map. |
 | `ImprovedForever_Panel` | A slim bar across the top with your experience (as a share or in points), money (this session's gain if you like) and the durability of your gear; each display shown, hidden and ordered in its tab. Rested reminders in the chat (full rest, logging out outside an inn or a city), with tips if you like. |
@@ -57,7 +55,6 @@ the core, **Improved Forever**:
 - **Chat lines**: with the chat open on the controller, D-pad Up picks its lines, left / right the links in a line
   (their tooltips); Cross opens an item in the Wiki, Square puts the link in your message.
 - **Button overrides** for L3 click and double-click.
-- **Vibration** on game events and spell casts, with per-action patterns.
 - **Junk**: what the bags no longer need is marked junk (the game's coin on its slot), from quests (QuestieDB's
   data), the recipes of your professions and of your other characters' on the realm, auction prices, your class and whether it's soulbound. L2 + L3 on a bag item
   marks it junk or not junk, remembered per character. A vendor's Sell All Junk sells it all. Its **Destroy**
@@ -138,7 +135,7 @@ Link them into the game with `tools/link.sh "<game>/Interface/AddOns"` and `/rel
 A module reaches the core through the global `ImprovedForever` (`local IF = ImprovedForever`), says it
 is there with `IF.AddModule`, adds its presses with `IF.Binds.Add`, its commands with `IF.AddCommand`
 and its settings tab with `IF.SettingsPage` (form fields) or `IF.Menu.AddTab` (a page of its own).
-Another module's table (`IF.Auction`, `IF.Vibe`...) is used only after checking it is loaded.
+Another module's table (`IF.Auction`, `IF.Wiki`...) is used only after checking it is loaded.
 Other addons read auction prices with `ImprovedForever.Auction.Price(itemID)`, a unit in copper:
 what the cheapest ask on average on the latest day seen ("now", the odd few far under the rest left
 out), the usual price (the median of the days' "now"), and the

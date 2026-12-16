@@ -3,7 +3,7 @@
 -- / down), the tab's page inside: a module's settings as
 -- form fields (SettingsPage.lua: its sections down the left, their fields
 -- in the middle, the focused one's choices on the right), or a page of its
--- own (the wheel editor, the vibration patterns, the controller drawing).
+-- own (the wheel editor, the controller drawing).
 -- The legend under the window shows what the pad does there. While it is
 -- open the pad is bound to hidden buttons of ours, out of combat only, and
 -- released when it closes (or combat starts).

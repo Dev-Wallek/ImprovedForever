@@ -26,7 +26,7 @@ local DEFAULTS = {
     herb = true, ore = true, objective = true, quest = true, npc = false, party = false,
     alert = false,
     alertFor = "skill",  -- skill (gives skill), gather (can gather), any (any herb / ore), all (any dot)
-    alertWith = "both",  -- both, vibe, sound, show (the message only)
+    alertWith = "sound",  -- sound, show (the message only)
     interval = 3,        -- seconds between alert scans
     square = false,      -- the minimap square (MM.ApplySquare)
     interactIcons = false, -- every interact icon (Highlight.lua)
@@ -226,10 +226,6 @@ end
 
 -- The player's place in the world, as yards east and north, or nil
 local PlayerPos = N.Position
-
-local function Vibrate()
-    if IF.Vibe and IF.Vibe.Settings().enabled then IF.Vibe.Play("pulse") end
-end
 
 ---------------------------------------------------------------------------
 -- The labels: on the minimap, over its dots
@@ -856,9 +852,8 @@ end
 
 function MM.Alert(node, more)
     local s = MM.Settings()
-    if s.alertWith == "both" or s.alertWith == "vibe" then Vibrate() end
     local sound = SOUNDKIT and (SOUNDKIT.MAP_PING or SOUNDKIT.RAID_WARNING)
-    if (s.alertWith == "both" or s.alertWith == "sound") and sound then PlaySound(sound, "Master") end
+    if s.alertWith ~= "show" and sound then PlaySound(sound, "Master") end
     banner.name:SetText(Label(node) .. (more > 0 and ("  |cffb9ab8c+" .. more .. " more|r") or ""))
     banner.info:SetText(N.Direction(node) .. " · " .. N.Distance(node))
     banner.ends = GetTime() + 5

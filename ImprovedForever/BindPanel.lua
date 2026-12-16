@@ -139,7 +139,6 @@ function P.Press(key)
     local spec = IF.Binds.Spec(held, key)
     if not IF.Native.SlotOf(spec) then return end
     if IF.Native.Set(spec, current) then
-        if IF.Vibe then IF.Vibe.Fire("wheelTick") end
         P.Close()
     end
 end

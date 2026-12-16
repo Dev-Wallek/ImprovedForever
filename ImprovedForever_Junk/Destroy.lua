@@ -347,26 +347,6 @@ local function Pressed()
     return e and p and e.bag == p.bag and e.slot == p.slot and e.itemID == p.itemID and e or nil
 end
 
--- The feel of a hold, every update: a rumble rising with it, both grips
--- full once full (Vibration.lua, when loaded); nil: none under way
-local vibing = false
-local function HoldFeel(p)
-    if not IF.Vibe then return end
-    if p then
-        IF.Vibe.Hold(p)
-        vibing = true
-    elseif vibing then
-        IF.Vibe.Hold(nil)
-        vibing = false
-    end
-end
-
--- A hold let go full: the confirm thump
-local function HoldDone()
-    vibing = false
-    if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
-end
-
 function DS.CancelPress()
     DS.pressStart, DS.pressBy, DS.pressEntry = nil, nil, nil
     ShowFill(nil)
@@ -584,7 +564,6 @@ function DS.Press(name, down)
             DS.holdStart = nil
             holdBar:Hide()
             if held >= HOLD_ALL then
-                HoldDone()
                 if DS.AtVendor() then DS.SellAll() else DS.DestroyAll() end
             end
         end
@@ -600,7 +579,6 @@ function DS.Press(name, down)
             DS.CancelPress()
             -- From the loot window Cross swaps, Triangle only destroys
             if e and held >= HOLD_ONE then
-                HoldDone()
                 DS.Destroy(e, name == "Y")
             end
             return
@@ -682,11 +660,8 @@ end
 
 panel:SetScript("OnUpdate", function()
     if panel.EnableGamePadButton then DS.switch:Update() end
-    -- (the rumble of whichever hold is under way; none: let go)
-    local feel
     if DS.holdStart then
         local p = math.min(1, (GetTime() - DS.holdStart) / HOLD_ALL)
-        feel = p
         -- (along the legend; with the mouse, along the button held)
         local along = legend
         for _, b in ipairs(mouseButtons) do
@@ -705,12 +680,10 @@ panel:SetScript("OnUpdate", function()
         if Pressed() then
             local p = (GetTime() - DS.pressStart) / HOLD_ONE
             ShowFill(p)
-            feel = math.max(feel or 0, math.min(1, p))
         else
             DS.CancelPress()
         end
     end
-    HoldFeel(feel)
 end)
 
 -- A vendor's window is open: what can be sold is sold to it
@@ -800,7 +773,6 @@ panel:SetScript("OnHide", function()
     DS.holdStart = nil
     holdBar:Hide()
     DS.CancelPress()
-    HoldFeel(nil)
     if GameTooltip:GetOwner() == panel then GameTooltip:Hide() end
     if not IF.InCombat() then ClearOverrideBindings(panel) end
 end)

@@ -857,7 +857,6 @@ end
 
 -- The feel of an action made: the confirm thump
 function BY.Thump()
-    if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
 end
 
 ---------------------------------------------------------------------------

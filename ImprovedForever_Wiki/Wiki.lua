@@ -940,7 +940,7 @@ end
 
 ---------------------------------------------------------------------------
 -- The hold: the game's press-and-hold ring on R3's glyph, beside the
--- focused slot, filling; a rumble rising with it (Vibration.lua)
+-- focused slot, filling
 ---------------------------------------------------------------------------
 local holdIcon = IF.HoldIcon(UIParent, 26)
 holdIcon:SetFrameStrata("TOOLTIP")
@@ -962,15 +962,11 @@ function LB.HoldShow(p, anchor)
     -- (R3's glyph for the pad; the ring alone for the mouse's middle button)
     holdIcon.icon:SetShown(IF.Input.Pad())
     holdIcon:Show()
-    if IF.Vibe and IF.Input.Pad() then IF.Vibe.Hold(p) end
 end
 
-function LB.HoldHide(done)
+function LB.HoldHide()
     if not holdIcon:IsShown() then return end
     holdIcon:Hide()
-    if IF.Vibe and IF.Input.Pad() then
-        if done then IF.Vibe.Confirm() else IF.Vibe.Hold(nil) end
-    end
 end
 
 -- The progress of a hold begun at start: nil (too short to show yet), 0 to 1

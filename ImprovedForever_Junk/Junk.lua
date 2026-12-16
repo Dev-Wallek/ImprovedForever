@@ -359,7 +359,6 @@ function J.Toggle(bag, slot)
     else
         IF.Print(name .. " is no longer junk" .. (e.mark == "keep" and " (kept by you)" or "") .. ".")
     end
-    if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
     return e
 end
 

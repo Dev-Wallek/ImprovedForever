@@ -1063,8 +1063,7 @@ local KEYS = { PADDUP = "UP", PADDDOWN = "DOWN", PADDLEFT = "LEFT", PADDRIGHT = 
     PADLSHOULDER = "LB", PADRSHOULDER = "RB", PADLTRIGGER = "LT", PADRTRIGGER = "RT" }
 
 -- Square held on a task: it goes once the bar is full (1.2 s; no need to
--- let go: removing isn't a protected action), the pad rumbling with it
--- (Vibration.lua); let go, or anything else pressed, before: kept
+-- let go: removing isn't a protected action); let go, or anything else pressed, before: kept
 local REMOVE_HOLD = 1.2
 local removing                  -- { task, start }
 
@@ -1086,18 +1085,15 @@ end
 function TK.DropRemove()
     if not removing then return end
     removing = nil
-    if IF.Vibe then IF.Vibe.Hold(nil) end
     RenderRemove()
 end
 
 catcher:SetScript("OnUpdate", function()
     if not removing then return end
     local p = RemoveProgress()
-    if IF.Vibe then IF.Vibe.Hold(p) end
     if p >= 1 then
         local task = removing.task
         TK.DropRemove()
-        if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
         PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LOG_ABANDON_QUEST or 846)
         IF.Print("task removed: " .. task.name .. ".")
         TK.Remove(task)

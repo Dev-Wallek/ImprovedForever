@@ -251,7 +251,6 @@ function LB.ShowOnMap(line, book)
     win:SetTitle(info and info.name or "Map")
     win:SetHeight(h + 46)
     LB.Waypoint(line)
-    if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
     away = book or LB.book
     if away then away:Suspend() end
     win:Show()

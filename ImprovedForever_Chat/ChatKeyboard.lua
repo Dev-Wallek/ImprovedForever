@@ -557,7 +557,6 @@ local function Show(window, list, index)
     if board.EnableGamePadButton then board:EnableGamePadButton(true) end
     F.DimNative(board, true)
     F.Fade(NativeLegend(window), true)
-    if IF.Vibe then IF.Vibe.Play("pulse") end
 end
 
 function CK.Open(window)
@@ -626,7 +625,6 @@ local function Channel(step)
     if #channels < 2 then return end
     channelIndex = (channelIndex - 1 + step) % #channels + 1
     ChannelRender()
-    if IF.Vibe then IF.Vibe.Play("pulse") end
 end
 
 -- Global: a key of the keyboard goes to the game as the keyboard's key: its binding runs (down, then up),
@@ -672,7 +670,6 @@ local function FireKey(name)
     action = ok and action or ""
     if PLATES[action] and not IF.InCombat() then
         TogglePlates(PLATES[action])
-        if IF.Vibe then IF.Vibe.Play("pulse") end
         hint:SetText(name .. "  >  " .. action)
         return
     end
@@ -683,7 +680,6 @@ local function FireKey(name)
     if action ~= "" then
         pcall(RunBinding, action)
         pcall(RunBinding, action, "up")
-        if IF.Vibe then IF.Vibe.Play("pulse") end
     end
     hint:SetText(name .. (action ~= "" and ("  >  " .. action) or "  >  (not bound)"))
 end
@@ -709,7 +705,6 @@ local function Send()
     if text == "" or not c then return end
     -- (a slash command runs, whatever the channel)
     if text:sub(1, 1) == "/" and RunCommand(text) then
-        if IF.Vibe then IF.Vibe.Play("pulse") end
         return Close()
     end
     last = { type = c.type, target = c.target }
@@ -719,7 +714,6 @@ local function Send()
     else
         SendChatMessage(text, c.type)
     end
-    if IF.Vibe then IF.Vibe.Play("pulse") end
     Close()
 end
 

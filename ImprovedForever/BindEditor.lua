@@ -1301,9 +1301,8 @@ function P:Unbind(which)
 end
 
 -- Triangle on an action on a corner: a press clears it, held (0.6 s) turns
--- the corner off / on; a rumble rises once it is clearly a hold, a thump
--- when it acts (Vibration.lua, when loaded)
-local HOLD, FEEL_AFTER = 0.6, 0.15
+-- the corner off / on
+local HOLD = 0.6
 
 function P:CornerTriangle(region)
     if self.holding then return end
@@ -1315,14 +1314,12 @@ function P:CornerTriangle(region)
         if held and elapsed >= HOLD then
             ticker:Cancel()
             P.holding = nil
-            if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
             local off = touch.ToggleOff(region)
             Done(touch.REGION_LABELS[region] .. (off and " turned off" or " turned on")
                 .. (off and touch.CORNERS[region] and " (its sides take its area)" or ""))
         elseif not held then
             ticker:Cancel()
             P.holding = nil
-            if IF.Vibe and elapsed >= FEEL_AFTER then IF.Vibe.Hold(nil) end
             if touch.IsBound(touch.GetSettings().regions[region]) then
                 touch.SetAction(region, "none")
                 Done(touch.REGION_LABELS[region] .. " cleared")
@@ -1330,8 +1327,6 @@ function P:CornerTriangle(region)
                 touch.SetDouble(region, "none")
                 Done(touch.REGION_LABELS[region] .. " double tap cleared")
             end
-        elseif elapsed >= FEEL_AFTER and IF.Vibe then
-            IF.Vibe.Hold(elapsed / HOLD)
         end
     end)
 end
@@ -1355,7 +1350,7 @@ function P:ResetDefault()
 end
 
 -- Triangle on a card: a press unbinds it, held (0.6 s) puts its default
--- back; the same rumble as a corner's
+-- back
 function P:OptionTriangle()
     if self.holding then return end
     local started = GetTime()
@@ -1366,15 +1361,11 @@ function P:OptionTriangle()
         if held and elapsed >= HOLD then
             ticker:Cancel()
             P.holding = nil
-            if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
             P:ResetDefault()
         elseif not held then
             ticker:Cancel()
             P.holding = nil
-            if IF.Vibe and elapsed >= FEEL_AFTER then IF.Vibe.Hold(nil) end
             P:Unbind()
-        elseif elapsed >= FEEL_AFTER and IF.Vibe then
-            IF.Vibe.Hold(elapsed / HOLD)
         end
     end)
 end
