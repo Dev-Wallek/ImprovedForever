@@ -34,7 +34,6 @@ local ranks, dirty, stamp = {}, true, 0
 
 -- Squared distance to the quest's POI; quests off this continent or without one sort last
 local function DistanceTo(questID)
-    if not C_QuestLog.GetDistanceSqToQuest then return math.huge end
     local distanceSq, onContinent = C_QuestLog.GetDistanceSqToQuest(questID)
     if distanceSq and onContinent then return distanceSq end
     return math.huge
@@ -117,13 +116,13 @@ local function Work(ids, db)
         described[i] = d
     end
     local cmp = COMPARATORS[db.sort]
-    -- (ties keep the watch order)
+    -- (no sort: the watch order)
     tsort(described, function(a, b)
         if db.sortCompleted ~= "none" and a.completed ~= b.completed then
             if db.sortCompleted == "top" then return a.completed end
             return b.completed
         end
-        if cmp and cmp(a, b, db) ~= cmp(b, a, db) then return cmp(a, b, db) end
+        if cmp then return cmp(a, b, db) end
         return a.order < b.order
     end)
     ranks = {}

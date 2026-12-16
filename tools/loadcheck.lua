@@ -4652,14 +4652,12 @@ local CHECKS = {
         native.Header, native.NineSlice, native.modules = header, nine, { module }
         local state = {}
         local saved = { IF.Focus.Fade, rawget(_G, "ObjectiveTrackerFrame"), rawget(_G, "EditModeManagerFrame"),
-            rawget(_G, "IFObjectiveTrackerFrame"), IN.Settings().questPeek }
+            IN.Settings().questPeek }
         local edit = false
         local ok, e = pcall(function()
             IF.Focus.Fade = function(region, on) state[region] = on end
             rawset(_G, "ObjectiveTrackerFrame", native)
             rawset(_G, "EditModeManagerFrame", { IsEditModeActive = function() return edit end })
-            -- (a frame of the removed module's name changes nothing)
-            rawset(_G, "IFObjectiveTrackerFrame", Frame())
             local function all(want, why)
                 for name, part in pairs({ header = header, nine = nine, module = module }) do
                     assert(state[part] == want, why .. ": " .. name .. " is " .. tostring(state[part]))
@@ -4683,10 +4681,9 @@ local CHECKS = {
         end)
         IN.Settings().questPeek = false
         pcall(tick, ticker, 1)
-        IF.Focus.Fade, IN.Settings().questPeek = saved[1], saved[5]
+        IF.Focus.Fade, IN.Settings().questPeek = saved[1], saved[4]
         rawset(_G, "ObjectiveTrackerFrame", saved[2])
         rawset(_G, "EditModeManagerFrame", saved[3])
-        rawset(_G, "IFObjectiveTrackerFrame", saved[4])
         if not ok then error(e, 0) end
     end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)

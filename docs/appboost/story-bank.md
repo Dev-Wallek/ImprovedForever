@@ -5,7 +5,7 @@
 | Free "and always will be"; optional tips via Ko-fi / PayPal | README.md |
 | Works with Xbox, PlayStation (DualSense), Switch Pro controllers | README.md |
 | Built for WoW Forever (client 1.60.x) | CLAUDE.md, README.md |
-| 14 addons: core + 13 modules | README.md, TOC files |
+| 16 addons: core + 15 modules | README.md, TOC files |
 | Current versions: Core 0.16.0, Auction 0.9.0, Immersion 0.9.1, Wheel 0.12.1, Fishing 0.2.2, Junk 0.8.1, Wiki 0.9.0, Map 0.7.2, Minimap 0.7.1, Chat 0.6.0, Journal 0.1.0 | `*/*.toc`, CHANGELOG.md |
 | Every module but Controller and Wheel also works with mouse and keyboard | README.md |
 | Wiki data from QuestieDB (Questie team) | README.md |

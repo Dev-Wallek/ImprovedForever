@@ -530,14 +530,15 @@ end
 
 -- The game's own tracker (the box under the minimap) out of sight while the cards show. Never by its alpha: a
 -- property of the game's frames set from addon code taints its gamepad focus; IF.Focus.Fade, an animation of
--- ours, draws its header, box and modules at 0 (the game's tracker keeps running unseen).
+-- ours, draws its header, box and modules at 0 (the game's tracker keeps running unseen). Never hidden or
+-- emptied either: an empty one errors in the frame manager when the D-pad focuses it.
 -- Not in Edit Mode, where the game's shows to be placed.
 local gameFaded, gameSince = false, 1
 local function HideGameTracker(hide, elapsed)
     local native = _G.ObjectiveTrackerFrame
     if not native then return end
     gameSince = gameSince + (elapsed or 0)
-    if hide == gameFaded and gameSince < 0.25 then return end
+    if hide and gameSince < 0.25 then return end
     if not hide and not gameFaded then return end
     gameSince = 0
     local edit = EditModeManagerFrame and EditModeManagerFrame:IsEditModeActive() or false
