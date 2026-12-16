@@ -111,15 +111,16 @@ local DIST = { 0.45, 0.9, 0.8 }     -- (the yards left: teal, apart from the gol
 local OPEN = { 0.55, 0.85, 1 }   -- (an open objective in the detail: light blue, apart from the story's grey and the title's gold)
 local BLANK = " "
 
--- The quests being tracked, the focused one first, then in the tracker's order (the watch list, kept
--- in the tracker's sort: QuestTracker's Sort.lua)
-local function Quests(focus)
+-- The quests being tracked, the focused one first, then the watched ones in the player's sort
+-- (QuestSort.lua; the watch list is only read). hold: the order as it was (the pad is on the cards)
+local function Quests(focus, hold)
     local list = {}
-    if focus and C_QuestLog.GetLogIndexForQuestID(focus) then list[1] = focus end
     for i = 1, C_QuestLog.GetNumQuestWatches() do
         local id = C_QuestLog.GetQuestIDForQuestWatchIndex(i)
         if id and id ~= focus and C_QuestLog.GetLogIndexForQuestID(id) then list[#list + 1] = id end
     end
+    IN.QuestSort.Sort(list, hold)
+    if focus and C_QuestLog.GetLogIndexForQuestID(focus) then table.insert(list, 1, focus) end
     return list
 end
 
@@ -680,7 +681,7 @@ IN.Script(ticker, "OnUpdate", "QuestPeek ticker", function(_, elapsed)
     if since >= 0.2 or built.expanded ~= expanded or built.on ~= on then
         since = 0
         built.expanded, built.on = expanded, on
-        local quests = on and Quests(focus) or {}
+        local quests = on and Quests(focus, pad.on) or {}
         -- (the top padding gives way, down to MIN_TOP, as far as the quests need the room above)
         local H, scale = UIParent:GetHeight(), IN.Card.Scale()
         IN.Card.Squeeze(nil)

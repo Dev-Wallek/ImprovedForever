@@ -15,6 +15,20 @@ local function Toggle(key, label, after)
     end, label)
 end
 
+-- The quest sort's dropdowns: a list of { id, text } (IN.QuestSort)
+local function QuestChoiceText(list, id)
+    for _, e in ipairs(list) do
+        if e.id == id then return e.text end
+    end
+    return tostring(id)
+end
+
+local function QuestChoices(list)
+    local options = {}
+    for _, e in ipairs(list) do options[#options + 1] = { action = e.id, name = e.text } end
+    return options
+end
+
 local STYLE_NAMES = { diamond = "Diamonds", square = "Squares", circle = "Circles" }
 
 local WIDTH_ORDER = { "off", "16:9", "21:9" }
@@ -271,6 +285,35 @@ local ITEMS = {
             .. "left to right to open the focused quest in full (story, every objective), again to shut it. The unit / "
             .. "object tooltip and the buff notice always keep their room: the quests give way first.",
     }, Toggle("questPeek", "Quest cards", function() end)),
+    Item({
+        key = "questSort", group = "body", section = "Sidebar/Quests", label = "Sort quests",
+        tip = "The order of the quest cards. The focused quest is always first. By distance, the nearest come first as you move.",
+        value = function() return IN.QuestSettings().sort end,
+        text = function() return QuestChoiceText(IN.QuestSort.SORTS, IN.QuestSettings().sort) end,
+        options = function() return QuestChoices(IN.QuestSort.SORTS) end,
+        choose = function(action)
+            IN.QuestSettings().sort = action
+            IN.QuestSort.Changed()
+        end,
+    }),
+    Item({
+        key = "questSortCompleted", group = "body", section = "Sidebar/Quests", label = "Completed quests",
+        tip = "Where quests ready to turn in go.",
+        value = function() return IN.QuestSettings().sortCompleted end,
+        text = function() return QuestChoiceText(IN.QuestSort.COMPLETED, IN.QuestSettings().sortCompleted) end,
+        options = function() return QuestChoices(IN.QuestSort.COMPLETED) end,
+        choose = function(action)
+            IN.QuestSettings().sortCompleted = action
+            IN.QuestSort.Changed()
+        end,
+    }),
+    Item({
+        key = "questZoneFirst", group = "body", section = "Sidebar/Quests", label = "Current zone first",
+        tip = "With the sort by zone, the quests of the zone you are in come first.",
+    }, OnOff(function() return IN.QuestSettings().currentZoneFirst end, function(on)
+        IN.QuestSettings().currentZoneFirst = on
+        IN.QuestSort.Changed()
+    end, "Current zone first")),
     Item({
         key = "questProgress", group = "body", section = "Sidebar/Quests", label = "Quest progress",
         tip = "Quest progress (\"Crystal Fragment: 6/12\") as a header for a few seconds. /if progresstest "

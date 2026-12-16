@@ -26,6 +26,7 @@ XPBar.lua
 GamepadBar.lua
 Card.lua
 Tooltip.lua
+QuestSort.lua
 QuestPeek.lua
 AuraNotice.lua
 SpellBuffs.lua

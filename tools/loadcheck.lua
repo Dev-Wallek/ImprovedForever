@@ -4391,6 +4391,193 @@ local CHECKS = {
         IF.db.minimap = saved
         if not ok then error(e, 0) end
     end },
+    -- (S-196: the quest cards' sort, from the player's saved setting, the watch list only read)
+    { name = "quest cards: sort", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local IN = IF and IF.Interface
+        if not (IN and IN.QuestSort and IN.QuestSettings and IF.charDB and IF.InterfaceEditor) then return end
+        local ticker
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnUpdate
+            if fn and Up(fn, "Quests", 3) then ticker = f end
+        end
+        assert(ticker, "no quest cards ticker")
+        local tick = ticker.__scripts.OnUpdate
+        local Quests, pad = Up(tick, "Quests", 3), Up(tick, "pad", 3)
+        local names = { "GetNumQuestWatches", "GetQuestIDForQuestWatchIndex", "GetLogIndexForQuestID", "GetInfo",
+            "GetNumQuestLogEntries", "IsComplete", "ReadyForTurnIn", "GetRequiredMoney", "GetDistanceSqToQuest",
+            "GetTitleForQuestID", "AddQuestWatch", "RemoveQuestWatch", "GetQuestObjectives" }
+        local savedQL, savedG = {}, { GetNumQuestLeaderBoards = rawget(_G, "GetNumQuestLeaderBoards"),
+            GetRealZoneText = rawget(_G, "GetRealZoneText"), GetTime = GetTime, GetMoney = rawget(_G, "GetMoney"),
+            C_SuperTrack = rawget(_G, "C_SuperTrack") }
+        for _, n in ipairs(names) do savedQL[n] = C_QuestLog[n] end
+        local savedDB, savedSort, savedPad = IF.charDB.questTracker, IN.QuestSort.Sort, IF.Input.Pad
+        local savedHeld, toast, dim = pad.on, IF.Menu.Toast, IF.Focus.DimNative
+        IF.Menu.Toast, IF.Focus.DimNative = function() end, function() end
+        -- the watch order 5 1 4 2 3, the log under three zone headers
+        local log = {
+            { isHeader = true, title = "Westfall" }, { questID = 1, title = "Delta", level = 12 },
+            { questID = 4, title = "bravo", level = 8 },
+            { isHeader = true, title = "Elwynn" }, { questID = 2, title = "alpha", level = 10 },
+            { questID = 5, title = "Echo", level = 10 },
+            { isHeader = true, title = "Duskwood" }, { questID = 3, title = "Charlie", level = 12 },
+        }
+        local watch = { 5, 1, 4, 2, 3 }
+        local by = {}
+        for i, e in ipairs(log) do if e.questID then e.index = i by[e.questID] = e end end
+        local distance = { [1] = { 400, true }, [2] = { 900, true }, [4] = { 100, true }, [5] = { 1, false } }
+        local done, boards, need, money, focus, writes, now = { [4] = true }, {}, 0, 0, nil, 0, 1000
+        local ok, e = pcall(function()
+            C_QuestLog.GetNumQuestWatches = function() return #watch end
+            C_QuestLog.GetQuestIDForQuestWatchIndex = function(i) return watch[i] end
+            C_QuestLog.GetLogIndexForQuestID = function(id) return by[id] and by[id].index end
+            C_QuestLog.GetNumQuestLogEntries = function() return #log end
+            C_QuestLog.GetInfo = function(i) return log[i] end
+            C_QuestLog.IsComplete = function(id) return done[id] or false end
+            C_QuestLog.ReadyForTurnIn = function() return false end
+            C_QuestLog.GetRequiredMoney = function() return need end
+            C_QuestLog.GetDistanceSqToQuest = function(id) if distance[id] then return unpack(distance[id]) end end
+            C_QuestLog.GetTitleForQuestID = function(id) return by[id] and by[id].title end
+            C_QuestLog.GetQuestObjectives = function() return {} end
+            C_QuestLog.AddQuestWatch = function() writes = writes + 1 end
+            C_QuestLog.RemoveQuestWatch = function() writes = writes + 1 end
+            _G.GetNumQuestLeaderBoards = function(index) return boards[index] or 1 end
+            _G.GetRealZoneText = function() return "Westfall" end
+            _G.GetMoney = function() return money end
+            _G.GetTime = function() return now end
+            _G.C_SuperTrack = { GetSuperTrackedQuestID = function() return focus or 0 end }
+            pad.on = false
+            local function order(hold)
+                return table.concat(Quests(focus, hold), " ")
+            end
+            local function setup(sort, completed, zoneFirst)
+                IF.charDB.questTracker = { sort = sort, sortCompleted = completed, currentZoneFirst = zoneFirst }
+                IN.QuestSort.Changed()
+            end
+            local function expect(want, sort, completed, zoneFirst, label)
+                setup(sort, completed, zoneFirst ~= false)
+                local got = order()
+                assert(got == want, (label or sort .. "/" .. completed) .. ": want " .. want .. ", got " .. got)
+            end
+            expect("5 1 4 2 3", "none", "none")
+            expect("4 2 5 3 1", "level", "none")
+            expect("3 1 2 5 4", "levelReversed", "none")
+            expect("2 4 3 1 5", "title", "none")
+            expect("4 1 2 3 5", "distance", "none")
+            expect("4 1 3 2 5", "zone", "none", true, "zone, current zone first")
+            by[3].isOnMap = true
+            expect("3 4 1 2 5", "zone", "none", true, "zone, quest 3 on the map")
+            by[3].isOnMap = nil
+            expect("3 2 5 4 1", "zone", "none", false, "zone, current zone first off")
+            expect("4 5 1 2 3", "none", "top")
+            expect("5 1 2 3 4", "none", "bottom")
+            expect("2 5 3 1 4", "level", "bottom")
+            expect("4 3 1 2 5", "levelReversed", "top")
+            -- the current zone only counts with the sort by zone
+            expect("4 2 5 3 1", "level", "none", true, "level, current zone first on")
+            focus = 3
+            expect("3 4 2 5 1", "level", "none", true, "level, quest 3 focused")
+            focus = nil
+            assert(writes == 0, "the watch list was written")
+            -- no objectives count as completed, unless the money is missing
+            boards[by[2].index] = 0
+            done = {}
+            expect("2 5 1 4 3", "none", "top", true, "no objectives")
+            need = 10
+            expect("5 1 4 2 3", "none", "top", true, "required money missing")
+            need = 0
+            boards = {}
+            done = { [4] = true }
+            -- the saved table of the Quest Tracker is used as it is
+            IF.charDB.questTracker = { sort = "level", sortCompleted = "bottom", currentZoneFirst = true,
+                focusFirst = true, objectiveSound = true }
+            IN.QuestSort.Changed()
+            assert(order() == "2 5 3 1 4", "the saved table was not used")
+            local saved = IN.QuestSettings()
+            assert(saved.sort == "level" and saved.sortCompleted == "bottom" and saved.currentZoneFirst == true
+                and saved.focusFirst == true and saved.objectiveSound == true, "a saved value was changed")
+            IF.charDB.questTracker = nil
+            local fresh = IN.QuestSettings()
+            assert(fresh.sort == "none" and fresh.sortCompleted == "none" and fresh.currentZoneFirst == true,
+                "the defaults")
+            -- a change shows after an event (a level), after 2 s (a distance), after a row's choice
+            setup("level", "none", true)
+            assert(order() == "4 2 5 3 1")
+            by[4].level = 20
+            assert(order() == "4 2 5 3 1", "a level changed before any event")
+            fire("QUEST_LOG_UPDATE")
+            assert(order() == "2 5 3 1 4", "a level changed, after QUEST_LOG_UPDATE: " .. order())
+            for _, event in ipairs({ "QUEST_WATCH_LIST_CHANGED", "ZONE_CHANGED_NEW_AREA", "PLAYER_MONEY" }) do
+                by[4].level = 8
+                fire("QUEST_LOG_UPDATE")
+                assert(order() == "4 2 5 3 1")
+                by[4].level = 20
+                assert(order() == "4 2 5 3 1", "a level changed before " .. event)
+                fire(event)
+                assert(order() == "2 5 3 1 4", "the order not worked out again after " .. event)
+            end
+            by[4].level = 8
+            fire("QUEST_LOG_UPDATE")
+            setup("distance", "none", true)
+            assert(order() == "4 1 2 3 5")
+            distance[2] = { 50, true }
+            now = now + 1
+            assert(order() == "4 1 2 3 5", "a distance changed before 2 s")
+            now = now + 1
+            assert(order() == "2 4 1 3 5", "a distance changed, after 2 s: " .. order())
+            distance[2] = { 900, true }
+            local rows = {}
+            IF.InterfaceEditor.group, IF.InterfaceEditor.section = 2, "Sidebar/Quests"
+            for _, item in ipairs(IF.InterfaceEditor:Fields()) do rows[item.key] = item end
+            assert(rows.questSort and rows.questSortCompleted and rows.questZoneFirst, "the settings rows")
+            rows.questSort.choose("title")
+            assert(order() == "2 4 3 1 5", "the sort row did not change the order: " .. order())
+            rows.questSortCompleted.choose("bottom")
+            assert(order() == "2 3 1 5 4", "the completed row did not change the order: " .. order())
+            rows.questSortCompleted.choose("none")
+            rows.questSort.choose("zone")
+            assert(order() == "4 1 3 2 5")
+            rows.questZoneFirst.choose("off")
+            assert(order() == "3 2 5 4 1", "the zone row did not change the order: " .. order())
+            assert(IF.charDB.questTracker.currentZoneFirst == false, "the zone row did not write the setting")
+            -- hold: the order stays, a new quest goes last; then the new order shows
+            setup("level", "none", true)
+            assert(order() == "4 2 5 3 1")
+            by[4].level = 20
+            fire("QUEST_LOG_UPDATE")
+            assert(order(true) == "4 2 5 3 1", "hold: the order moved")
+            log[#log + 1] = { questID = 6, title = "Zulu", level = 1, index = #log + 1 }
+            by[6] = log[#log]
+            table.insert(watch, 1, 6)
+            assert(order(true) == "4 2 5 3 1 6", "hold: a new quest goes last: " .. order(true))
+            assert(order() == "6 2 5 3 1 4", "after hold the new order shows: " .. order())
+            table.remove(watch, 1)
+            log[#log], by[6] = nil, nil
+            by[4].level = 8
+            -- the cards' ticker holds the order while the pad is on them
+            setup("level", "none", true)
+            IF.Input.Pad = function() return true end
+            local holds = {}
+            IN.QuestSort.Sort = function(ids, hold)
+                holds[#holds + 1] = hold and true or false
+                return savedSort(ids, hold)
+            end
+            tick(ticker, 1)
+            pad.on = true
+            tick(ticker, 1)
+            pad.on = false
+            assert(holds[1] == false and holds[2] == true,
+                "the ticker did not pass the pad's state: " .. tostring(holds[1]) .. " " .. tostring(holds[2]))
+            assert(writes == 0, "the watch list was written")
+        end)
+        pad.on, IF.Menu.Toast, IF.Focus.DimNative = savedHeld, toast, dim
+        IN.QuestSort.Sort, IF.Input.Pad = savedSort, savedPad
+        IF.charDB.questTracker = savedDB
+        for _, n in ipairs(names) do C_QuestLog[n] = savedQL[n] end
+        for k, v in pairs(savedG) do rawset(_G, k, v) end
+        IN.QuestSort.Changed()
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)
     { name = "B.InGame with the settings panel open", fn = function()
         local IF = rawget(_G, "ImprovedForever")
