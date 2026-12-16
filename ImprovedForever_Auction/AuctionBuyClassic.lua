@@ -920,9 +920,8 @@ local function SendQuery()
         BY.queryWaiting = true
         return
     end
-    -- (an item in front, or another tab, has the house: held till it moves
-    -- on, only the reload after a buy goes)
-    if (A.focused() or BY.tab ~= "buy") and not (Item() and Item().afterBrowse) then
+    -- (an item in front, or another tab, has the house: held till it moves on)
+    if A.focused() or BY.tab ~= "buy" then
         BY.queryWaiting, BY.searching = true, false
         return
     end
@@ -932,13 +931,8 @@ local function SendQuery()
         -- (the server's filters don't narrow these lists: FilterResults applies them)
         BY.allResults = ours.list()
         BY.FilterResults()
-        BY.browseSent, BY.searching = true, false
-        -- (no browse sent: a buy's item looked up again now, DT.AfterBrowse)
-        DT().AfterBrowse()
-        -- (the house's browse waits for the focus too: held, sent when it moves on)
-        if not BY.swept and not A.Scanning() then
-            if A.focused() then BY.queryWaiting = true else BY.Sweep() end
-        end
+        BY.searching = false
+        if not BY.swept and not A.Scanning() then BY.Sweep() end
         BY.Render()
         return
     end
@@ -969,7 +963,6 @@ local function SendQuery()
         minLevel = 0, maxLevel = s.buyMyLevel and UnitLevel("player") or 0,
     })
     A.lastQuery = "browse"
-    BY.browseSent = true
     BY.searching = true
     BY.Render()
 end
@@ -978,7 +971,7 @@ end
 function BY.Query(keep)
     -- (a list asked for: the item's screen gives the house up)
     if not keep then BY.detailFocus = false end
-    BY.browseSent, BY.queryWaiting = false, false
+    BY.queryWaiting = false
     if not keep then BY.results, BY.allResults, BY.index, BY.top = {}, {}, 1, 1 end
     BY.searching = true
     queryToken = queryToken + 1
@@ -1102,11 +1095,10 @@ end
 
 local function ResultsIn()
     if BY.sweeping then
-        BY.Swept()
-        return DT().AfterBrowse(true)
+        return BY.Swept()
     end
     -- (the client's own browse, a purchase's refresh: not this list's)
-    if OursShown() then return DT().AfterBrowse(true) end
+    if OursShown() then return end
     BY.allResults = AH.GetBrowseResults() or {}
     A.Log("browse in", #BY.allResults, "\"" .. (BY.search or "") .. "\"")
     -- (each one's lowest kept: the tooltip and the Sell tab know it too)
@@ -1122,7 +1114,6 @@ local function ResultsIn()
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end
-    DT().AfterBrowse()
     BY.Render()
 end
 
@@ -2327,7 +2318,6 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
         A.Log("browse failed", "\"" .. (BY.search or "") .. "\"", A.Scanning() and "scanning" or "")
         BY.searching = false
-        DT().AfterBrowse()
         BY.Render()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         -- (many at once: worked out once, a moment later)

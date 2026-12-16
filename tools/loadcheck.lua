@@ -2233,18 +2233,12 @@ local CHECKS = {
             BY.toCheck = {}
             window()
             clear("", "the house's browse with the focus")
-            -- (its reload after a buy goes)
-            D.afterBrowse = now
-            BY.window:GetScript("OnUpdate")(BY.window, 0.1)
-            D.afterBrowse = nil
-            assert(not BY.queryWaiting, "the list's search after a buy held")
             -- (one of our lists up, the house not browsed yet: its browse waits for the focus too, then goes)
             BY.main, BY.swept, BY.sub, BY.subsub = 2, false, 1, 1
-            D.afterBrowse, BY.queryWaiting = now, true
-            BY.window:GetScript("OnUpdate")(BY.window, 0.1)
-            D.afterBrowse = nil
+            BY.queryWaiting = true
+            window()
             assert(not BY.swept and BY.queryWaiting, "the house's browse started with the focus")
-            clear("SendSearchQuery", "the buy's reload alone with the focus")
+            clear("", "our list's browse with the focus")
             BY.detailFocus, BY.sweepMore = false, false
             settle()
             BY.window:GetScript("OnUpdate")(BY.window, 0.1)
@@ -3122,6 +3116,109 @@ local CHECKS = {
         end)
         rig.restore()
         if not ok then error(err, 0) end
+    end },
+    -- (the next buy right after the last: what was bought out of the list at
+    -- once, no search of the list, never a dearer auction)
+    { name = "auction next after a buy", fn = function()
+        if not (ImprovedForever and ImprovedForever.AuctionDetail) then return end
+        for _, commodity in ipairs({ false, true }) do
+            local rig = AuctionRig(commodity)
+            local DT, BY, A, AH = rig.DT, rig.BY, rig.A, C_AuctionHouse
+            local after, browse, left = C_Timer.After, AH.SendBrowseQuery, A.Left
+            local browsed, kept, timers = 0, nil, {}
+            -- (a delayed list search counts too: runs once, in searches())
+            C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+            AH.SendBrowseQuery = function() browsed = browsed + 1 end
+            A.Left = function(id, l) kept = #l return left(id, l) end
+            local function setup(rows, qty)
+                DT.Close(true)
+                rig.now = rig.now + 20
+                rig.rows = rows
+                rig.open(qty)
+                BY.armed, BY.detailFocus = true, true
+                BY.allResults = { { itemKey = rig.key, minPrice = rows[1][2], totalQuantity = 99 } }
+                return DT.Get()
+            end
+            local function press()
+                DT.Press("A")
+                DT.Release("A")
+                return rig.sent()
+            end
+            local function searches()
+                local run = timers
+                timers = {}
+                for _, fn in ipairs(run) do fn() end
+                return browsed > 0 or BY.queryWaiting or rig.sent() ~= ""
+            end
+            local ok, err = pcall(function()
+                if commodity then
+                    local D = setup({ { 600, 17, 2, 2 }, { 601, 18, 10 }, { 602, 20, 6 } })
+                    assert(D.qty == 10 and press() == "StartCommoditiesPurchase:-41:10", "all at the lowest not asked")
+                    fire("COMMODITY_PRICE_UPDATED", 18, 180)
+                    rig.sent()
+                    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 601)
+                    fire("COMMODITY_PURCHASE_SUCCEEDED")
+                    assert(#D.listings == 2 and D.listings[1].auctionID == 600 and D.listings[2].count == 6,
+                        "the units bought not out of the listings once")
+                    assert(not D.searching and D.qty == 6 and BY.allResults[1].totalQuantity == 8 and kept == 2,
+                        "the next not ready")
+                    assert(not searches(), "a search after a buy")
+                    -- (a press at once on what is dearer now: asked; later it buys)
+                    rig.now = rig.now + 0.3
+                    assert(press() == "" and ImprovedForever.AuctionConfirm.IsShown(), "dearer units bought unasked right after")
+                    ImprovedForever.AuctionConfirm.Cancel()
+                    rig.now = rig.now + 0.3
+                    assert(press() == "StartCommoditiesPurchase:-41:6", "the next not asked for")
+                    -- (a buy answered once another item is up: that one's units stay)
+                    D = setup({ { 621, 18, 12 } })
+                    fire("COMMODITY_PURCHASE_SUCCEEDED")
+                    assert(#D.listings == 1 and D.listings[1].count == 12 and not D.message, "another item's buy taken off this one")
+                    -- (its live refresh goes on by itself)
+                    D = setup({ { 611, 18, 12 } })
+                    assert(press() == "StartCommoditiesPurchase:-41:12", "the last ones not asked for")
+                    fire("COMMODITY_PRICE_UPDATED", 18, 216)
+                    fire("COMMODITY_PURCHASE_SUCCEEDED")
+                    assert(#D.listings == 0 and #BY.allResults == 0, "an item bought out still in the list")
+                    rig.sent()
+                    rig.now = rig.now + 2
+                    rig.poll()
+                    assert(rig.sent() == "Search", "the item not looked up after the buy")
+                else
+                    local D = setup({ { 301, 50 }, { 302, 50 }, { 303, 70 } })
+                    assert(press() == "PlaceBid:301:50", "the first not bought")
+                    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 301)
+                    assert(#D.listings == 2 and D.listings[1].auctionID == 302 and BY.allResults[1].totalQuantity == 2,
+                        "the bought auction still listed")
+                    assert(not searches(), "a search after a buy")
+                    -- (pressed before the client's refresh, bought on the release after it)
+                    rig.rows = { { 302, 50 }, { 303, 70 } }
+                    DT.Press("A")
+                    assert(D.holdStart and rig.sent() == "", "a bid before the refresh")
+                    rig.answer()
+                    DT.Release("A")
+                    assert(rig.sent() == "PlaceBid:302:50", "the next alike not bought")
+                    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 302)
+                    assert(press() == "" and D.message == "No more at that price", "a dearer one bought")
+                    -- (the rest of a row under another ID: at the same price only)
+                    for i, price in ipairs({ 50, 70 }) do
+                        local id = 500 + i * 10
+                        D = setup({ { id, 50, 2 } })
+                        press()
+                        fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
+                        DT.Press("A")
+                        rig.rows = { { id + 1, price } }
+                        rig.answer()
+                        DT.Release("A")
+                        local sent = rig.sent()
+                        assert(sent == (price == 50 and "PlaceBid:" .. id + 1 .. ":50" or ""), "the rest of a row: " .. sent)
+                    end
+                end
+            end)
+            C_Timer.After, AH.SendBrowseQuery, A.Left = after, browse, left
+            BY.allResults = {}
+            rig.restore()
+            if not ok then error(err, 0) end
+        end
     end },
     -- (the Sell tab's buttons: the price, the amount; Cross alone never posts)
     { name = "auction sell buttons", fn = function()

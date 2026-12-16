@@ -1447,6 +1447,20 @@ local function Read(s)
     return all, shown
 end
 
+-- What others list of an item, as an answer or a buy of ours left it: the
+-- deals made from it anew
+local function Others(itemID, all)
+    local others = {}
+    for _, l in ipairs(all) do
+        if l.count > l.own then others[#others + 1] = { l.unit, l.count - l.own } end
+    end
+    searched[A.House()][itemID] = others
+    local image = Store().image or NO_IMAGE
+    if bargained[image] then bargained[image][itemID] = nil end
+    if belowMade[image] then belowMade[image][itemID] = nil end
+end
+A.Left = Others
+
 -- all: every listing of the item, kept as the day's state (a key of gear
 -- holds all its versions); shown: what the caller gets
 local function Answer(s, all, shown)
@@ -1454,15 +1468,9 @@ local function Answer(s, all, shown)
     table.sort(all, function(a, b) return a.unit < b.unit end)
     if shown ~= all then table.sort(shown, function(a, b) return a.unit < b.unit end) end
     listed[A.House()][s.itemID] = all
-    local plain, others = {}, {}
-    for i, l in ipairs(all) do
-        plain[i] = { l.unit, l.count }
-        if l.count > l.own then others[#others + 1] = { l.unit, l.count - l.own } end
-    end
-    searched[A.House()][s.itemID] = others
-    local image = Store().image or NO_IMAGE
-    if bargained[image] then bargained[image][s.itemID] = nil end
-    if belowMade[image] then belowMade[image][s.itemID] = nil end
+    local plain = {}
+    for i, l in ipairs(all) do plain[i] = { l.unit, l.count } end
+    Others(s.itemID, all)
     -- (only bids up: none to buy, but not "none listed")
     local changed
     if #plain > 0 then
