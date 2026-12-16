@@ -2,10 +2,10 @@
 -- player's own auctions, each with what it asks, how long it has left and
 -- whether it is still the lowest (Auction.lua's prices: "Undercut" when
 -- someone asks less), sold ones first (their money waits in the mail).
--- The D-pad picks; Square (a tap) asks for the list again; Square held
--- cancels: a "Hold to Cancel" bar fills while
--- held (the row says what cancelling costs; the deposit is lost), and once full letting go
--- cancels (the server wants a hardware event: the release is one).
+-- The D-pad picks; Square asks for the list again; R2 held + Cross cancels
+-- (Cross alone never; with the mouse the box under the list, which asks
+-- first; the deposit is lost, the row says what cancelling costs).
+-- L1 / R1: the list, or what was sold (AuctionSales.lua).
 -- The picked one's tooltip beside the window.
 -- (the framed window, its side tabs, dark panels and card rows)
 local IF = ImprovedForever
@@ -25,11 +25,12 @@ local BANDS = { [0] = "Short", [1] = "Medium", [2] = "Long", [3] = "Very long" }
 
 local Glyph = function(key, size) return BY.Glyph(key, size) end
 
-local f, rows, summary, message
+local TOP = -64                    -- the views, under their buttons
+local f, page, rows, summary, message
+local view = "list"                -- or "sales"
 local auctions = {}
 local sel, top = 1, 1
 local loading = false
-local holding                      -- { id, start }: Square held on an auction
 local freeTop = false              -- the wheel scrolled the list (the pick out of view, kept)
 
 local function AuctionTip(a)
@@ -83,23 +84,35 @@ local function Loaded()
 end
 
 function OW.Build(parent)
-    f = K.NewFrame("Frame", nil, parent)
-    f:SetAllPoints(parent)
-    f:Hide()
+    page = K.NewFrame("Frame", nil, parent)
+    page:SetAllPoints(parent)
+    page:Hide()
+    page.tabs = {}
+    for i, v in ipairs({ { "list", "My auctions" }, { "sales", "My sales" } }) do
+        local b = BY.ChoiceButton(page, 26)
+        b:SetWidth(120)
+        b:SetPoint("TOPLEFT", 14 + (i - 1) * 126, -32)
+        b:SetScript("OnClick", function() OW.SetView(v[1]) end)
+        b.view, b.label = v[1], v[2]
+        page.tabs[i] = b
+    end
+    page.sales = IF.AuctionSales.Build(page, TOP)
+    f = K.NewFrame("Frame", nil, page)
+    f:SetAllPoints(page)
     summary = K.ChatText(f, 12, KC.cream2)
-    summary:SetPoint("TOPLEFT", 22, -34)
+    summary:SetPoint("LEFT", page.tabs[2], "RIGHT", 14, 0)
     message = K.ChatText(f, 12, KC.warn)
-    message:SetPoint("TOPRIGHT", -26, -34)
+    message:SetPoint("TOPRIGHT", -20, -38)
     message:SetJustifyH("RIGHT")
     local box = BY.Panel(f, 0.4)
-    box:SetPoint("TOPLEFT", 14, -54)
+    box:SetPoint("TOPLEFT", 14, TOP)
     box:SetPoint("BOTTOMRIGHT", -16, 36)
     f.empty = K.ChatText(box, 13, KC.grey)
     f.empty:SetPoint("CENTER")
     rows = {}
     local width = BY.W - 30 - 12
-    -- (room under the rows for the hold box)
-    for i = 1, math.floor((BY.H - 54 - 36 - 12 - 44) / ROW_H) do
+    -- (room under the rows for the box that cancels)
+    for i = 1, math.floor((BY.H + TOP - 36 - 12 - 44) / ROW_H) do
         local r = K.NewFrame("Button", nil, box)
         r:SetSize(width, ROW_H - 4)
         r:SetPoint("TOPLEFT", 6, -6 - (i - 1) * ROW_H)
@@ -127,7 +140,7 @@ function OW.Build(parent)
         r:SetScript("OnClick", function(self)
             if self.index then
                 sel = self.index
-                holding = nil
+                OW.message = nil
                 BY.Render()
             end
         end)
@@ -146,18 +159,30 @@ function OW.Build(parent)
         top = math.max(1, math.min(math.max(1, #auctions - #rows + 1), top + dir))
         BY.Render()
     end)
-    -- "Hold to Cancel", at the bottom (AuctionBuyClassic.lua's hold box; held
-    -- down with the mouse too)
-    f.hold = BY.HoldBox(box)
-    f.hold:SetPoint("BOTTOMLEFT", 8, 8)
-    f.hold:SetPoint("BOTTOMRIGHT", -8, 8)
-    f.hold.onDown = function() BY.MouseDown("X") end
-    f.hold.onUp = function() BY.MouseUp("X") end
-    return f
+    f.act = BY.ActBox(box)
+    f.act:SetPoint("BOTTOMLEFT", 8, 8)
+    f.act:SetPoint("BOTTOMRIGHT", -8, 8)
+    f.act.onDown = function() OW.AskCancel() end
+    return page
 end
+
+function OW.SetView(v)
+    view = v
+    OW.message = nil
+    BY.Render()
+end
+
+local RenderAct
 
 function OW.Render()
     if not f then return end
+    for _, b in ipairs(page.tabs) do
+        b:Set(b.label)
+        b:SetOn(b.view == view)
+    end
+    f:SetShown(view == "list")
+    page.sales:SetShown(view == "sales")
+    if view == "sales" then return IF.AuctionSales.Render() end
     local n = #auctions
     sel = math.max(1, math.min(sel, math.max(1, n)))
     local shown = #rows
@@ -211,7 +236,7 @@ function OW.Render()
             r.focus:SetVertexColor(fr, fg, fb)
         end
     end
-    OW.RenderHold()
+    RenderAct()
     -- The picked one's tooltip, under the tabs
     local a = not BY.TipsOff() and auctions[sel]
     if BY.Hovering() then
@@ -227,42 +252,44 @@ function OW.Render()
     end
 end
 
--- The hold box (as far as the hold has come); the held row: what
--- cancelling costs
-function OW.RenderHold()
-    if not rows then return end
+-- What a cancel costs (the house's fee; its deposit, lost too, isn't in it)
+local function CancelCost(a)
+    return AH.GetCancelCost and AH.GetCancelCost(a.auctionID) or 0
+end
+
+-- The box that cancels; with R2 held the picked row says what it costs
+function RenderAct()
     local a = auctions[sel]
-    f.hold:SetShown(a ~= nil and a.status ~= SOLD)
-    f.hold:SetHold(BY.HoldProgress(holding and holding.start), "X", "Cancel")
-    if not holding then return end
+    local up = a ~= nil and a.status ~= SOLD
+    local armed = BY.armed and not BY.Mouse()
+    f.act:SetShown(up)
+    if not up then return end
+    f.act:Set(BY.ActKeys() .. "Cancel auction", nil, armed)
     for _, r in ipairs(rows) do
-        local a = r:IsShown() and auctions[r.index]
-        if a and a.auctionID == holding.id then
-            r.state:SetText("|cffff7a5cCancelling costs " .. A.Money(holding.cost) .. "|r")
+        if armed and r:IsShown() and r.index == sel then
+            r.state:SetText("|cffff7a5cCancelling costs " .. A.Money(CancelCost(a)) .. " and the deposit|r")
         end
     end
 end
 
 -- The picked auction's item (R3 held: its Wiki page)
 function OW.FocusedItem()
+    if view == "sales" then return IF.AuctionSales.Item() end
     local a = auctions[sel]
     return a and (a.itemLink or (a.itemKey and a.itemKey.itemID))
 end
 
--- A hold under way (the window rumbles with it; nil: none)
-function OW.HoldProgress()
-    if f and f:IsShown() and holding then return BY.HoldProgress(holding.start) end
-end
-
-function OW.Update()
-    if holding then OW.RenderHold() end
-end
-
 function OW.Hints()
-    local a = auctions[sel]
     local parts = {}
-    parts[#parts + 1] = Glyph("X") .. ((a and a.status ~= SOLD) and " Refresh, hold to Cancel" or " Refresh")
-    parts[#parts + 1] = Glyph("DPAD_UD") .. " Move"
+    local a = auctions[sel]
+    if view == "sales" then
+        parts[1] = IF.AuctionSales.Hints()
+    else
+        if a and a.status ~= SOLD then parts[1] = Glyph("RT") .. " + " .. Glyph("A") .. " Cancel auction" end
+        parts[#parts + 1] = Glyph("DPAD_UD") .. " Move"
+        parts[#parts + 1] = Glyph("X") .. " Refresh"
+    end
+    parts[#parts + 1] = Glyph("LB") .. " " .. Glyph("RB") .. " Auctions / Sales"
     parts[#parts + 1] = Glyph("B") .. " Close"
     return table.concat(parts, "   ")
 end
@@ -273,58 +300,79 @@ local function Refresh()
     BY.Render()
 end
 
--- The mouse's buttons in the legend's place (the hold box cancels)
+-- The mouse's buttons in the legend's place (the box under the list cancels)
 function OW.MouseHints()
     return { { "Refresh", Refresh } }
 end
 
--- Square held: the hold starts on the picked auction (one that can be)
-local function CancelStart()
+-- The picked auction, if it can be cancelled now (else nil, said why)
+local function Cancelable()
     local a = auctions[sel]
-    if not a or a.status == SOLD or IF.InCombat() then return end
+    if not a or a.status == SOLD or IF.InCombat() then return nil end
     if AH.CanCancelAuction and not AH.CanCancelAuction(a.auctionID) then
         OW.message = "That one can't be cancelled"
-        return
+        return nil
     end
-    holding = { id = a.auctionID, start = GetTime(), cost = AH.GetCancelCost and AH.GetCancelCost(a.auctionID) or 0 }
-    OW.message = nil
+    return a
 end
 
--- Square let go (a hardware event): full, cancelled; a tap, the page
--- asked again; between, nothing
-local TAP = 0.25
-function OW.Release(name)
-    if name ~= "X" or not holding then return end
-    local h = holding
-    holding = nil
-    if BY.HoldProgress(h.start) >= 1 and not IF.InCombat() then
-        OW.message = "Cancelling..."
-        A.Log("send cancel", h.id)
-        AH.CancelAuction(h.id)
-        BY.HoldDone()
-    elseif GetTime() - h.start < TAP then
-        return Refresh()
+-- From a press (the server wants a hardware event)
+local function Cancel(a)
+    if IF.InCombat() then return end
+    OW.message = "Cancelling..."
+    A.Log("send cancel", a.auctionID)
+    AH.CancelAuction(a.auctionID)
+    BY.Thump()
+end
+
+-- The mouse's click on the box: asked first
+function OW.AskCancel()
+    local a = not IF.AuctionConfirm.IsShown() and Cancelable()
+    if a then
+        local info = AH.GetItemKeyInfo(a.itemKey) or {}
+        local cost = CancelCost(a)
+        IF.AuctionConfirm.Show({
+            title = "Cancel this auction?", over = BY.window,
+            icon = info.iconFileID, count = a.quantity, name = info.itemName or "item", quality = info.quality,
+            text = a.quantity .. " × " .. (info.itemName or "item") .. (a.quantity > 1 and " come" or " comes")
+                .. " back by mail. The deposit is lost.",
+            lines = cost > 0 and { { "Cancelling costs", A.Money(cost) } } or nil,
+            accept = "Cancel it", cancel = "Keep",
+            onAccept = function()
+                Cancel(a)
+                BY.Render()
+            end,
+        })
     end
     BY.Render()
 end
 
+-- R2 let go: the box no longer lit
+function OW.Release(name)
+    if name == "RT" then BY.Render() end
+end
+
 function OW.Press(name, fast)
-    -- (anything else pressed while holding: the hold dropped)
-    if holding and name ~= "X" then holding = nil end
-    if name == "UP" or name == "DOWN" then
+    if name == "LB" or name == "RB" then
+        OW.SetView(name == "LB" and "list" or "sales")
+        return true
+    elseif view == "sales" then
+        if not IF.AuctionSales.Press(name, fast) then return false end
+    elseif name == "UP" or name == "DOWN" then
         freeTop = false
         sel = math.max(1, math.min(#auctions, sel + (name == "UP" and -1 or 1) * (fast and 5 or 1)))
         OW.message = nil
     elseif name == "X" then
-        -- (none to cancel picked: the page asked again at once; else on a
-        -- tap's release, a hold cancels)
-        local a = auctions[sel]
-        if a and a.status ~= SOLD then
-            CancelStart()
-        else
-            return Refresh()
+        Refresh()
+        return true
+    elseif name == "A" then
+        if BY.armed then
+            local a = Cancelable()
+            if a then Cancel(a) end
+        elseif auctions[sel] and auctions[sel].status ~= SOLD then
+            OW.message = "Hold " .. Glyph("RT", 16) .. " and press " .. Glyph("A", 16) .. " to cancel"
         end
-    else
+    elseif name ~= "RT" then
         return name ~= "B"
     end
     BY.Render()
@@ -332,14 +380,13 @@ function OW.Press(name, fast)
 end
 
 function OW.Show()
-    f:Show()
+    page:Show()
     OW.message = nil
     OW.Query()
 end
 
 function OW.Hide()
-    if f then f:Hide() end
-    holding = nil
+    if page then page:Hide() end
     if GameTooltip:GetOwner() == BY.window then GameTooltip:Hide() end
 end
 
@@ -350,10 +397,10 @@ for _, event in ipairs({ "OWNED_AUCTIONS_UPDATED", "AUCTION_CANCELED", "AUCTION_
 end
 events:SetScript("OnEvent", function(_, event)
     if event == "AUCTION_HOUSE_CLOSED" then
-        auctions, OW.message, holding = {}, nil, nil
+        auctions, OW.message = {}, nil
         return
     end
-    if not (f and f:IsShown()) then return end
+    if not (page and page:IsShown()) then return end
     if event == "OWNED_AUCTIONS_UPDATED" then
         Loaded()
     elseif event == "AUCTION_CANCELED" then

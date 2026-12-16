@@ -1,8 +1,8 @@
--- The Auction tab, a tab of settings (IF.SettingsPage, SettingsPage.lua):
--- the auction window on top (off: the game's own), the price
--- scans and what is kept of them, selling (the price it starts at, the
--- duration), what uses the prices. Auction.lua and AuctionBuyClassic.lua (and its
--- tabs) do the work.
+-- The module's settings (SettingsPage.lua), shown in the auction window's
+-- Settings tab (AuctionSettings.lua). The Auction tab of the configuration
+-- window keeps the auction window's switch and where the rest is; with the
+-- window off it lists them all. Auction.lua and AuctionBuyClassic.lua (and
+-- its tabs) do the work.
 local IF = ImprovedForever
 
 local menu = IF.Menu
@@ -45,39 +45,11 @@ end
 
 local ITEMS = {
     Item({
-        key = "buy", group = "auction", label = "Auction window",
-        tip = "Opens over the auction house, used with the pad, its tabs down the right (the right stick up / down): Buy (the left"
-            .. " stick picks the category, L1 / R1 and L2 / R2 the next two levels, L3 the filters), Sell (your"
-            .. " bags sorted for profit), Auctions (yours, to cancel) and Tasks. Off: the game's own window; the"
-            .. " scan and the prices keep working as set below.",
-        mouseTip = "Opens over the auction house, its tabs down the right: Buy (categories on the left, a search box"
-            .. " over them, Filters under the window; a click picks, the wheel scrolls), Sell (your bags sorted for"
-            .. " profit: type the price, click the duration, hold the Hold to Sell bar), Auctions (yours: hold Hold to"
-            .. " Cancel) and Tasks. Off: the game's own window; the scan and the prices keep working as set below.",
-    }, OnOff(function() return S().buy end, function(on) S().buy = on end, "Auction window")),
-    Item({
-        key = "buyTap", group = "auction", label = "Buy with one press",
-        tip = "In the auction window's item screen a press of {A} buys, no hold (also in its filters, L3)."
-            .. " Off: hold {A} until the bar is full."
-            .. " A commodity dearer than its listings said is never bought.",
-        mouseTip = "In the auction window's item screen a click of Buy buys, no hold (also in its Filters)."
-            .. " Off: hold it until the bar is full."
-            .. " A commodity dearer than its listings said is never bought.",
-    }, OnOff(function() return S().buyTap end, function(on) S().buyTap = on end, "Buy with one press")),
-    Item({
-        key = "buyVendorTap", group = "auction", label = "Under vendor pay: one press",
-        tip = "What costs less than a vendor pays for it (each unit, by Below vendor: return at least) is bought"
-            .. " with a press of {A}, no hold (also in the auction window's filters, L3).",
-        mouseTip = "What costs less than a vendor pays for it (each unit, by Below vendor: return at least) is"
-            .. " bought with a click, no hold (also in the auction window's Filters).",
-    }, OnOff(function() return S().buyVendorTap end, function(on) S().buyVendorTap = on end,
-        "Under vendor pay: one press")),
-    Item({
-        key = "buyVendorAll", group = "auction", label = "Under vendor pay: all of it",
-        tip = "Under what a vendor pays (by Below vendor: return at least), the amount to buy starts at all that"
+        key = "buyVendorAll", group = "buy", label = "Under vendor pay: all of it",
+        tip = "Under what a vendor pays (by Below vendor: return at least), the first button buys all that"
             .. " is listed under it and affordable:"
-            .. " a commodity's units in one buy, an item's auctions one press each. Off: it starts at one;"
-            .. " left / right set it.",
+            .. " a commodity's units in one buy, an item's auctions one press each. Off: all at the lowest"
+            .. " price.",
     }, OnOff(function() return S().buyVendorAll end, function(on) S().buyVendorAll = on end,
         "Under vendor pay: all of it")),
     Item({
@@ -121,21 +93,18 @@ local ITEMS = {
     }),
     Item({
         key = "keepDays", group = "scan", label = "Keep prices",
-        tip = "How long each day's prices are kept. Older ones go at login.",
+        tip = "How long each day's prices are kept. Older ones go at login. Your own sales all stay.",
     }, Choice("keepDays", "Keep prices", {
         { 14, "14 days" }, { 30, "30 days" }, { 60, "60 days" }, { 90, "90 days" },
     })),
     Item({
         key = "pricing", group = "sell", label = "Start at",
-        tip = "The price the Sell tab suggests first; {Y} goes through the others. With none listed,"
+        tip = "The price the Sell tab suggests first; its buttons pick another. With none listed,"
             .. " the usual price; with nothing known, three times what a vendor pays. A price you set by"
-            .. " hand for an item comes first next time (Your last price).",
-        mouseTip = "The price the Sell tab suggests first; a click on its name goes through the others. With none"
-            .. " listed, the usual price; with nothing known, three times what a vendor pays. A price you set by"
-            .. " hand for an item comes first next time (Your last price).",
+            .. " hand for an item comes first next time (Own price).",
     }, Choice("pricing", "Start at", {
         { "undercut", "Undercut the lowest" }, { "match", "Match the lowest" },
-        { "market", "Market price (its usual)" },
+        { "market", "Its usual price" },
     })),
     Item({
         key = "undercut", group = "sell", label = "Undercut by",
@@ -148,6 +117,10 @@ local ITEMS = {
         key = "vendorFloor", group = "sell", label = "Vendor floor",
         tip = "Never suggests less than a vendor pays for it, after the auction house's cut.",
     }, OnOff(function() return S().vendorFloor end, function(on) S().vendorFloor = on end, "Vendor floor")),
+    Item({
+        key = "quantity", group = "sell", label = "Amount",
+        tip = "How many the Sell tab starts at.",
+    }, Choice("quantity", "Amount", { { "all", "All in the bags" }, { "stack", "One stack" }, { "one", "One" } })),
     Item({
         key = "duration", group = "sell", label = "Duration",
         tip = "How long auctions run: longer costs a bigger deposit. Changing it while selling sets it here too.",
@@ -202,7 +175,7 @@ ITEMS[#ITEMS + 1] = Item({
 }, IF.ItemValue.Changed))
 
 ITEMS[#ITEMS + 1] = Item({
-    key = "bargainShare", group = "use", label = "Bargains at",
+    key = "bargainShare", group = "bargains", label = "Bargains at",
     tip = "Buy's Bargains list, and the price badges in the other categories: what is listed this much or more"
         .. " under what the item sells for now (a few listed far under all the rest: \"now\") or usually"
         .. " (known for " .. A.BARGAIN_DAYS .. " days at least: \"usual\"). A badge \"-40% now\" or"
@@ -213,7 +186,7 @@ ITEMS[#ITEMS + 1] = Item({
 }))
 
 ITEMS[#ITEMS + 1] = Item({
-    key = "bargainCut", group = "use", label = "Bargains: now without",
+    key = "bargainCut", group = "bargains", label = "Bargains: now without",
     tip = "What an item sells for \"now\" leaves out the odd few listed far under all the rest: those are"
         .. " the bargains against it. \"Statistical\": far under by the spread of all its prices; a share:"
         .. " that much or more under the middle price of all its listings (at most a fifth of its units).",
@@ -224,7 +197,7 @@ ITEMS[#ITEMS + 1] = Item({
 }, A.BargainsChanged))
 
 ITEMS[#ITEMS + 1] = Item({
-    key = "belowMin", group = "use", label = "Below vendor: at least",
+    key = "belowMin", group = "bargains", label = "Below vendor: at least",
     tip = "Buy's Below vendor price list: only what gains this much or more, bought and sold to a vendor."
         .. " Stackable items count every unit listed under a vendor's pay (with Affordable only, what your"
         .. " gold buys), other items one. Biggest gain first, unless sorted by level.",
@@ -234,7 +207,7 @@ ITEMS[#ITEMS + 1] = Item({
 }))
 
 ITEMS[#ITEMS + 1] = Item({
-    key = "belowPct", group = "use", label = "Below vendor: return at least",
+    key = "belowPct", group = "bargains", label = "Below vendor: return at least",
     tip = "Buy's Below vendor price list, its gain badges elsewhere and the Under vendor pay settings: only"
         .. " listings whose vendor pay returns this share of their price or more (1%: a copper per silver spent).",
 }, Choice("belowPct", "Below vendor: return at least", {
@@ -243,10 +216,10 @@ ITEMS[#ITEMS + 1] = Item({
 }))
 
 ITEMS[#ITEMS + 1] = Item({
-    key = "upgradeBags", group = "upgrades", label = "Bag arrows",
+    key = "upgradeBags", group = "use", label = "Bag arrows",
     tip = "A green arrow on a bag item better than what you wear in its slot: scored by its stats for"
         .. " your class and talents (else its item level), only what you can wear. The Buy window marks"
-        .. " them too (its filters, L3). The Destroy panel never offers one.",
+        .. " them too (its filters). The Destroy panel never offers one.",
 }, OnOff(function() return IF.Upgrades.Settings().bags end, function(on)
     IF.Upgrades.Settings().bags = on
     IF.Upgrades.Refresh()
@@ -254,8 +227,8 @@ end, "Bag arrows"))
 
 ITEMS[#ITEMS + 1] = Item({
     key = "tasksTracker", group = "tasks", label = "Tasks panel",
-    tip = "A Tasks panel on top of the quest tracker (the game stacks it there, the tracker made shorter), in its look: each task (a recipe's More options,"
-        .. " {Y}, in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
+    tip = "A Tasks panel on top of the quest tracker (the game stacks it there, the tracker made shorter), in its look: each task (hold R2 and press {A} on a recipe"
+        .. " in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
         .. " where from. With the tracker focused, L2 moves into it: {A} opens a recipe, {X} crafts."
         .. " The auction house's Tasks tab and a vendor's ({Y}) buy what is missing.",
     mouseTip = "A Tasks panel on top of the quest tracker, in its look: each task (Add Task, under a profession"
@@ -268,11 +241,11 @@ ITEMS[#ITEMS + 1] = Item({
 end, "Tasks panel"))
 
 local GROUPS = {
-    { key = "auction", label = "Auction house" },
-    { key = "scan", label = "Prices" },
+    { key = "scan", label = "Scan and data" },
+    { key = "buy", label = "Buying" },
     { key = "sell", label = "Selling" },
-    { key = "use", label = "Using prices" },
-    { key = "upgrades", label = "Upgrades" },
+    { key = "bargains", label = "Bargains" },
+    { key = "use", label = "Tooltips and bags" },
     { key = "tasks", label = "Tasks" },
 }
 
@@ -285,9 +258,35 @@ local function Tips()
             item.tip = pad and item.padTip or item.mouseTip
         end
     end
-    if menu.IsOpen() then menu.Render() end
+    menu.Render()
 end
 IF.OnLogin(Tips)
 IF.Input.OnChange(Tips)
 
-IF.AuctionEditor = IF.SettingsPage({ key = "auction", label = "Auction", module = "auction", order = 60 }, GROUPS, ITEMS)
+-- In the auction window
+IF.AuctionEditor = IF.SettingsPage({ key = "auctionhouse", label = "Auction", hosted = true }, GROUPS, ITEMS)
+
+-- In the configuration window: the switch, then where the rest is; off, the rest itself
+local function On() return S().buy end
+local CENTRAL = {
+    Item({
+        key = "buy", group = "auction", label = "Auction window",
+        tip = "Opens over the auction house, its tabs down the right: Buy, Sell (your bags sorted for profit), Auctions"
+            .. " (yours, and what they brought), Tasks and Settings. Off: the game's own window; the scan and the"
+            .. " prices keep working.",
+    }, OnOff(On, function(on) S().buy = on end, "Auction window")),
+    Item({
+        key = "where", group = "auction", label = "Settings", hidden = function() return not On() end,
+        tip = "Scans, buying, selling, bargains and tooltips are set in the auction window, in its last tab: Settings.",
+        text = function() return "In the auction window" end,
+    }),
+}
+for _, g in ipairs(GROUPS) do
+    for _, item in ipairs(ITEMS) do
+        if item.group == g.key then
+            CENTRAL[#CENTRAL + 1] = setmetatable({ group = "auction", section = g.label, hidden = On }, { __index = item })
+        end
+    end
+end
+IF.SettingsPage({ key = "auction", label = "Auction", module = "auction", order = 60 },
+    { { key = "auction", label = "Auction house" } }, CENTRAL)

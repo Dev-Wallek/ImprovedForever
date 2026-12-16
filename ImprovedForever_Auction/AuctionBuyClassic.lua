@@ -2,27 +2,27 @@
 -- is; the game's window hidden behind it), used with the pad. Its pages
 -- are tabs down its right, as the character window's (the right stick
 -- up / down):
--- Buy (this file), Sell (AuctionSellClassic.lua), Auctions (AuctionOwnedClassic.lua).
+-- Buy (this file), Sell (AuctionSellClassic.lua), Auctions (AuctionOwnedClassic.lua),
+-- Tasks (AuctionTasksClassic.lua), Settings (AuctionSettings.lua).
 -- Buy: three levels of category (the game's own, AuctionCategories): the
 -- main ones down the left (the left stick up / down), the second along
--- the top (L1 / R1), the third under it (L2 / R2), "All" first in each.
+-- the top (L1 / R1), the third under it (L2, round and round), "All" first in each.
 -- Under them what is listed, as a list (the D-pad moves), each
 -- with its lowest price and how it compares to its usual one
 -- (Auction.lua); the picked one's tooltip beside the window, with the
 -- versions listed under it (gear with random stats: each one's stats and
--- lowest price). L3 opens the filters (usable only, up to my level,
--- affordable only, lowest quality, upgrades: marked with the game's green
--- arrow or only them, Upgrades.lua; sort; buy with one press). Beside the
+-- lowest price). L3 opens the filters in the categories' place (usable only,
+-- up to my level, affordable only, qualities, upgrades: marked with the
+-- game's green arrow or only them, Upgrades.lua; sort); those in use stand
+-- over the list. Beside the
 -- list the picked item's screen (a moment after it is picked, by the pad
 -- or the mouse over it; its prices searched again while it is up,
 -- A.Watch): its price chart (AuctionChart.lua), and for goods sold by
--- the unit (commodities) a quantity and its cost, for the rest its
--- auctions one by one (left / right, Shift + click: how many alike, at
--- the same price and stack, each a press). Cross goes into it (Cross held buys: a "Hold to
--- Buy" bar, full, letting go buys; with "Buy with one press", or at under
--- a vendor's pay for each unit, a tap buys;
+-- the unit (commodities) a button an amount with its cost, for the rest
+-- its auctions one by one. Cross goes into it; there R2 held + Cross buys
+-- (Cross alone never; with the mouse a click on the button);
 -- a commodity dearer than its listings said is never bought; the
--- categories' buttons still change them). In "Below vendor price" Cross
+-- categories' buttons still change them. In "Below vendor price" R2 + Cross
 -- on a row (a click) buys from its cheapest while under a vendor's pay
 -- (left / right: how many, as on its screen beside it), and
 -- nothing at or over a vendor's pay is bought there. Select
@@ -124,8 +124,7 @@ end
 -- The mouse (IF.Input: the look follows the input used last): no legend,
 -- a row of the game's buttons in the window's bottom band instead (a
 -- page's MouseHints() -> { { label, fn } }), each list scrolled with the
--- wheel, a row under the mouse its tooltip, the hold boxes held down with
--- the button
+-- wheel, a row under the mouse its tooltip
 ---------------------------------------------------------------------------
 local function Mouse()
     return not IF.Input.Pad()
@@ -333,7 +332,7 @@ local function TopBar(y, leftKey, rightKey, onClick)
 end
 
 local bar2 = TopBar(-30, "LB", "RB", function(i) BY.SetSub(i) end)
-local bar3 = TopBar(-68, "LT", "RT", function(i) BY.SetSubSub(i) end)
+local bar3 = TopBar(-68, "LT", nil, function(i) BY.SetSubSub(i) end)
 
 ---------------------------------------------------------------------------
 -- The status line, the content (the list), the legend
@@ -454,14 +453,18 @@ local function ItemRow(parent, width, height, nameW)
     return r
 end
 
--- The browse list's rows
+-- The browse list's rows, under the line of the filters in use
+local listTop = K.NewFrame("Frame", nil, content)
+listTop:SetSize(SIDE_LIST_W, 1)
 local listRows = {}
 for i = 1, LIST_ROWS do
     local r = ItemRow(content, SIDE_LIST_W, LIST_H - 4, NAME_ROOM)
-    r:SetPoint("TOPLEFT", 0, -(i - 1) * LIST_H)
+    r:SetPoint("TOPLEFT", listTop, "TOPLEFT", 0, -(i - 1) * LIST_H)
     r:SetScript("OnClick", function(self)
         if not self.index then return end
         BY.index = self.index
+        -- (back in the list: the item's screen follows the row picked)
+        BY.detailFocus = false
         -- (in "Below vendor price" a click buys: pressed and let go at once)
         if DT().BelowVendorShown() then return DT().QuickBuy(BY.results[self.index], true) end
         BY.Render()
@@ -479,12 +482,12 @@ end
 local legend = IF.UI.Legend(win)
 
 ---------------------------------------------------------------------------
--- The filters (L3): a dropdown as Improved Quest Tracker's (styled as the
--- game's own Menu: its background, titles, radio and check ticks,
--- dividers, the buttons along its bottom), at the content's top right. The
--- D-pad moves, Cross picks, Circle / L3 close (searching again if changed).
+-- The filters (L3, the mouse's Filters button): a drawer in the categories'
+-- place, the list following each tick. The D-pad moves, Cross ticks, Square
+-- resets, Circle / L3 close it.
 ---------------------------------------------------------------------------
-local DD_ROW, DD_INSET, DD_PAD = 20, { left = 8, top = 8, right = 8, bottom = 15 }, 20
+local FILTER_ROW, FILTER_TITLE, FILTER_GAP, FILTER_TOP = 22, 20, 8, 30
+local FILTER_FOOT = 24 + 10 + 8      -- its buttons, the room under and over them
 
 local function Radio(text, key, value)
     return { kind = "radio", text = text,
@@ -498,124 +501,131 @@ local function Check(text, key)
 end
 
 local ENTRIES = {
-    { kind = "title", text = "Filters" },
-    Check("Usable only", "buyUsable"),
+    { kind = "title", text = "Show only" },
+    Check("Usable by me", "buyUsable"),
     Check("Up to my level", "buyMyLevel"),
-    Check("Affordable only", "buyAffordable"),
-    { kind = "divider" },
-    { kind = "title", text = "Quality |cff9d917a(none ticked: any)|r" },
+    Check("What I can afford", "buyAffordable"),
+    { kind = "title", text = "Quality |cff9d917a(none: any)|r" },
 }
--- (any number ticked; none: any quality)
 for q = 0, 5 do
     ENTRIES[#ENTRIES + 1] = { kind = "checkbox", text = QualityName(q),
         isSelected = function() return S().buyQualities[q] end,
         onSelect = function() S().buyQualities[q] = not S().buyQualities[q] or nil end }
 end
 for _, e in ipairs({
-    { kind = "divider" },
     { kind = "title", text = "Upgrades" },
-    Radio("Don't show", "buyUpgrades", "off"),
+    Radio("Don't mark", "buyUpgrades", "off"),
     Radio("Mark with an arrow", "buyUpgrades", "mark"),
     Radio("Upgrades only", "buyUpgrades", "only"),
-    { kind = "divider" },
-    { kind = "title", text = "Sort" },
-    Radio("Price, lowest first", "buySort", "price"),
+    { kind = "title", text = "Sort by" },
+    Radio("Price", "buySort", "price"),
     Radio("Name", "buySort", "name"),
-    Radio("Required level, lowest first", "buySort", "level"),
-    { kind = "divider" },
-    { kind = "title", text = "Buying" },
-    Check("Buy with one press |cff9d917a(no hold)|r", "buyTap"),
-    Check("Under a vendor's pay: one press |cff9d917a(no hold)|r", "buyVendorTap"),
-    Check("Under a vendor's pay: all of it |cff9d917a(the amount starts there)|r", "buyVendorAll"),
+    Radio("Required level", "buySort", "level"),
 }) do ENTRIES[#ENTRIES + 1] = e end
 
 local function Selectable(entry)
     return entry and (entry.kind == "radio" or entry.kind == "checkbox")
 end
 
-local filterBox = K.NewFrame("Frame", nil, buyPage)
-filterBox:SetFrameLevel(win:GetFrameLevel() + 30)
-filterBox:SetPoint("TOPRIGHT", content, "TOPRIGHT", -10, -4)
-filterBox:EnableMouse(true)
-filterBox:Hide()
-do
-    local bg = filterBox:CreateTexture(nil, "BACKGROUND", nil, -8)
-    if not Atlas(bg, "common-dropdown-bg") then bg:SetColorTexture(0.05, 0.04, 0.03, 0.95) end
-    bg:SetPoint("TOPLEFT", -10, 3)
-    bg:SetPoint("BOTTOMRIGHT", 10, -3)
-    bg:SetAlpha(0.925)
-end
-local ddHint = filterBox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-ddHint:SetPoint("BOTTOMLEFT", DD_INSET.left, 6)
-ddHint:SetJustifyH("LEFT")
+local drawer = Panel(buyPage, 0.4)
+drawer:SetAllPoints(side)
+drawer:Hide()
+drawer.title = K.ChatText(drawer, 12, KC.dimGold)
+drawer.title:SetPoint("TOP", 0, -10)
 
-local ddRows = {}
+local filterRows = {}
 do
-    local width, height, previous = 0, DD_INSET.top, nil
+    local y = FILTER_TOP
     for i, entry in ipairs(ENTRIES) do
-        local row = K.NewFrame("Button", nil, filterBox)
+        local row = K.NewFrame("Button", nil, drawer)
         row.index, row.entry = i, entry
-        if entry.kind == "divider" then
-            row:SetHeight(13)
-            local divider = row:CreateTexture(nil, "ARTWORK")
-            divider:SetPoint("LEFT")
-            divider:SetPoint("RIGHT")
-            divider:SetHeight(13)
-            divider:SetTexture("Interface\\Common\\UI-TooltipDivider-Transparent")
-        else
-            row:SetHeight(DD_ROW)
-        end
-        row.highlight = row:CreateTexture(nil, "BACKGROUND")
-        row.highlight:SetAllPoints()
-        row.highlight:SetBlendMode("ADD")
-        row.highlight:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-        row.highlight:Hide()
-        local text = row:CreateFontString(nil, "ARTWORK", entry.kind == "title" and "GameFontNormal" or "GameFontHighlight")
-        text:SetHeight(DD_ROW)
+        local text = row:CreateFontString(nil, "ARTWORK", Selectable(entry) and "GameFontHighlight" or "GameFontNormal")
         text:SetJustifyH("LEFT")
-        text:SetText(entry.text or "")
-        local contentWidth = text:GetStringWidth()
-        if entry.kind == "radio" or entry.kind == "checkbox" then
+        text:SetWordWrap(false)
+        text:SetText(entry.text)
+        if Selectable(entry) then
+            row:SetHeight(FILTER_ROW)
+            row.focus = FocusStroke(row)
+            row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
             local radio = entry.kind == "radio"
             local tick = row:CreateTexture(nil, "ARTWORK")
             if not Atlas(tick, radio and "common-dropdown-tickradial" or "common-dropdown-ticksquare") then
                 tick:SetColorTexture(0.3, 0.3, 0.3, 0.8)
             end
             tick:SetSize(16, 16)
-            tick:SetPoint("LEFT", radio and -3 or 0, 0)
+            tick:SetPoint("LEFT", 6, 0)
             row.check = row:CreateTexture(nil, "OVERLAY")
-            if not Atlas(row.check, radio and "common-dropdown-icon-radialtick-yellow" or "common-dropdown-icon-checkmark-yellow") then
+            if not Atlas(row.check, radio and "common-dropdown-icon-radialtick-yellow"
+                or "common-dropdown-icon-checkmark-yellow") then
                 row.check:SetColorTexture(1, 0.82, 0, 1)
             end
             row.check:SetSize(radio and 16 or 14, radio and 16 or 14)
-            if radio then
-                row.check:SetPoint("TOPLEFT", tick, "TOPLEFT")
-            else
-                row.check:SetPoint("CENTER", tick, "CENTER", 2, 1)
-            end
-            text:SetPoint("LEFT", tick, "RIGHT", radio and 1 or 7, radio and 0 or 1)
-            contentWidth = contentWidth + 16 + 7
+            row.check:SetPoint("CENTER", tick, "CENTER", radio and 0 or 1, radio and 0 or 1)
+            text:SetPoint("LEFT", tick, "RIGHT", 6, 0)
             row:SetScript("OnClick", function(self)
                 BY.filterRow = self.index
                 BY.PickFilter()
             end)
         else
-            text:SetPoint("LEFT")
+            if i > 1 then y = y + FILTER_GAP end
+            row:SetHeight(FILTER_TITLE)
             row:EnableMouse(false)
+            text:SetPoint("LEFT", 4, 0)
         end
-        if previous then
-            row:SetPoint("TOPLEFT", previous, "BOTTOMLEFT")
-        else
-            row:SetPoint("TOPLEFT", DD_INSET.left, -DD_INSET.top)
-        end
-        row:SetPoint("RIGHT", -DD_INSET.right, 0)
-        width = math.max(width, contentWidth)
-        height = height + row:GetHeight()
-        ddRows[i] = row
-        previous = row
+        text:SetPoint("RIGHT", -4, 0)
+        row:SetPoint("TOPLEFT", 8, -y)
+        row:SetPoint("RIGHT", -8, 0)
+        y = y + (Selectable(entry) and FILTER_ROW or FILTER_TITLE)
+        filterRows[i] = row
     end
-    filterBox.baseWidth = width + DD_PAD + DD_INSET.left + DD_INSET.right
-    filterBox.baseHeight = height + DD_INSET.bottom + 16
+    BY.filtersNeed = y + FILTER_FOOT
+end
+-- (with the mouse: its buttons along its bottom)
+local filterReset = BY.Button(drawer, "Reset", function() BY.ResetFilters() end, (SIDE_W - 16 - 6) / 2)
+filterReset:SetHeight(24)
+filterReset:SetPoint("BOTTOMLEFT", 8, 10)
+local filterDone = BY.Button(drawer, "Done", function() drawer:Hide() end, (SIDE_W - 16 - 6) / 2)
+filterDone:SetHeight(24)
+filterDone:SetPoint("BOTTOMRIGHT", -8, 10)
+
+-- The drawer has the pad (with the mouse it only stands open)
+local function FiltersFocused()
+    return drawer:IsShown() and not Mouse()
+end
+
+-- The filters in use, for the line over the list
+local function ActiveFilters()
+    local s, list = S(), {}
+    if s.buyUsable then list[#list + 1] = "Usable" end
+    if s.buyMyLevel then list[#list + 1] = "My level" end
+    if s.buyAffordable then list[#list + 1] = "Affordable" end
+    if s.buyUpgrades == "only" then list[#list + 1] = "Upgrades only" end
+    local qualities = {}
+    for q = 0, 5 do
+        if s.buyQualities[q] then qualities[#qualities + 1] = QualityName(q) end
+    end
+    if #qualities > 0 then list[#list + 1] = table.concat(qualities, " / ") end
+    return list
+end
+
+-- Drawn as badges over the list, on up to two lines, the rows moved under
+-- them (two lines and all rows still fit: LIST_ROWS leaves that room)
+local CHIP_LINE = 22
+local chips = {}
+local function RenderChips()
+    local x, line = 0, 1
+    local list = ActiveFilters()
+    for i, name in ipairs(list) do
+        local chip = chips[i] or Badge(content, 11)
+        chips[i] = chip
+        chip:Set(name, "plain")
+        if x > 0 and x + chip:GetWidth() > SIDE_LIST_W and line < 2 then x, line = 0, line + 1 end
+        chip:ClearAllPoints()
+        chip:SetPoint("TOPLEFT", x, -(line - 1) * CHIP_LINE)
+        x = x + chip:GetWidth() + 6
+    end
+    for i = #list + 1, #chips do chips[i]:Set(nil) end
+    listTop:SetPoint("TOPLEFT", 0, #list > 0 and -line * CHIP_LINE or 0)
 end
 
 -- The next selectable entry up / down from the focused one (wrapping)
@@ -633,72 +643,85 @@ local function MoveFilterFocus(step)
 end
 
 ---------------------------------------------------------------------------
--- The item (Cross): a box over the content: chart, then buying
+-- The pages' buttons: a choice (an amount, a price), and the box along a
+-- panel's bottom that says what R2 + Cross or a click does
 ---------------------------------------------------------------------------
----------------------------------------------------------------------------
--- Hold to act (buying, selling, cancelling: no popups): a button held
--- fills a bar; full, letting go does it (these want a hardware event: the
--- release is one, a timer isn't). The box: the game's footer box, the
--- button and "Hold to <verb>", the bar filling; the rumble with it
----------------------------------------------------------------------------
-BY.HOLD_TIME = 1.2
-
-function BY.HoldProgress(start)
-    if not start then return 0 end
-    return math.min(1, (GetTime() - start) / BY.HOLD_TIME)
+-- A button's look: the game's footer slot, lit under the mouse
+function BY.SlotArt(f)
+    f.bg = f:CreateTexture(nil, "BACKGROUND")
+    f.bg:SetAllPoints()
+    if not Atlas(f.bg, "gamepad-footer-slot-bg") then f.bg:SetColorTexture(0.05, 0.04, 0.03, 0.92) end
+    f.border = f:CreateTexture(nil, "BORDER")
+    f.border:SetAllPoints()
+    Atlas(f.border, "gamepad-footer-slot-frameneutral")
+    f.lit = f:CreateTexture(nil, "HIGHLIGHT")
+    f.lit:SetAllPoints()
+    f.lit:SetColorTexture(1, 0.9, 0.6, 0.08)
 end
 
--- A gold bar over a frame from its left, as far as the hold has come
-function BY.HoldFill(frame, inset)
-    local fill = frame:CreateTexture(nil, "ARTWORK", nil, 3)
-    inset = inset or 3
-    fill:SetPoint("TOPLEFT", inset, -inset)
-    fill:SetPoint("BOTTOMLEFT", inset, inset)
-    fill:SetWidth(1)
-    fill:Hide()
-    function fill:SetProgress(p)
-        self:SetShown(p > 0)
-        self:SetWidth(math.max(1, (frame:GetWidth() - 2 * inset) * p))
-        self:SetColorTexture(1, 0.82, 0, p >= 1 and 0.6 or 0.35)
+-- A choice's button. b:Set(text, price, off): one line, or the text over a
+-- price, scaled to stay inside its frame; off: can't be had. b:SetOn(on): the
+-- picked one, filled gold
+function BY.ChoiceButton(parent, height)
+    local b = K.NewFrame("Button", nil, parent)
+    b:SetHeight(height)
+    BY.SlotArt(b)
+    b.on = b:CreateTexture(nil, "ARTWORK")
+    b.on:SetPoint("TOPLEFT", 3, -3)
+    b.on:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.on:SetColorTexture(1, 0.82, 0, 0.22)
+    b.on:Hide()
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.price = K.ChatText(b, 11, KC.cream2)
+    b.price:SetPoint("BOTTOM", 0, 6)
+    function b:Set(text, price, off)
+        self.text:SetText(text)
+        self.price:SetText(price or "")
+        self.text:ClearAllPoints()
+        self.text:SetPoint(price and "TOP" or "CENTER", 0, price and -6 or 0)
+        local room = math.max(30, self:GetWidth() - 10)
+        for _, line in ipairs({ self.text, self.price }) do
+            if line.SetTextScale then
+                line:SetTextScale(1)
+                line:SetTextScale(math.min(1, room / math.max(1, line:GetStringWidth())))
+            end
+        end
+        self:SetAlpha(off and 0.45 or 1)
     end
-    return fill
+    function b:SetOn(on) self.on:SetShown(on and true or false) end
+    return b
 end
 
-function BY.HoldBox(parent)
-    local hold = K.NewFrame("Frame", nil, parent)
-    hold:SetHeight(34)
-    hold.bg = hold:CreateTexture(nil, "BACKGROUND")
-    hold.bg:SetAllPoints()
-    if not Atlas(hold.bg, "gamepad-footer-slot-bg") then hold.bg:SetColorTexture(0.05, 0.04, 0.03, 0.92) end
-    hold.fill = BY.HoldFill(hold)
-    hold.border = hold:CreateTexture(nil, "BORDER")
-    hold.border:SetAllPoints()
-    Atlas(hold.border, "gamepad-footer-slot-frameneutral")
-    -- (the game's hold button: the glyph in its ring, "Hold to ...")
-    hold.icon = IF.HoldIcon(hold, 22)
-    hold.text = hold:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    hold.text:SetPoint("LEFT", hold.icon, "RIGHT", 4, 0)
-    -- (the mouse: held down on it as the pad's button, hold.onDown /
-    -- hold.onUp; lit under it)
-    hold:EnableMouse(true)
-    hold.lit = hold:CreateTexture(nil, "HIGHLIGHT")
-    hold.lit:SetAllPoints()
-    hold.lit:SetColorTexture(1, 0.9, 0.6, 0.08)
-    hold:SetScript("OnMouseDown", function(self, button)
+-- What the pad presses to act, before a button's words (none with the mouse)
+function BY.ActKeys()
+    return Mouse() and "" or (Glyph("RT") .. " + " .. Glyph("A") .. "  ")
+end
+
+-- The box that acts: box:Set(verb, extra, on) ("Sell 5", what it costs,
+-- filled while R2 is held), box:SetBusy(verb) (the answer awaited, a bar
+-- sweeping); box.onDown / box.onUp: the mouse's press
+function BY.ActBox(parent)
+    local box = K.NewFrame("Frame", nil, parent)
+    box:SetHeight(34)
+    BY.SlotArt(box)
+    box.on = box:CreateTexture(nil, "ARTWORK", nil, 3)
+    box.on:SetPoint("TOPLEFT", 3, -3)
+    box.on:SetPoint("BOTTOMRIGHT", -3, 3)
+    box.on:SetColorTexture(1, 0.82, 0, 0.35)
+    box.on:Hide()
+    box.text = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    box.text:SetPoint("CENTER")
+    box:EnableMouse(true)
+    box:SetScript("OnMouseDown", function(self, button)
         if button == "LeftButton" and self.onDown then self.onDown() end
     end)
-    hold:SetScript("OnMouseUp", function(self, button)
+    box:SetScript("OnMouseUp", function(self, button)
         if button == "LeftButton" and self.onUp then self.onUp() end
     end)
-    -- p: 0 to 1; key: the button's glyph key; verb: "Buy"...; extra
-    -- (optional): after it ("· 1 silver": what it costs); tap: pressed, not held
-    -- (busy: the action sent, the answer awaited: "Buying...", a bar sweeping)
-    hold.sweep = hold:CreateTexture(nil, "ARTWORK", nil, 3)
-    hold.sweep:SetColorTexture(1, 0.82, 0, 0.35)
-    hold.sweep:SetPoint("TOP", hold, "TOP", 0, -3)
-    hold.sweep:SetPoint("BOTTOM", hold, "BOTTOM", 0, 3)
-    hold.sweep:Hide()
-    hold:SetScript("OnUpdate", function(self)
+    box.sweep = box:CreateTexture(nil, "ARTWORK", nil, 3)
+    box.sweep:SetColorTexture(1, 0.82, 0, 0.35)
+    box.sweep:Hide()
+    box:SetScript("OnUpdate", function(self)
         if not self.busy then return end
         local room = self:GetWidth() - 6
         local w = room * 0.3
@@ -710,65 +733,25 @@ function BY.HoldBox(parent)
         self.sweep:SetPoint("LEFT", self, "LEFT", 3 + l, 0)
         self.sweep:SetWidth(math.max(1, r - l))
     end)
-    function hold:SetBusy(verb)
+    function box:SetBusy(verb)
         self.busy = true
-        self.fill:Hide()
+        self.on:Hide()
         self.sweep:Show()
-        self.icon:SetShown(false)
         self.text:SetText(verb)
-        self.text:ClearAllPoints()
-        self.text:SetPoint("CENTER", self, "CENTER", 0, 0)
-        self.text:SetTextColor(1, 0.82, 0)
     end
-    function hold:SetHold(p, key, verb, extra, tap)
+    function box:Set(verb, extra, on)
         self.busy = false
         self.sweep:Hide()
-        local full = p >= 1
-        self.fill:SetProgress(p)
-        self.icon:SetKey(key)
-        self.icon:SetProgress(p)
-        self.icon:SetRing(not tap)
-        -- (with the mouse no glyph: the box itself is held)
-        local pad = IF.Input.Pad()
-        self.icon:SetShown(pad)
-        self.text:SetText((tap and "" or full and "Release to " or "Hold to ") .. verb
-            .. (extra and ("  |cffd8ccb0·|r  " .. extra) or ""))
-        -- (the icon and the words centred together)
-        local iconW = pad and (self.icon:GetWidth() + 4) or 0
-        local w = iconW + self.text:GetStringWidth()
-        self.icon:ClearAllPoints()
-        self.icon:SetPoint("LEFT", self, "CENTER", -w / 2, 0)
-        self.text:ClearAllPoints()
-        self.text:SetPoint("LEFT", self, "CENTER", -w / 2 + iconW, 0)
-        self.text:SetTextColor(1, full and 1 or 0.82, full and 0.6 or 0)
+        self.on:SetShown(on and true or false)
+        self.text:SetText(verb .. (extra and ("  |cffd8ccb0·|r  " .. extra) or ""))
     end
-    return hold
+    return box
 end
 
-local holdVibing, holdWasFull = false, false
-
--- A hold done (let go full: the action made): the confirm thump, the
--- hold's rumble let go without stopping it
-function BY.HoldDone()
-    holdVibing, holdWasFull = false, false
+-- The feel of an action made: the confirm thump
+function BY.Thump()
     if IF.Vibe and IF.Vibe.Confirm then IF.Vibe.Confirm() end
 end
-
--- The feel of a hold, every update: the rumble rising with it (Vibration.lua),
--- a click once full; nil: none under way (still)
-function BY.HoldFeel(p)
-    if p then
-        local full = p >= 1
-        if full and not holdWasFull then PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856) end
-        holdWasFull = full
-        if IF.Vibe then IF.Vibe.Hold(p) end
-        holdVibing = true
-    elseif holdVibing then
-        if IF.Vibe then IF.Vibe.Hold(nil) end
-        holdVibing, holdWasFull = false, false
-    end
-end
-
 
 ---------------------------------------------------------------------------
 -- Categories
@@ -999,13 +982,7 @@ function BY.SetMain(i)
     local n = #Mains()
     if n == 0 then return end
     if Searching() then EndSearch() end
-    local main = (i - 1) % n + 1
-    if main ~= BY.main then
-        -- a new main category: its filters start over
-        local s = S()
-        s.buyUsable, s.buyMyLevel, s.buyQualities = false, false, {}
-    end
-    BY.main = main
+    BY.main = (i - 1) % n + 1
     BY.sub, BY.subsub = 1, 1
     BY.detailFocus = false
     BY.Query()
@@ -1415,7 +1392,7 @@ function BY.Tip()
     local tipOwner = GameTooltip:GetOwner() == win
     local result = BY.results[BY.index]
     local D = Item()
-    if not win:IsShown() or filterBox:IsShown() or (not D and not result) or BY.TipsOff() then
+    if not win:IsShown() or FiltersFocused() or (not D and not result) or BY.TipsOff() then
         if tipOwner then GameTooltip:Hide() end
         return
     end
@@ -1447,7 +1424,7 @@ local PREFETCH_AFTER = 0.6
 local prefetched = {}
 
 local function Prefetch(now)
-    local result = not Item() and not filterBox:IsShown() and not BY.searching and BY.results[BY.index]
+    local result = not Item() and not BY.searching and BY.results[BY.index]
     if not result then
         BY.restingOn = nil
         return
@@ -1486,7 +1463,7 @@ end
 -- The list view: a moment's rest on an item, its screen beside the list
 -- (searched); the one shown before closed
 local function Preview(now)
-    if BY.detailFocus or filterBox:IsShown() then
+    if BY.detailFocus then
         BY.previewOn = nil
         return
     end
@@ -1513,10 +1490,9 @@ end
 
 
 ---------------------------------------------------------------------------
--- The mouse: the wheel over each list, the rows' tooltips, the hold box
--- held, a search box over the categories
+-- The mouse: the wheel over each list, the rows' tooltips, a search box
+-- over the categories
 ---------------------------------------------------------------------------
-local CloseFilters, RenderFilters
 do
     -- (the wheel scrolls the results, the pick left where it is)
     local function ScrollResults(dir)
@@ -1544,15 +1520,6 @@ do
             AddVersions(result.itemKey)
         end)
     end
-    for _, row in ipairs(ddRows) do
-        row:HookScript("OnEnter", function(self)
-            if Mouse() and Selectable(self.entry) then
-                BY.filterRow = self.index
-                RenderFilters()
-            end
-        end)
-    end
-
 
     -- The search box, where the categories' title is: what's typed looked
     -- up (in the chosen category) a moment after
@@ -1628,6 +1595,19 @@ local function RenderSide()
     end
 end
 
+local function RenderFilters()
+    local pad = not Mouse()
+    drawer.title:SetText((pad and (Glyph("LS", 18) .. " ") or "") .. "Filters")
+    for i, row in ipairs(filterRows) do
+        if Selectable(row.entry) then
+            row.check:SetShown(row.entry.isSelected() and true or false)
+            row.focus:Light(pad and i == BY.filterRow)
+        end
+    end
+    filterReset:SetShown(not pad)
+    filterDone:SetShown(not pad)
+end
+
 local function RenderResults()
     local results = BY.results
     local n = #results
@@ -1674,7 +1654,7 @@ local function RenderResults()
             -- keeps its row bright)
             f.focus:SetShown(index == BY.index)
             f.focus:SetVertexColor(fr, fg, fb)
-            f.focus:SetAlpha(filterBox:IsShown() and 0.4 or 1)
+            f.focus:SetAlpha(FiltersFocused() and 0.4 or 1)
             f:Show()
         else
             f:Hide()
@@ -1682,37 +1662,15 @@ local function RenderResults()
     end
     local main, sub, subsub = Chosen()
     local path = (main and main.name or "") .. (sub and (" › " .. sub.name) or "") .. (subsub and (" › " .. subsub.name) or "")
-    local s = S()
-    local active = {}
-    if s.buyUsable then active[#active + 1] = "usable" end
-    local qualities = {}
-    for q = 0, 5 do
-        if s.buyQualities[q] then qualities[#qualities + 1] = QUALITY_NAMES[q]:lower() end
-    end
-    if #qualities > 0 then active[#active + 1] = table.concat(qualities, " / ") end
-    if s.buyMyLevel then active[#active + 1] = "up to my level" end
-    if s.buyUpgrades == "only" then active[#active + 1] = "upgrades only" end
+    RenderChips()
     if Searching() then path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories" end
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
         .. (ours and ("   ·   scanned " .. A.Ago(A.Store().scannedAt)
             .. ((BY.sweeping or BY.sweepMore) and ", |cffd8ccb0checking the whole house...|r"
                 or BY.swept and ", checked since" or "")) or "")
-        .. (#active > 0 and ("   ·   |cffc9a25a" .. table.concat(active, ", ") .. "|r") or "")
     ShowStatus()
 end
 
-
-function RenderFilters()
-    ddHint:SetText(Mouse() and "Click to tick  ·  Done closes"
-        or (Glyph("DPAD", 16) .. " Move   " .. Glyph("A", 16) .. " Select   " .. Glyph("B", 16) .. " Close"))
-    filterBox:SetSize(math.max(filterBox.baseWidth, ddHint:GetStringWidth() + DD_INSET.left + DD_INSET.right),
-        filterBox.baseHeight)
-    for i, row in ipairs(ddRows) do
-        local entry = row.entry
-        if Selectable(entry) then row.check:SetShown(entry.isSelected() and true or false) end
-        row.highlight:SetShown(i == BY.filterRow)
-    end
-end
 
 -- For the other pages: the window's parts and looks
 BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.FocusColor, BY.Atlas, BY.Deal =
@@ -1858,30 +1816,24 @@ function BY.Render()
     RenderResults()
     PlaceDetail()
     DT().Render()
-    if filterBox:IsShown() then RenderFilters() end
+    if drawer:IsShown() then RenderFilters() end
     local text
     local scanLabel = A.Scanning() and "Stop scan" or "Scan"
-    if filterBox:IsShown() then
-        text = Glyph("DPAD") .. " Move   " .. Glyph("A") .. " Select   " .. Glyph("LS") .. " / " .. Glyph("B") .. " Close"
+    if drawer:IsShown() then
+        text = Glyph("DPAD_UD") .. " Move   " .. Glyph("A") .. " Tick   " .. Glyph("X") .. " Reset   "
+            .. Glyph("LS") .. " / " .. Glyph("B") .. " Done"
     elseif Item() and BY.detailFocus then
-        text = DT().Hints(true) .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("LB") .. " " .. Glyph("RB")
+        text = DT().Hints() .. Glyph("Y") .. " " .. scanLabel .. "   " .. Glyph("LB") .. " " .. Glyph("RB")
             .. " Category   " .. Glyph("B") .. " Back"
     else
-        text = Glyph("A") .. (DT().BelowVendorShown()
-            and (" Buy   " .. Glyph("DPAD_LR") .. " Amount   " .. Glyph("DPAD_UD") .. " Move   ")
-            or (" Open   " .. Glyph("DPAD") .. " Move   ")) .. Glyph("LS") .. " Filters   "
+        text = (DT().BelowVendorShown() and (Glyph("RT") .. " + " .. Glyph("A") .. " Buy   " .. Glyph("DPAD_LR")
+            .. " Amount   ") or "") .. Glyph("A") .. " Open   " .. Glyph("DPAD_UD") .. " Move   " .. Glyph("LS") .. " Filters   "
             .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   "
             .. Glyph("B") .. (Searching() and " End search" or " Close")
     end
-    local mouseList
-    if filterBox:IsShown() then
-        mouseList = { { "Done", function() BY.Press("LS") end } }
-    else
-        mouseList = { { "Filters", function() BY.Press("LS") end },
-            { "Refresh", function() BY.Press("X") end },
-            { scanLabel, function() BY.ToggleScan() end } }
-    end
-    SetHints(text, mouseList)
+    SetHints(text, { { "Filters", function() BY.ToggleFilters() end },
+        { "Refresh", function() BY.Refresh() end },
+        { scanLabel, function() BY.ToggleScan() end } })
     BY.Tip()
 end
 
@@ -1894,7 +1846,7 @@ local KEYS = {
     PADLSHOULDER = "LB", PADRSHOULDER = "RB", PADLTRIGGER = "LT", PADRTRIGGER = "RT",
     PADLSTICK = "LS", PADRSTICK = "RS", PADBACK = "BACK",
 }
-local REPEATS = { UP = true, DOWN = true, LEFT = true, RIGHT = true, LB = true, RB = true, LT = true, RT = true }
+local REPEATS = { UP = true, DOWN = true, LEFT = true, RIGHT = true, LB = true, RB = true, LT = true }
 
 local function MoveResults(name, fast)
     local n = #BY.results
@@ -1907,24 +1859,50 @@ local function MoveResults(name, fast)
     MoreIfNeeded()
 end
 
+-- The list asked for again; one of ours: the whole house browsed again
+function BY.Refresh()
+    BY.swept = false
+    BY.Query(true)
+end
+
+-- A filter changed: the list at once
+local function FiltersChanged()
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+    BY.detailFocus = false
+    BY.Query()
+end
+
 function BY.PickFilter()
     local entry = ENTRIES[BY.filterRow]
     if not Selectable(entry) then return end
     entry.onSelect()
+    FiltersChanged()
+end
+
+function BY.ResetFilters()
+    local s = S()
+    s.buyUsable, s.buyMyLevel, s.buyAffordable, s.buyQualities = false, false, false, {}
+    s.buyUpgrades, s.buySort = "mark", "price"
+    FiltersChanged()
+end
+
+function BY.ToggleFilters()
+    if not Selectable(ENTRIES[BY.filterRow]) then
+        BY.filterRow = 0
+        MoveFilterFocus(1)
+    end
+    BY.detailFocus = false
+    drawer:SetShown(not drawer:IsShown())
     PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
-    BY.filtersChanged = true
     BY.Render()
 end
 
-function BY.CloseFilters() CloseFilters() end
-function CloseFilters()
-    filterBox:Hide()
-    if BY.filtersChanged then
-        BY.filtersChanged = false
-        BY.Query()
-    end
-end
-
+drawer:SetScript("OnShow", function() side:Hide() end)
+drawer:SetScript("OnHide", function()
+    side:Show()
+    if buyPage:IsVisible() then BY.Render() end
+end)
+IF.Focus.EscapeClose(drawer)
 
 function BY.Press(name, fast)
     -- (the search's keyboard up: its presses, none ours)
@@ -1943,22 +1921,26 @@ function BY.Press(name, fast)
         if name == "B" and AH.CloseAuctionHouse then AH.CloseAuctionHouse() end
         return
     end
-    if filterBox:IsShown() then
+    if drawer:IsShown() then
         if name == "UP" or name == "DOWN" then
             MoveFilterFocus(name == "UP" and -1 or 1)
         elseif name == "A" then
             return BY.PickFilter()
+        elseif name == "X" then
+            return BY.ResetFilters()
         elseif name == "LS" or name == "B" then
-            CloseFilters()
+            return BY.ToggleFilters()
         end
         return BY.Render()
     end
     if name == "Y" then return BY.ToggleScan() end
+    -- (R2, held for Cross to buy: drawn lit)
+    if name == "RT" then return DT().Render() end
     local D = Item()
     if D and BY.detailFocus then
         -- (Circle back to the list, the screen kept; the categories' buttons
         -- and the filters: the list's, the screen left)
-        local toList = name == "LB" or name == "RB" or name == "LT" or name == "RT" or name == "LS"
+        local toList = name == "LB" or name == "RB" or name == "LT" or name == "LS"
         if name == "B" or toList then
             D.holdStart = nil
             BY.detailFocus = false
@@ -1968,7 +1950,7 @@ function BY.Press(name, fast)
             return
         end
     end
-    -- (left / right: in "Below vendor price" the amount Cross buys of the
+    -- (left / right: in "Below vendor price" the amount R2 + Cross buys of the
     -- row, its screen's beside it; else nothing in the list)
     if name == "LEFT" or name == "RIGHT" then
         local result = BY.results[BY.index]
@@ -1981,14 +1963,14 @@ function BY.Press(name, fast)
     elseif name == "LB" or name == "RB" then
         if not Searching() then BY.SetSub(BY.sub + (name == "RB" and 1 or -1)) end
         return
-    elseif name == "LT" or name == "RT" then
-        if not Searching() then BY.SetSubSub(BY.subsub + (name == "RT" and 1 or -1)) end
+    elseif name == "LT" then
+        if not Searching() then BY.SetSubSub(BY.subsub + 1) end
         return
     elseif name == "A" then
         -- (the list view: into the screen beside it, opened now if not yet)
         local result = BY.results[BY.index]
         if not result then return end
-        if DT().BelowVendorShown() then return DT().QuickBuy(result) end
+        if BY.armed and DT().BelowVendorShown() then return DT().QuickBuy(result) end
         if not (D and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
             if D then DT().Close() end
             DT().OpenResult(result)
@@ -1998,16 +1980,9 @@ function BY.Press(name, fast)
     elseif name == "BACK" then
         return BY.Search()
     elseif name == "X" then
-        -- (the list asked for again; one of ours: the whole house browsed again)
-        BY.swept = false
-        return BY.Query(true)
+        return BY.Refresh()
     elseif name == "LS" then
-        if not Selectable(ENTRIES[BY.filterRow]) then
-            BY.filterRow = 0
-            MoveFilterFocus(1)
-        end
-        filterBox:Show()
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+        return BY.ToggleFilters()
     elseif name == "B" then
         if Searching() then
             EndSearch()
@@ -2019,18 +1994,11 @@ function BY.Press(name, fast)
     BY.Render()
 end
 
--- The mouse's press (a button, a hold box held) as the pad's: down,
--- then up (Circle on its release, a hold let go there)
-function BY.MouseDown(name)
-    if name ~= "B" then BY.Press(name) end
-end
-
-function BY.MouseUp(name)
-    if name == "B" then return BY.Press("B") end
+-- The mouse let go on a button that buys: as the pad's Cross (what the
+-- house didn't take on the press yet)
+function BY.MouseUp()
     if IF.AuctionConfirm.IsShown() then return end
-    if Item() and Item().holdStart then return DT().Release(name) end
-    local page = CurrentPage()
-    if page and page.Release then page.Release(name) end
+    if Item() and Item().holdStart then DT().Release("A") end
 end
 
 -- The close button: the auction house closed (ours goes with it)
@@ -2051,7 +2019,7 @@ local stickX, sideHeld = 0, false
 -- The right stick, up / down: the tab above / below (once a push)
 local rightY, rightHeld = 0, false
 local function Stick(now)
-    if filterBox:IsShown() then
+    if drawer:IsShown() then
         stickNext = nil
         return
     end
@@ -2082,6 +2050,7 @@ end
 if catcher.EnableGamePadButton then
     catcher:SetScript("OnGamePadButtonDown", function(_, button)
         local name = KEYS[button]
+        if name == "RT" then BY.armed = true end
         -- (the Wiki with the pad: the press is its, the release too; the
         -- Wiki up at all: L2 / R2 are its, the pad's way back to it)
         local wiki = IF.Wiki and IF.Wiki.HasFocus
@@ -2103,6 +2072,10 @@ if catcher.EnableGamePadButton then
     end)
     catcher:SetScript("OnGamePadButtonUp", function(_, button)
         local name = KEYS[button]
+        if name == "RT" then
+            BY.armed = false
+            DT().Render()
+        end
         if name == "RS" and rsHold then
             -- (let go before the Wiki: the click's)
             local short = not rsHold.done
@@ -2120,7 +2093,7 @@ if catcher.EnableGamePadButton then
         end
         if name == "B" then return BY.Press("B") end
         if BY.held and BY.held.name == name then BY.held = nil end
-        -- (a hold let go: the item's screen's, or a page's)
+        -- (a press let go: the item's screen's, or a page's)
         if not name or IF.AuctionConfirm.IsShown() then return end
         if Item() and Item().holdStart then return DT().Release(name) end
         local page = CurrentPage()
@@ -2145,7 +2118,7 @@ win:SetScript("OnUpdate", function()
     local typing = IF.ChatKeyboard and IF.ChatKeyboard.IsOpen() or false
     if typing ~= BY.typing then
         BY.typing = typing
-        BY.held = nil
+        BY.held, BY.armed = nil, false
         TakePad(not typing)
     end
     -- (its own focus glow while it has the pad, as the game's windows: not
@@ -2216,13 +2189,7 @@ win:SetScript("OnUpdate", function()
         held.next = now + REPEAT_EVERY
         BY.Press(held.name, now - held.at > FAST_AFTER)
     end
-    -- A hold under way (the item's screen's, else a page's): its bar, its feel
-    local progress = DT().Update(now)
-    if progress == nil then
-        local page = CurrentPage()
-        if page and page.HoldProgress then progress = page.HoldProgress() end
-    end
-    BY.HoldFeel(progress or nil)
+    DT().Update(now)
 end)
 
 function TakePad(on)
@@ -2285,11 +2252,10 @@ end
 
 win:SetScript("OnHide", function()
     TakePad(false)
-    BY.typing = false
-    BY.HoldFeel(nil)
+    BY.typing, BY.armed = false, false
     BY.held, stickY, stickNext, rightY, rightHeld = nil, 0, nil, 0, false
     stickX, sideHeld = 0, false
-    filterBox:Hide()
+    drawer:Hide()
     if Item() then DT().Close() end
     local page = CurrentPage()
     if page and page.frame then page.Hide() end

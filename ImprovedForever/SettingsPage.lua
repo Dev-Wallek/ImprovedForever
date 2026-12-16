@@ -1233,7 +1233,10 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         G.zone = "fields"
     end)
 
-    menu.AddTab({ key = tab.key, label = tab.label, icon = tab.icon, order = tab.order, module = tab.module, page = G })
+    -- (tab.hosted: shown by a window of the module's own, which draws it again after each menu.Render)
+    if not tab.hosted then
+        menu.AddTab({ key = tab.key, label = tab.label, icon = tab.icon, order = tab.order, module = tab.module, page = G })
+    end
     return G
 end
 

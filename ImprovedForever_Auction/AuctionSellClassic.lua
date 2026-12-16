@@ -11,16 +11,16 @@
 -- (the sections are the core's verdict: what the Junk module and the
 -- Destroy panel read too)
 -- Stacks of the same item are one line. On the right the picked one: its
--- price chart (AuctionChart.lua), one price (suggested, Auction.lua), the
--- receipt (duration, deposit, profit).
--- The D-pad: up / down picks (L2 / R2 by section), left / right the price
--- (held: faster); L1 / R1 the duration; Triangle the suggestions; Select
--- searches the bags by name (the box over the list); Square reads the page
--- again; Cross
--- held posts: a "Hold to Sell" bar under the receipt fills while it is
--- held, and once full letting go posts (posting wants a hardware event: the
--- release is one; a timer isn't). A price the server warns about: asked in
--- a popup (AuctionConfirm.lua).
+-- price chart (AuctionChart.lua), then buttons: the price (those suggested,
+-- Auction.lua, and one's own), the amount, the duration; what is left after
+-- the cut, the deposit.
+-- The D-pad: up / down picks (L2 the next section), left / right the price
+-- button, Triangle one's own price (then left / right set it, held: faster);
+-- L1 the amount, R1 the duration; Select searches the bags by name (the box
+-- over the list); Square reads the page again; R2 held + Cross posts, Cross
+-- alone never, once the item's prices are known (posting wants a hardware
+-- event). A price the server warns about: asked in a popup
+-- (AuctionConfirm.lua).
 -- (the framed window, its side tabs, dark panels and card rows)
 local IF = ImprovedForever
 
@@ -35,8 +35,12 @@ IF.AuctionSellTab = ST
 
 local LEFT_W = 430
 local ROW_H = 36
-local SEARCH_AFTER = 0.35          -- resting on an item this long: its listings looked up
+local POST_GAP = 0.5               -- seconds between two posts, at least
+local SEARCH_AFTER = 0.35         -- resting on an item this long: its listings looked up
 local DURATIONS = A.Durations()
+-- The price buttons: A.Suggest's keys, and one's own
+local PRICES = { { "undercut", "Undercut" }, { "match", "Match" }, { "market", "Usual" }, { "mine", "Own price" } }
+local MARGIN, GAP = 14, 6
 
 local SECTIONS = {
     { key = "profit", label = "Sell here", color = "|cff5fd35f" },
@@ -83,7 +87,7 @@ local function Scan()
             if info and info.itemID then
                 local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
                 local auction = loc:IsValid() and AH.IsSellItemValid(loc, false) or false
-                local name, _, quality, _, _, _, _, _, _, _, vendor = ItemInfo(info.itemID)
+                local name, _, quality, _, _, _, _, maxStack, _, _, vendor = ItemInfo(info.itemID)
                 vendor = (not info.hasNoValue) and vendor or 0
                 if auction or (vendor or 0) > 0 then
                     local status = auction and AH.GetItemCommodityStatus(loc)
@@ -101,7 +105,7 @@ local function Scan()
                             key = key, bag = bag, slot = slot, loc = loc, itemID = info.itemID, link = info.hyperlink,
                             name = name or (info.hyperlink and info.hyperlink:match("%[(.-)%]")),
                             icon = info.iconFileID, quality = quality or info.quality, count = info.stackCount or 1,
-                            stack = info.stackCount or 1, vendor = vendor or 0, auction = auction, commodity = commodity,
+                            stack = maxStack or info.stackCount or 1, vendor = vendor or 0, auction = auction, commodity = commodity,
                             itemLevel = itemLevel,
                             -- (searched as the Buy tab's browse keys it: a sell search,
                             -- its level cleared, goes unanswered here, /if ahprobe)
@@ -161,9 +165,10 @@ end
 local f, rows, listBox, left
 local sel = 1                 -- the line picked (an item's)
 local top = 1
-local P                       -- the picked item's sale: { entry, price, preset, presetLabel, presets,
-                              -- picked, touched, duration, qty, listings, lowestNow, searching,
-                              -- searched, warn, pending, message }
+local P                       -- the picked item's sale: { entry, price, preset (a price button's key;
+                              -- "mine": one's own), presets ({ [key] = price }), picked (chosen by hand),
+                              -- touched (one's own price set), duration, amount ("one", "stack", "all"), qty,
+                              -- listings, lowestNow, searching, searched, warn, pending, message }
 local freeTop = false         -- the wheel scrolled the list (the pick out of view, kept)
 
 ---------------------------------------------------------------------------
@@ -226,119 +231,9 @@ function ST.MoneyBox(parent)
     return m
 end
 
--- The suggestions as a list, for the mouse (Triangle steps through them on
--- the pad): a button with the picked one's name and the game's dropdown
--- arrow, its list under it (the game's dropdown look: each suggestion, its
--- price, the picked one ticked); a click on one picks it. onPick(preset)
-local PICK_ROW = 22
-
-local function Atlas(tex, name)
-    if IF.HasAtlas(name) then
-        tex:SetAtlas(name)
-        return true
-    end
-end
-
-function ST.PresetPicker(parent, onPick)
-    local b = K.NewFrame("Button", nil, parent)
-    b:SetHeight(24)
-    b.box = K.Box(b, 4, 1, "ARTWORK")
-    b.box:SetPoints(b)
-    b.box:SetColors(KC.controlBg, 0.95, KC.control, 1)
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    b.text:SetPoint("LEFT", 10, 0)
-    b.text:SetPoint("RIGHT", -24, 0)
-    b.text:SetJustifyH("LEFT")
-    b.text:SetWordWrap(false)
-    b.arrow = b:CreateTexture(nil, "OVERLAY")
-    b.arrow:SetSize(10, 10)
-    b.arrow:SetPoint("RIGHT", -9, 0)
-    b.arrow:SetTexture(IF.TEX .. "ic_tri")
-    b.arrow:SetVertexColor(1, 0.82, 0.3)
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-
-    local list = K.NewFrame("Frame", nil, parent)
-    list:SetFrameLevel(parent:GetFrameLevel() + 30)
-    list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
-    list:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -2)
-    list:EnableMouse(true)
-    local bg = list:CreateTexture(nil, "BACKGROUND", nil, -8)
-    if not Atlas(bg, "common-dropdown-bg") then bg:SetColorTexture(0.05, 0.04, 0.03, 0.95) end
-    bg:SetPoint("TOPLEFT", -10, 3)
-    bg:SetPoint("BOTTOMRIGHT", 10, -3)
-    list:Hide()
-    list.rows = {}
-
-    local presets, current = {}, nil
-
-    local function Row(i)
-        local r = list.rows[i]
-        if r then return r end
-        r = K.NewFrame("Button", nil, list)
-        r:SetHeight(PICK_ROW)
-        r:SetPoint("TOPLEFT", 8, -6 - (i - 1) * PICK_ROW)
-        r:SetPoint("RIGHT", list, "RIGHT", -8, 0)
-        r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        r.tick = r:CreateTexture(nil, "ARTWORK")
-        r.tick:SetSize(16, 16)
-        r.tick:SetPoint("LEFT", -3, 0)
-        if not Atlas(r.tick, "common-dropdown-tickradial") then r.tick:SetColorTexture(0.3, 0.3, 0.3, 0.8) end
-        r.check = r:CreateTexture(nil, "OVERLAY")
-        r.check:SetSize(16, 16)
-        r.check:SetPoint("TOPLEFT", r.tick, "TOPLEFT")
-        if not Atlas(r.check, "common-dropdown-icon-radialtick-yellow") then r.check:SetColorTexture(1, 0.82, 0, 1) end
-        r.text = r:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        r.text:SetPoint("LEFT", r.tick, "RIGHT", 4, 0)
-        r.text:SetJustifyH("LEFT")
-        r.price = r:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        r.price:SetPoint("RIGHT", 0, 0)
-        r.price:SetJustifyH("RIGHT")
-        r.text:SetPoint("RIGHT", r.price, "LEFT", -8, 0)
-        r.text:SetWordWrap(false)
-        r:SetScript("OnClick", function(self)
-            list:Hide()
-            local p = presets[self.index]
-            if p then onPick(p) end
-        end)
-        list.rows[i] = r
-        return r
-    end
-
-    function b:Open()
-        for i, p in ipairs(presets) do
-            local r = Row(i)
-            r.index = i
-            r.text:SetText(p.label)
-            r.price:SetText(A.Money(p.price))
-            r.check:SetShown(p.key == current)
-            r:Show()
-        end
-        for i = #presets + 1, #list.rows do list.rows[i]:Hide() end
-        list:SetHeight(12 + #presets * PICK_ROW)
-        list:Show()
-    end
-
-    b:SetScript("OnClick", function()
-        if list:IsShown() then list:Hide() else b:Open() end
-    end)
-    b:SetScript("OnHide", function() list:Hide() end)
-    -- (a click elsewhere closes it, as the game's)
-    list:RegisterEvent("GLOBAL_MOUSE_DOWN")
-    list:SetScript("OnEvent", function()
-        if list:IsShown() and not list:IsMouseOver() and not b:IsMouseOver() then list:Hide() end
-    end)
-
-    -- list: the suggestions ({ key, label, price }); key: the picked one's;
-    -- label: what the button says
-    function b:Set(list_, key, label)
-        presets, current = list_ or {}, key
-        self.text:SetText(label or "")
-        self:SetEnabled(#presets > 0)
-        self.arrow:SetShown(#presets > 0)
-        if list:IsShown() then self:Open() end
-    end
-    b.list = list
-    return b
+-- A price still being typed: taken now (its box let go, ST.Typed)
+local function TakeTyped()
+    for _, b in ipairs(left.money.boxes) do b:ClearFocus() end
 end
 
 local function Entry()
@@ -452,116 +347,163 @@ function ST.Build(parent)
     left.chart = IF.AuctionChart.New(left, "Yours")
     left.chart:SetPoint("TOPLEFT", 10, -66)
     left.chart:SetPoint("TOPRIGHT", -10, -66)
-    left.chart:SetHeight(140)
-    -- The price, its suggestion, the market: big, centred up and down
-    -- between the chart and the receipt (a group sized to what it shows)
-    -- (the lowest and usual prices under the chart, as the Buy tab's)
-    left.info = K.ChatText(left, 12, KC.cream2)
-    left.info:SetPoint("TOPLEFT", left.chart, "BOTTOMLEFT", 0, -8)
-    left.info:SetPoint("TOPRIGHT", left.chart, "BOTTOMRIGHT", 0, -8)
-    left.info:SetJustifyH("CENTER")
-    left.mid = K.NewFrame("Frame", nil, left)
-    left.mid:SetPoint("TOPLEFT", left.info, "BOTTOMLEFT", 0, -4)
-    left.mid:SetPoint("TOPRIGHT", left.info, "BOTTOMRIGHT", 0, -4)
-    left.group = K.NewFrame("Frame", nil, left.mid)
-    left.group:SetPoint("LEFT")
-    left.group:SetPoint("RIGHT")
-    left.group:SetPoint("CENTER")
-    left.price = K.Text(left.group, 26, KC.title)
-    left.price:SetPoint("TOP", 0, 0)
-    left.leftArrow = K.Text(left.group, 26, KC.focus)
-    left.leftArrow:SetPoint("RIGHT", left.price, "LEFT", -12, 0)
-    left.leftArrow:SetText("‹")
-    left.rightArrow = K.Text(left.group, 26, KC.focus)
-    left.rightArrow:SetPoint("LEFT", left.price, "RIGHT", 12, 0)
-    left.rightArrow:SetText("›")
-    left.preset = K.ChatText(left.group, 16, KC.dimGold)
-    left.preset:SetPoint("TOP", left.price, "BOTTOM", 0, -8)
-    -- With the mouse: the price typed (gold, silver, copper), its arrows
-    -- and the suggestion clicked, the wheel over it
-    left.money = ST.MoneyBox(left.group)
-    left.money:SetPoint("CENTER", left.price, "CENTER", 0, 0)
-    left.leftButton = BY.ArrowButton(left.group, left.leftArrow, function(fast) ST.Press("LEFT", fast) end)
-    left.rightButton = BY.ArrowButton(left.group, left.rightArrow, function(fast) ST.Press("RIGHT", fast) end)
-    -- (the suggestions a dropdown, its list under it)
-    left.presetButton = ST.PresetPicker(left.group, function(p) ST.PickPreset(p) end)
-    left.presetButton:SetPoint("TOP", left.price, "BOTTOM", 0, -4)
-    left.presetButton:SetWidth(240)
-    BY.Wheel({ left.group }, function(dir) ST.Press(dir < 0 and "RIGHT" or "LEFT", IsShiftKeyDown()) end)
-    left.warn = K.ChatText(left.group, 14, KC.warn)
-    left.warn:SetPoint("TOP", left.preset, "BOTTOM", 0, -10)
-    left.warn:SetWidth(LEFT_W - 28)
-    left.warn:SetJustifyH("CENTER")
-    left.warn:SetWordWrap(true)
-    left.vendorOnly = K.ChatText(left.mid, 15, KC.cream)
-    left.vendorOnly:SetPoint("CENTER")
-    left.vendorOnly:SetWidth(LEFT_W - 40)
-    left.vendorOnly:SetJustifyH("CENTER")
-    -- The receipt
-    -- The hold status, at the bottom (AuctionBuyClassic.lua's hold box)
-    local hold = BY.HoldBox(left)
-    hold:SetPoint("BOTTOMLEFT", 14, 12)
-    hold:SetPoint("BOTTOMRIGHT", -14, 12)
-    left.hold = hold
-    -- (held down with the mouse: as Cross held)
-    hold.onDown = function() BY.MouseDown("A") end
-    hold.onUp = function() BY.MouseUp("A") end
+    -- (from the bottom up: the box that posts, its margin, two lines of text, the amounts, the
+    -- warning's two lines, the prices; the chart what is left)
+    left.act = BY.ActBox(left)
+    left.act:SetPoint("BOTTOMLEFT", MARGIN, 12)
+    left.act:SetPoint("BOTTOMRIGHT", -MARGIN, 12)
+    left.act.onDown = function() ST.Sell() end
+    -- (what a sale brings)
     local receipt = K.NewFrame("Frame", nil, left)
-    receipt:SetPoint("BOTTOMLEFT", hold, "TOPLEFT", 8, 10)
-    receipt:SetPoint("BOTTOMRIGHT", hold, "TOPRIGHT", -8, 10)
-    receipt:SetHeight(18 * 3 + 7)
-    left.receipt = receipt
-    left.mid:SetPoint("BOTTOM", receipt, "TOP", 0, 6)
+    receipt:SetPoint("BOTTOMLEFT", left.act, "TOPLEFT", 4, 10)
+    receipt:SetPoint("BOTTOMRIGHT", left.act, "TOPRIGHT", -4, 10)
+    receipt:SetHeight(36)
     left.lines = {}
-    for i = 1, 3 do
-        local y = -(i - 1) * 18 - (i == 3 and 7 or 0)
-        local big = i == 3
-        local label = K.ChatText(receipt, big and 13 or 12, big and KC.cream or KC.help)
-        label:SetPoint("TOPLEFT", 0, y)
-        local value = K.ChatText(receipt, big and 13 or 12, big and KC.title or KC.cream)
-        value:SetPoint("TOPRIGHT", 0, y)
+    for i = 1, 2 do
+        local label = K.ChatText(receipt, 12, KC.help)
+        label:SetPoint("TOPLEFT", 0, -(i - 1) * 18)
+        local value = K.ChatText(receipt, 13, i == 1 and KC.title or KC.cream)
+        value:SetPoint("TOPRIGHT", 0, -(i - 1) * 18)
         left.lines[i] = { label = label, value = value }
     end
-    -- (the duration clicked: the next, a right-click the one before)
-    local duration = K.NewFrame("Button", nil, receipt)
-    duration:SetPoint("TOPLEFT", 0, 2)
-    duration:SetPoint("TOPRIGHT", 0, 2)
-    duration:SetHeight(18)
-    duration:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    duration:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    duration:SetScript("OnClick", function(_, button)
-        if not (P and P.entry and P.entry.auction) then return end
-        local n = #DURATIONS
-        P.duration = (P.duration - 1 + (button == "RightButton" and -1 or 1)) % n + 1
-        S().duration = P.duration
-        P.message = nil
-        BY.Render()
-    end)
-    left.duration = duration
-    local rule = receipt:CreateTexture(nil, "ARTWORK")
-    rule:SetHeight(1)
-    rule:SetPoint("TOPLEFT", 0, -37)
-    rule:SetPoint("TOPRIGHT", 0, -37)
-    rule:SetColorTexture(0.45, 0.38, 0.25, 0.9)
+    -- (a row of buttons under its name)
+    local function Row(buttons, height, width, x, above)
+        local row = K.NewFrame("Frame", nil, left)
+        row:SetSize(width, height)
+        row:SetPoint("BOTTOMLEFT", above, "TOPLEFT", x, 0)
+        row.label = K.ChatText(left, 12, KC.help)
+        row.label:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 2, 4)
+        row.buttons = {}
+        for i, onClick in ipairs(buttons) do
+            local b = BY.ChoiceButton(row, height)
+            b:SetScript("OnClick", onClick)
+            b:SetPoint("TOPLEFT", (i - 1) * ((width + GAP) / #buttons), 0)
+            b:SetWidth((width + GAP) / #buttons - GAP)
+            row.buttons[i] = b
+        end
+        -- n of them, over the row's whole width
+        function row:Fit(n)
+            local w = (width + GAP) / n - GAP
+            for i, b in ipairs(self.buttons) do
+                b:SetShown(i <= n)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", (i - 1) * (w + GAP), 0)
+                b:SetWidth(w)
+            end
+        end
+        return row
+    end
+    local inner = LEFT_W - 2 * MARGIN
+    local half = (inner - 14) / 2
+    local over = K.NewFrame("Frame", nil, left)
+    over:SetSize(inner, 10)
+    over:SetPoint("BOTTOMLEFT", receipt, "TOPLEFT", -4, 0)
+    local amounts, durations, prices = {}, {}, {}
+    for i = 1, 3 do amounts[i] = function(self) ST.SetAmount(self.amount) BY.Render() end end
+    for i = 1, #DURATIONS do durations[i] = function() ST.SetDuration(i) BY.Render() end end
+    for i, p in ipairs(PRICES) do
+        prices[i] = function()
+            TakeTyped()
+            ST.SetPreset(p[1])
+            BY.Render()
+            -- (one's own: typed)
+            if p[1] == "mine" then left.money.boxes[1]:SetFocus() end
+        end
+    end
+    left.amounts = Row(amounts, 30, half, 0, over)
+    left.amounts.label:SetText("Amount")
+    left.durations = Row(durations, 30, half, half + 14, over)
+    left.durations.label:SetText("Duration")
+    left.warn = K.ChatText(left, 12, KC.warn)
+    left.warn:SetPoint("BOTTOMLEFT", left.amounts, "TOPLEFT", 0, 24)
+    left.warn:SetSize(inner, 30)
+    left.warn:SetJustifyH("CENTER")
+    left.warn:SetJustifyV("MIDDLE")
+    left.warn:SetWordWrap(true)
+    if left.warn.SetMaxLines then left.warn:SetMaxLines(2) end
+    left.prices = Row(prices, 38, inner, 0, left.amounts)
+    left.prices:ClearAllPoints()
+    left.prices:SetPoint("BOTTOMLEFT", left.amounts, "TOPLEFT", 0, 24 + 30 + 4)
+    left.prices.label:SetText("Price each")
+    -- (the price itself, over its buttons: with the mouse typed, on the pad its arrows while it is one's own)
+    left.rightArrow = K.Text(left, 20, KC.focus)
+    left.rightArrow:SetPoint("BOTTOMRIGHT", left.prices, "TOPRIGHT", -2, 5)
+    left.rightArrow:SetText("›")
+    left.price = K.Text(left, 20, KC.title)
+    left.price:SetPoint("RIGHT", left.rightArrow, "LEFT", -8, 0)
+    left.leftArrow = K.Text(left, 20, KC.focus)
+    left.leftArrow:SetPoint("RIGHT", left.price, "LEFT", -8, 0)
+    left.leftArrow:SetText("‹")
+    left.money = ST.MoneyBox(left)
+    left.money:SetPoint("BOTTOMRIGHT", left.prices, "TOPRIGHT", 0, 3)
+    BY.Wheel({ left.prices }, function(dir) ST.StepPrice(-dir, IsShiftKeyDown()) BY.Render() end)
+    -- (the lowest and usual prices, up to three lines, under the chart)
+    left.info = K.ChatText(left, 12, KC.cream2)
+    left.info:SetPoint("BOTTOMLEFT", left.prices, "TOPLEFT", 0, 34)
+    left.info:SetSize(inner, 44)
+    left.info:SetJustifyH("CENTER")
+    left.info:SetJustifyV("MIDDLE")
+    left.chart:SetPoint("BOTTOM", left.info, "TOP", 0, 4)
+    left.vendorOnly = K.ChatText(left, 15, KC.cream)
+    left.vendorOnly:SetPoint("TOP", left.chart, "BOTTOM", 0, -60)
+    left.vendorOnly:SetWidth(LEFT_W - 40)
+    left.vendorOnly:SetJustifyH("CENTER")
+    left.sale = { left.act, receipt, left.amounts, left.amounts.label, left.durations, left.durations.label, left.warn,
+        left.prices, left.prices.label, left.price, left.leftArrow, left.rightArrow, left.info }
     return f
 end
 
 ---------------------------------------------------------------------------
 -- The picked item's sale
 ---------------------------------------------------------------------------
+-- The prices suggested, the picked button's taken (one's own set by hand: kept)
 local function Suggest()
     local price, presets, warn, key = A.Suggest(P.entry.itemID, P.listings, P.entry.vendor)
-    P.presets, P.warn = presets, warn
-    if P.touched and not P.presetLabel then return end
-    local picked
-    for _, p in ipairs(presets) do
-        if p.key == (P.picked or key) then picked = p end
+    P.warn, P.presets = warn, {}
+    for _, p in ipairs(presets) do P.presets[p.key] = p.price end
+    if P.picked == "mine" then return end
+    local pick = P.picked and P.presets[P.picked] and P.picked or key
+    -- (nothing known: a price to start one's own from)
+    P.preset, P.price = pick or "mine", pick and P.presets[pick] or price
+end
+
+-- A price button picked: its price; one's own: the last one set for the item, else from here
+function ST.SetPreset(key)
+    local price = P.presets[key]
+    if not price and key ~= "mine" then return end
+    P.preset, P.picked, P.message = key, key, nil
+    P.price = price or P.price
+end
+
+-- One's own price (kept: its next sale starts at it)
+local function SetOwn(price)
+    P.price = A.Round(math.max(price, 1))
+    P.preset, P.picked, P.touched, P.message = "mine", "mine", true, nil
+    P.presets.mine = P.price
+    A.SetMyPrice(P.entry.itemID, P.price)
+end
+
+-- The amounts there are to pick: { { key, units } }, fewest first, each number once
+local function Amounts()
+    local e, list = P.entry, {}
+    if e.count > 1 then list[1] = { "one", 1 } end
+    if e.stack > 1 and e.stack < e.count then list[#list + 1] = { "stack", e.stack } end
+    list[#list + 1] = { "all", e.count }
+    return list
+end
+
+function ST.SetAmount(key)
+    P.amount, P.message = key, nil
+    P.qty = P.entry.count
+    for _, a in ipairs(Amounts()) do
+        if a[1] == key then P.qty = a[2] end
     end
-    if picked then
-        P.price, P.preset, P.presetLabel = picked.price, picked.key, picked.label
-    else
-        P.price, P.preset, P.presetLabel = price, key, "Vendor price × 3"
-    end
+end
+
+-- (kept: the next sale starts at it)
+function ST.SetDuration(i)
+    P.duration, P.message = i, nil
+    S().duration = i
 end
 
 -- A price's step: about 1-10 % of it, in a round coin
@@ -570,6 +512,13 @@ local function Step(price)
     while step * 100 <= price do step = step * 10 end
     if AH.SupportsCopperValues and not AH.SupportsCopperValues() then step = math.max(step, 100) end
     return step
+end
+
+-- One's own price a step up or down (dir 1 / -1)
+function ST.StepPrice(dir, fast)
+    if not (P and P.entry.auction) then return end
+    local step = Step(P.price) * (fast and 10 or 1)
+    SetOwn(math.floor((P.price + dir * step) / step + 0.5) * step)
 end
 
 -- Still the item picked (the bags read again since: a new entry, the same key)
@@ -587,12 +536,12 @@ local function Listings(e, listings)
 end
 
 -- Its prices kept live once its first search is over (A.Watch), not while a post
--- is held or asked, the keyboard is up or the page is away
+-- is asked, the keyboard is up or the page is away
 local function Watch(e)
     P.watch = A.Watch({ itemID = e.itemID, commodity = e.commodity, itemLevel = e.itemLevel, itemKey = e.itemKey,
         fn = function(listings) Listings(e, listings) end,
         paused = function()
-            return not Picked(e) or P.holdStart ~= nil or P.pending ~= nil or BY.typing
+            return not Picked(e) or P.pending ~= nil or BY.typing
                 or not (f and f:IsVisible()) or IF.AuctionConfirm.IsShown()
         end })
 end
@@ -623,6 +572,7 @@ end
 
 -- A new item picked: its sale set up (looked up after a moment's rest)
 function ST.Pick()
+    TakeTyped()
     local e = Entry()
     if not e then
         P = nil
@@ -632,14 +582,13 @@ function ST.Pick()
         P.entry = e
         return BY.Render()
     end
-    local want = S().quantity
     P = {
         entry = e, duration = S().duration,
-        qty = want == "one" and 1 or want == "stack" and math.min(e.stack, e.count) or e.count,
         listings = A.Listed(e.itemID, e.itemLevel), pickedAt = GetTime(),
     }
     P.lowestNow = P.listings and P.listings[1] and P.listings[1].unit
     P.searched = P.listings ~= nil
+    ST.SetAmount(S().quantity)
     if e.auction then Suggest() end
     BY.Render()
 end
@@ -657,8 +606,7 @@ local function StillThere(e)
     return P and P.entry == e and e.loc:IsValid() and C_Item.GetItemID(e.loc) == e.itemID
 end
 
--- Posting, from the popup's Cross (the server wants a hardware event); a
--- price the server warns about: a second popup, its Cross posts it
+-- Posted; a price the server warns about: a popup, its Cross posts it
 local function DoPost(e)
     if not StillThere(e) or IF.InCombat() then return end
     local duration, qty, price = P.duration, P.qty, P.price
@@ -696,24 +644,29 @@ local function DoPost(e)
     })
 end
 
--- Cross held: the bar fills; full, letting go posts (from the release: a
--- hardware event)
-local function CanPost()
-    local e = P and P.entry
-    return e and e.auction and not IF.InCombat() and StillThere(e) and not P.pending
+-- R2 + Cross (or a click on the box): posted, at a price looked up or set by
+-- hand; a press right after the last post isn't taken (the next item is picked by itself
+-- then: a double press would sell it too)
+local postedAt = 0
+local function Post()
+    local e = P.entry
+    if IF.InCombat() or not StillThere(e) or P.pending or GetTime() - postedAt < POST_GAP then return end
+    if not (P.searched or P.touched) then
+        P.message = "Looking up its price: press again"
+        return
+    end
+    P.message = nil
+    postedAt = GetTime()
+    DoPost(e)
+    BY.Thump()
 end
 
-local function HoldProgress()
-    return BY.HoldProgress(P and P.holdStart)
-end
-
-local function RenderHold()
-    if left and left.hold then left.hold:SetHold(HoldProgress(), "A", "Sell") end
-end
-
--- A hold under way (the window rumbles with it; nil: none)
-function ST.HoldProgress()
-    if f and f:IsShown() and P and P.holdStart then return HoldProgress() end
+-- The mouse's click on the box: a price being typed is taken first
+function ST.Sell()
+    if not (P and P.entry.auction) or IF.AuctionConfirm.IsShown() then return end
+    TakeTyped()
+    Post()
+    BY.Render()
 end
 
 ---------------------------------------------------------------------------
@@ -802,49 +755,43 @@ local function RenderLeft()
     left.why:SetText(sec.color .. sec.label .. "|r  ·  " .. e.why)
     left.chart:Draw({ itemID = e.itemID, lowestNow = P.lowestNow, price = e.auction and P.price or nil,
         searching = P.searching })
-    local sale = e.auction
-    for _, part in ipairs({ left.price, left.leftArrow, left.rightArrow, left.preset, left.info, left.receipt,
-        left.hold }) do
-        part:SetShown(sale)
-    end
-    left.vendorOnly:SetShown(not sale)
-    if not sale then
-        -- (nor the mouse's: the price's boxes, the suggestions, the duration)
+    for _, part in ipairs(left.sale) do part:SetShown(e.auction) end
+    left.vendorOnly:SetShown(not e.auction)
+    if not e.auction then
         left.money:Hide()
-        left.presetButton:Hide()
-        left.duration:Hide()
         left.vendorOnly:SetText("Can't be auctioned (bound).|nA vendor pays " .. A.Money(e.vendor * e.count)
             .. (e.count > 1 and (" for all " .. e.count) or "") .. ".")
-        left.warn:SetText("")
         return
     end
-    left.price:SetText(A.Money(P.price) .. (P.qty > 1 and "|cff9d917a/each|r" or ""))
-    left.preset:SetText(P.presetLabel or "Your own price")
-    -- (with the mouse: typed; the arrows, the suggestion and the
-    -- duration clicked)
-    local mouse = BY.Mouse()
-    left.price:SetAlpha(mouse and 0 or 1)
+    local mouse, own = BY.Mouse(), P.preset == "mine"
     left.money:SetShown(mouse)
     if mouse then left.money:Set(P.price) end
-    -- (no arrows with the mouse: typed, or a suggestion picked from its list)
-    left.leftArrow:SetShown(not mouse)
-    left.rightArrow:SetShown(not mouse)
-    left.leftButton:SetShown(false)
-    left.rightButton:SetShown(false)
-    local picker = mouse and P.presets ~= nil and #P.presets > 0
-    left.presetButton:SetShown(picker)
-    left.preset:SetShown(not picker)
-    if picker then
-        left.presetButton:Set(P.presets, P.preset, (P.presetLabel or "Your own price")
-            .. (P.qty > 1 and "  |cff9d917a(each)|r" or ""))
-    end
-    left.duration:SetShown(mouse)
-    if mouse and not picker and P.qty > 1 then
-        left.preset:SetText((P.presetLabel or "Your own price") .. "  |cff9d917a(each)|r")
-    end
+    left.price:SetShown(not mouse)
+    left.price:SetText(A.Money(P.price))
     local fr, fg, fb = BY.FocusColor()
-    left.leftArrow:SetTextColor(fr, fg, fb)
-    left.rightArrow:SetTextColor(fr, fg, fb)
+    for _, arrow in ipairs({ left.leftArrow, left.rightArrow }) do
+        arrow:SetShown(not mouse and own)
+        arrow:SetTextColor(fr, fg, fb)
+    end
+    for i, p in ipairs(PRICES) do
+        local b, price = left.prices.buttons[i], P.presets[p[1]]
+        if p[1] == "mine" then price = own and P.price or price end
+        b:Set(p[2], price and A.Money(price) or p[1] == "mine" and "set it" or "none", not price and p[1] ~= "mine")
+        b:SetOn(P.preset == p[1])
+    end
+    local choices = Amounts()
+    left.amounts:Fit(#choices)
+    for i, a in ipairs(choices) do
+        local b = left.amounts.buttons[i]
+        b.amount = a[1]
+        b:Set(a[1] == "all" and a[2] > 1 and "All " .. a[2] or tostring(a[2]))
+        b:SetOn(P.qty == a[2])
+    end
+    for i, b in ipairs(left.durations.buttons) do
+        local hours = DURATIONS[i]:match("^(%d+) ")
+        b:Set(hours and hours .. " h" or DURATIONS[i])
+        b:SetOn(P.duration == i)
+    end
     local market = A.MarketPrice(e.itemID)
     local parts = {}
     if P.lowestNow then
@@ -860,22 +807,13 @@ local function RenderLeft()
     left.info:SetText(table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
         .. (elsewhere and ("|n" .. elsewhere) or ""))
     left.warn:SetText(P.message or P.warn or "")
-    -- The group's height: what it shows, so it sits in the middle
-    local warnH = left.warn:GetText() ~= "" and (10 + left.warn:GetStringHeight()) or 0
-    left.group:SetHeight(left.price:GetStringHeight() + 8 + left.preset:GetStringHeight() + warnH)
     local total = P.price * P.qty
     local deposit = Deposit()
-    local lines3 = {
-        { "Duration", "|cffc9a25a‹|r " .. DURATIONS[P.duration] .. " |cffc9a25a›|r" },
-        { "Deposit |cff9d917a(back if sold)|r", deposit and A.Money(deposit) or "?" },
-        { "Profit |cff9d917a(" .. P.qty .. " × after " .. math.floor(A.Cut() * 100) .. "% cut)|r",
-            A.Money(total * (1 - A.Cut())) },
-    }
-    for i, l in ipairs(left.lines) do
-        l.label:SetText(lines3[i][1])
-        l.value:SetText(lines3[i][2])
-    end
-    RenderHold()
+    left.lines[1].label:SetText("After the " .. math.floor(A.Cut() * 100) .. "% cut")
+    left.lines[1].value:SetText(A.Money(total * (1 - A.Cut())))
+    left.lines[2].label:SetText("Deposit |cff9d917a(back if sold)|r")
+    left.lines[2].value:SetText(deposit and A.Money(deposit) or "?")
+    left.act:Set(BY.ActKeys() .. "Sell " .. P.qty, A.Money(total), BY.armed and not mouse)
 end
 
 local function RenderTip()
@@ -903,13 +841,14 @@ function ST.Hints()
     local e = P and P.entry
     local parts = {}
     if e and e.auction then
-        parts[#parts + 1] = Glyph("A") .. " Hold to Sell"
-        parts[#parts + 1] = Glyph("DPAD_LR") .. " Price"
-        parts[#parts + 1] = Glyph("LB") .. " " .. Glyph("RB") .. " Duration"
-        parts[#parts + 1] = Glyph("Y") .. " Suggested"
+        local own = P.preset == "mine"
+        parts[#parts + 1] = Glyph("RT") .. " + " .. Glyph("A") .. " Sell"
+        parts[#parts + 1] = Glyph("DPAD_LR") .. (own and " Set price" or " Price")
+        parts[#parts + 1] = Glyph("Y") .. (own and " Suggested" or " Own price")
+        parts[#parts + 1] = Glyph("LB") .. " Amount"
+        parts[#parts + 1] = Glyph("RB") .. " Duration"
     end
-    parts[#parts + 1] = Glyph("DPAD_UD") .. " Item"
-    parts[#parts + 1] = Glyph("LT") .. " " .. Glyph("RT") .. " Section"
+    parts[#parts + 1] = Glyph("LT") .. " Section"
     parts[#parts + 1] = Glyph("BACK") .. " Search"
     parts[#parts + 1] = Glyph("X") .. " Refresh"
     parts[#parts + 1] = Glyph("B") .. " Close"
@@ -920,7 +859,7 @@ end
 -- The pad
 ---------------------------------------------------------------------------
 -- The next item line up / down (headers skipped); by section: the first
--- item of the next / previous section
+-- item of the next one, round from the last
 local function Move(dir)
     local i = sel
     repeat
@@ -929,31 +868,38 @@ local function Move(dir)
     if lines[i] then sel = i end
 end
 
-local function MoveSection(dir)
+local function NextSection()
     local i = sel
-    if dir > 0 then
-        repeat i = i + 1 until i > #lines or lines[i].header
-        if lines[i] then sel = i + 1 end
-    else
-        -- back to this section's header, then the one before it
-        repeat i = i - 1 until i < 1 or lines[i].header
-        repeat i = i - 1 until i < 1 or lines[i].header
-        if i >= 1 then sel = i + 1 end
+    repeat i = i % #lines + 1 until lines[i].header
+    sel = i + 1
+end
+
+-- The price button to the left / right (dir -1 / 1) that has a price, one's own left out (Triangle's)
+local function StepPreset(dir)
+    local n, at = #PRICES - 1, 1
+    for i = 1, n do
+        if PRICES[i][1] == P.preset then at = i end
+    end
+    for i = 1, n do
+        local key = PRICES[(at - 1 + dir * i) % n + 1][1]
+        if P.presets[key] then return ST.SetPreset(key) end
     end
 end
 
 function ST.Press(name, fast)
-    -- (anything else pressed while holding: the hold dropped)
-    if P and P.holdStart and name ~= "A" then P.holdStart = nil end
     -- (the pad's moves: the pick in view again)
-    if name == "UP" or name == "DOWN" or name == "LT" or name == "RT" then freeTop = false end
+    if name == "UP" or name == "DOWN" or name == "LT" then freeTop = false end
     if name == "UP" or name == "DOWN" then
         Move(name == "UP" and -1 or 1)
         ST.Pick()
         return true
-    elseif name == "LT" or name == "RT" then
-        MoveSection(name == "RT" and 1 or -1)
+    elseif name == "LT" then
+        if #lines > 0 then NextSection() end
         ST.Pick()
+        return true
+    elseif name == "RT" then
+        -- (held for Cross: the box lit)
+        BY.Render()
         return true
     elseif name == "BACK" then
         BY.TypeInto(f.search, ST.search)
@@ -968,84 +914,58 @@ function ST.Press(name, fast)
     local e = P and P.entry
     if not e or not e.auction then return name ~= "B" end
     if name == "LEFT" or name == "RIGHT" then
-        local step = Step(P.price) * (fast and 10 or 1)
-        local price = math.floor((P.price + (name == "RIGHT" and 1 or -1) * step) / step + 0.5) * step
-        P.price = A.Round(math.max(price, 1))
-        P.preset, P.presetLabel, P.picked, P.touched = nil, nil, nil, true
-        -- (kept: its next sale starts at it)
-        A.SetMyPrice(e.itemID, P.price)
-    elseif name == "LB" or name == "RB" then
-        P.duration = math.max(1, math.min(#DURATIONS, P.duration + (name == "RB" and 1 or -1)))
-        -- (kept: the next sale starts at it)
-        S().duration = P.duration
+        local dir = name == "RIGHT" and 1 or -1
+        if P.preset == "mine" then ST.StepPrice(dir, fast) else StepPreset(dir) end
+    elseif name == "LB" then
+        local choices, at = Amounts(), 0
+        for i, a in ipairs(choices) do
+            if a[2] == P.qty then at = i end
+        end
+        ST.SetAmount(choices[at % #choices + 1][1])
+    elseif name == "RB" then
+        ST.SetDuration(P.duration % #DURATIONS + 1)
     elseif name == "Y" then
-        if P.presets and #P.presets > 0 then
-            local at = 0
-            for i, p in ipairs(P.presets) do
-                if p.key == P.preset then at = i end
-            end
-            local p = P.presets[at % #P.presets + 1]
-            P.preset, P.presetLabel, P.price, P.picked = p.key, p.label, p.price, p.key
+        -- (one's own price, and back to the one to start at)
+        if P.preset ~= "mine" then
+            ST.SetPreset("mine")
+        else
+            local want = S().pricing
+            if P.presets[want] then ST.SetPreset(want) else StepPreset(1) end
         end
     elseif name == "A" then
-        if CanPost() then
-            P.holdStart = GetTime()
-            P.message = nil
-            BY.Render()
+        if BY.armed then
+            Post()
+        else
+            P.message = "Hold " .. Glyph("RT", 16) .. " and press " .. Glyph("A", 16) .. " to sell"
         end
-        return true
     else
         return name ~= "B"
     end
-    P.message = nil
     BY.Render()
     return true
 end
 
--- The mouse's buttons in the window's bottom band: none (the hold box
--- posts, the suggestions are a dropdown)
+-- R2 let go: the box no longer lit
+function ST.Release(name)
+    if name == "RT" then BY.Render() end
+end
+
+-- The mouse's buttons in the window's bottom band
 function ST.MouseHints()
     return { { "Refresh", function() BY.Press("X") end } }
 end
 
--- A suggestion picked from the mouse's list: as Triangle landing on it
-function ST.PickPreset(p)
-    if not (P and p) then return end
-    P.preset, P.presetLabel, P.price, P.picked = p.key, p.label, p.price, p.key
-    P.message = nil
-    BY.Render()
-end
-
--- A price typed (the mouse's boxes): set as the D-pad sets one
+-- A price typed (the mouse's boxes): one's own
 function ST.Typed(copper)
     local e = P and P.entry
     if not (e and e.auction) or copper <= 0 then return BY.Render() end
-    copper = A.Round(copper)
-    if copper == P.price then return end
-    P.price = copper
-    P.preset, P.presetLabel, P.picked, P.touched = nil, nil, nil, true
-    A.SetMyPrice(e.itemID, P.price)
-    P.message = nil
-    BY.Render()
-end
-
--- Cross let go: full, posted (the release: a hardware event); short of it,
--- nothing
-function ST.Release(name)
-    if name ~= "A" or not (P and P.holdStart) then return end
-    local full = HoldProgress() >= 1
-    P.holdStart = nil
-    if full and CanPost() then
-        DoPost(P.entry)
-        BY.HoldDone()
-    end
+    if A.Round(copper) == P.price then return end
+    SetOwn(copper)
     BY.Render()
 end
 
 -- A moment's rest on an item: its listings looked up, then kept live
 function ST.Update(now)
-    -- (the hold bar filling)
-    if P and P.holdStart then RenderHold() end
     if not P or P.tried or not P.entry.auction then return end
     if now - P.pickedAt >= SEARCH_AFTER then
         Search()
@@ -1064,8 +984,10 @@ function ST.Refresh()
     if not Entry() then Move(-1) end
     if P and Entry() and Entry().key == key then
         P.entry = Entry()
-        -- (fewer than it was set to: what is left)
-        P.qty = math.min(P.qty, P.entry.count)
+        -- (its count may have changed)
+        local message = P.message
+        ST.SetAmount(P.amount)
+        P.message = message
     else
         P = nil
         ST.Pick()
@@ -1083,10 +1005,7 @@ end
 
 function ST.Hide()
     if f then f:Hide() end
-    if P then
-        P.holdStart = nil
-        A.StopWatch(P.watch)
-    end
+    if P then A.StopWatch(P.watch) end
     if GameTooltip:GetOwner() == BY.window then GameTooltip:Hide() end
 end
 

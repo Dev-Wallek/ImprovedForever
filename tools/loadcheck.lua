@@ -82,6 +82,8 @@ function frameMeta.SetVerticalScroll(self, v) self.__scroll = v end
 function frameMeta.GetVerticalScrollRange() return 0 end
 function frameMeta.GetStringWidth() return 50 end
 function frameMeta.GetStringHeight() return 14 end
+function frameMeta.GetTextWidth() return 50 end
+function frameMeta.GetFontString(self) return self end
 function frameMeta.GetText(self) return self.__text end
 function frameMeta.SetText(self, t) self.__text = t end
 function frameMeta.GetName(self) return self.__name end
@@ -1811,8 +1813,15 @@ local CHECKS = {
             return { auctionID = id, itemKey = { itemID = -2 }, quantity = qty, timeLeftSeconds = left, status = status,
                 buyoutAmount = qty * 100 }
         end
+        local getID, deposit = C_Item.GetItemID, rawget(AH, "CalculateItemDeposit")
         local ok, err = pcall(function()
             fire("AUCTION_HOUSE_SHOW")
+            -- (posted here: 7c a unit as deposit, for those of one unit)
+            C_Item.GetItemID = function() return -2 end
+            AH.CalculateItemDeposit = function() return 7 end
+            for _, h in ipairs(tableHooks) do
+                if h.name == "PostItem" then h.fn({}, 2, 1) end
+            end
             List(T, { Auction(1, 5, 7200), Auction(2, 1, 7200), Auction(3, 1, 600), Auction(4, 1, 7200),
                 Auction(5, 1, 7200), Auction(6, 1, 7200) })
             assert(A.Own(-2) == 10, "posted: " .. tostring(A.Own(-2)))
@@ -1826,6 +1835,35 @@ local CHECKS = {
             local posted, sold, expired, cancelled = A.Own(-2)
             assert(posted == 10 and sold == 4 and expired == 1 and cancelled == 2,
                 "own: " .. table.concat({ tostring(posted), tostring(sold), tostring(expired), tostring(cancelled) }, " "))
+            local items, total, byDay = A.Sales(7)
+            assert(#items == 1 and total.sold == 4 and total.copper == 400 and total.expired == 1 and total.cancelled == 2,
+                "the sales of the last days: " .. total.sold .. " sold, " .. total.expired .. " / " .. total.cancelled)
+            assert(total.deposit == 21, "the deposits lost: " .. total.deposit)
+            assert(byDay[math.floor((T + 1200) / 86400)] == 400, "not on its day")
+            -- (all time: a sale of 300 days ago too, kept at login; its bars of 2 weeks fit, the day after 30 days is left out)
+            local mineSold, day = A.Store().mineSold, math.floor((T + 1200) / 86400)
+            mineSold[-2][day - 300] = "2:50"
+            A.Prune()
+            assert(select(2, A.Sales()).sold == 6 and select(2, A.Sales(30)).sold == 4, "an old sale not kept, or in the last 30 days")
+            local BY, SA = ImprovedForever.AuctionBuy, ImprovedForever.AuctionSales
+            local render = BY.Render
+            BY.Render = function() end
+            local function Says(text)
+                for _, f in ipairs(frames) do if f.__text == text then return true end end
+            end
+            local drawn, why = pcall(function()
+                SA.Build(CreateFrame("Frame"), -60)
+                SA.Press("RIGHT") SA.Press("RIGHT") SA.Press("RIGHT")
+                SA.Render()
+                assert(Says("Earned per 2 weeks") and Says("All time"), "all time not drawn in bars of 2 weeks")
+                SA.Press("LEFT")
+                SA.Render()
+                assert(Says("Earned per day"), "30 days not drawn by day")
+                SA.Press("LEFT")
+            end)
+            BY.Render = render
+            mineSold[-2][day - 300] = nil
+            assert(drawn, why)
             List(T + 2400, { Auction(1, 3, 4800) })
             assert(select(2, A.Own(-2)) == 4, "a Sold one gone counted twice")
             -- (a part sold shown as a Sold auction of its own: counted once, never posted)
@@ -1862,9 +1900,10 @@ local CHECKS = {
             assert(goodsUnits > 0 and goodsCopper == goodsUnits * 30, "a commodity sold for: " .. goodsUnits .. " for " .. goodsCopper)
         end)
         time, AH.GetOwnedAuctions, AH.GetItemKeyInfo = clock, saved, savedInfo
+        C_Item.GetItemID, AH.CalculateItemDeposit = getID, deposit
         fire("AUCTION_HOUSE_CLOSED")
         local prices = A.Store()
-        prices.own, prices.mine, prices.mineSold = nil, nil, nil
+        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits = nil, nil, nil, nil, nil
         if not ok then error(err, 0) end
     end },
     -- (a search by a gear's browse key keeps its prices, without an auction bought this visit)
@@ -2125,8 +2164,8 @@ local CHECKS = {
         A.Store().image, A.Store().items[-3] = nil, nil
         if not ok then error(err, 0) end
     end },
-    -- (the item screen: two auctions alike under a vendor's pay, the amount
-    -- set to 2, a tap buys the first, its answer leaves one to go)
+    -- (the item screen: two auctions alike, R2 + Cross buys the first, its
+    -- answer leaves one to go)
     { name = "auction item screen buys", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         local DT, BY = IF and IF.AuctionDetail, IF and IF.AuctionBuy
@@ -2158,6 +2197,14 @@ local CHECKS = {
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             local D = DT.Get()
             assert(D and #D.listings == 2, "the item's listings not in")
+            -- (drawn with the pad and the mouse: no error)
+            for _, pad in ipairs({ true, false }) do
+                local was = IF.Input.Pad
+                IF.Input.Pad = function() return pad end
+                local drawn, why = pcall(DT.Render)
+                IF.Input.Pad = was
+                assert(drawn, why)
+            end
             -- (its search ended unanswered, another item's taking its place: its list row kept)
             BY.allResults = { { itemKey = key, minPrice = 50, totalQuantity = 2 } }
             DT.Search()
@@ -2167,35 +2214,39 @@ local CHECKS = {
             DT.Search()
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             assert(kept == 1, "an unanswered search dropped the item's row from the list")
-            local A, S = IF.Auction, IF.Auction.Settings()
+            local A = IF.Auction
             local getTime = GetTime
-            -- (a refresh landing mid-hold, the held auction gone, a dearer one first: nothing bought)
-            S.buyVendorTap = false
-            local info = AH.GetItemSearchResultInfo
+            -- (Cross alone: nothing bought, said how)
             DT.Press("A")
-            assert(D.holdStart and not D.tap and #bids == 0, "with the setting off a press is a hold")
-            assert(A.buying(), "a live refresh may go during a hold")
+            assert(#bids == 0 and not D.holdStart and D.message:find("Hold ", 1, true), "Cross alone bought")
+            BY.armed = true
+            -- (a press waiting for the house, a refresh landing before its release, the pressed
+            -- auction gone, a dearer one first: nothing bought)
+            local info = AH.GetItemSearchResultInfo
+            ready = false
+            fire("AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED")
+            DT.Press("A")
+            assert(D.holdStart and #bids == 0, "a press sent behind a queued message")
+            assert(A.buying(), "a live refresh may go while a press waits")
+            ready = true
+            fire("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
             DT.Search()
             AH.GetItemSearchResultInfo = function(_, i)
                 return { buyoutAmount = 500, quantity = 1, auctionID = 400 + i, itemKey = key }
             end
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
-            GetTime = function() return getTime() + 2 end
             DT.Release("A")
-            GetTime = getTime
-            assert(#bids == 0, "a refresh mid-hold bought another auction: " .. tostring(bids[1] and bids[1][1]))
-            S.buyVendorTap = true
+            assert(#bids == 0 and D.message:find("is gone", 1, true),
+                "a refresh before the release bought another auction: " .. tostring(bids[1] and bids[1][1]))
             AH.GetItemSearchResultInfo = info
             DT.Search()
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             assert(D.listings[1].auctionID == 301, "the listings not back")
-            DT.Press("RIGHT")
-            assert(D.count == 2, "the amount alike not set: " .. tostring(D.count))
             -- (the house busy, a message queued: nothing sent on the press nor the release, said)
             ready = false
             fire("AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED")
             DT.Press("A")
-            assert(D.holdStart and D.tap and #bids == 0, "a tap sent behind a queued message")
+            assert(D.holdStart and #bids == 0, "a press sent behind a queued message")
             DT.Release("A")
             assert(#bids == 0 and D.message:find("Getting ready", 1, true), "busy: " .. tostring(D.message))
             fire("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
@@ -2213,8 +2264,8 @@ local CHECKS = {
             GetTime = getTime
             assert(D.state == "buying", "a later drop reset the bid in flight")
             fire("AUCTION_HOUSE_PURCHASE_COMPLETED", bids[1][1])
-            assert(D.batch and D.count == 1 and D.searching and D.message:find("1 more", 1, true),
-                "the batch's next not searched for: " .. tostring(D.message))
+            assert(D.batch and D.searching and D.message:find("1 more", 1, true),
+                "the next alike not searched for: " .. tostring(D.message))
             assert(#D.listings == 1 and D.listings[1].auctionID == 302, "the bought auction still listed")
             -- (the client's own refresh of the item: read, no search of ours)
             local lastQuery = A.lastQuery
@@ -2225,50 +2276,36 @@ local CHECKS = {
             DT.Close(true)
             DT.OpenResult({ itemKey = key })
             assert(not DT.Get().searching and #DT.Get().listings == 1, "a fresh lookup not taken on opening")
-            -- ("Under vendor pay: all of it": the amount starts at both left, 302 and 303;
-            -- a browse sent since: searched again)
-            DT.Close(true)
-            A.lastQuery = "browse"
-            AH.GetNumItemSearchResults = function() return 3 end
-            S.buyVendorAll = true
-            DT.OpenResult({ itemKey = key })
-            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
-            S.buyVendorAll = false
-            assert(DT.Get().count == 2, "all under a vendor's pay not preset: " .. tostring(DT.Get().count))
             GetTime = function() return getTime() + 5 end
             local idle = not A.buying()
             GetTime = getTime
             assert(idle, "no buy near, the house still kept")
-            -- (all of it, under a vendor's pay but short of the return set: not preset)
+            -- (one row holding 2, a dearer one under it: a buy takes one off it; both bought, a
+            -- press too many says so and buys nothing, the one after it the dearer)
             DT.Close(true)
             A.lastQuery = "browse"
-            CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 60 end
-            S.buyVendorAll, S.belowPct = true, 25
-            DT.OpenResult({ itemKey = key })
-            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
-            S.buyVendorAll, S.belowPct = false, 0
-            CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 100 end
-            assert((DT.Get().count or 1) == 1, "short of the return, all preset: " .. tostring(DT.Get().count))
-            -- (one row holding 5 at its price: the amount reaches into it, a buy takes one off it)
-            DT.Close(true)
-            A.lastQuery = "browse"
-            AH.GetNumItemSearchResults = function() return 1 end
-            AH.GetItemSearchResultInfo = function()
-                return { buyoutAmount = 50, quantity = 5, auctionID = 500, itemKey = key }
+            AH.GetItemSearchResultInfo = function(_, i)
+                return { buyoutAmount = i == 1 and 50 or 70, quantity = i == 1 and 2 or 1, auctionID = 500 + i, itemKey = key }
             end
             DT.OpenResult({ itemKey = key })
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
             D = DT.Get()
-            DT.Press("RIGHT")
-            DT.Press("RIGHT")
-            assert(D.count == 3, "the amount not in the row: " .. tostring(D.count))
             DT.Press("A")
-            fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 500)
-            assert(#D.listings == 1 and D.listings[1].count == 4, "the row gone after one of five bought")
+            fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 501)
+            assert(#D.listings == 2 and D.listings[1].count == 1, "the row gone after one of two bought")
+            local dear = AH.GetItemSearchResultInfo
+            AH.GetNumItemSearchResults = function() return 1 end
+            AH.GetItemSearchResultInfo = function() return dear(nil, 2) end
+            fire("ITEM_SEARCH_RESULTS_UPDATED", key)
+            local n = #bids
+            DT.Press("A")
+            assert(#bids == n and D.message == "No more at that price", "a press too many bought a dearer one")
+            DT.Press("A")
+            assert(#bids == n + 1 and bids[#bids][2] == 70, "the dearer one not bought once asked for")
             -- ("Below vendor price": a press before the item is in held, its release says so, nothing bought)
             DT.Close(true)
             A.lastQuery = "browse"
-            local n = #bids
+            n = #bids
             DT.QuickBuy({ itemKey = key })
             D = DT.Get()
             assert(D and D.holdStart and D.quick, "a press before the item is in not held")
@@ -2283,8 +2320,7 @@ local CHECKS = {
             assert(D.holdStart and D.quick, "a press while its search is under way not held: " .. tostring(D.message))
         end)
         GetTime = getTime0
-        IF.Auction.Settings().buyVendorTap, IF.Auction.Settings().buyVendorAll = true, false
-        IF.Auction.Settings().belowPct = 0
+        BY.armed = false
         DT.Close(true)
         BY.IsShown = isShown
         for _, n in ipairs(names) do AH[n] = saved[n] end
@@ -2292,6 +2328,404 @@ local CHECKS = {
         rawset(_G, "GetMoney", savedMoney)
         fire("AUCTION_HOUSE_CLOSED")
         IF.Auction.Store().items[-20] = nil
+        if not ok then error(err, 0) end
+    end },
+    -- (a commodity's buttons: what each buys and costs over several price steps)
+    { name = "auction amounts", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local DT, BY = IF and IF.AuctionDetail, IF and IF.AuctionBuy
+        if not DT then return end
+        local A, AH, CI = IF.Auction, C_AuctionHouse, C_Item
+        local up = { { 12, 18 }, { 6, 20 }, { 30, 25 } }
+        local names = { "IsThrottledMessageSystemReady", "GetItemKeyInfo", "HasFullCommoditySearchResults",
+            "GetNumCommoditySearchResults", "GetCommoditySearchResultInfo", "StartCommoditiesPurchase",
+            "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase" }
+        local saved, asked, confirmed = {}, nil, nil
+        for _, n in ipairs(names) do saved[n] = AH[n] end
+        local savedInfo, savedMoney, isShown = CI.GetItemInfo, rawget(_G, "GetMoney"), BY.IsShown
+        local money = 100000
+        AH.IsThrottledMessageSystemReady = function() return true end
+        AH.GetItemKeyInfo = function() return { isCommodity = true, itemName = "Cloth", quality = 1 } end
+        AH.HasFullCommoditySearchResults = function() return true end
+        AH.GetNumCommoditySearchResults = function() return #up end
+        AH.GetCommoditySearchResultInfo = function(_, i)
+            return { unitPrice = up[i][2], quantity = up[i][1], numOwnerItems = i == 1 and 2 or 0, auctionID = 600 + i }
+        end
+        AH.StartCommoditiesPurchase = function(_, qty) asked = qty end
+        AH.ConfirmCommoditiesPurchase = function(_, qty) confirmed = qty end
+        AH.CancelCommoditiesPurchase = function() end
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 20, nil, nil, 22 end
+        rawset(_G, "GetMoney", function() return money end)
+        BY.IsShown = function() return true end
+        local ok, err = pcall(function()
+            local function Open(qty)
+                DT.Close(true)
+                A.lastQuery = "browse"
+                DT.OpenResult({ itemKey = { itemID = -21 } }, qty)
+                fire("COMMODITY_SEARCH_RESULTS_UPDATED", -21)
+                return DT.Get()
+            end
+            -- (two of the twelve at the lowest price are the player's own)
+            local D = Open()
+            -- (drawn with the pad and the mouse: no error)
+            for _, pad in ipairs({ true, false }) do
+                local was = IF.Input.Pad
+                IF.Input.Pad = function() return pad end
+                local drawn, why = pcall(DT.Render)
+                IF.Input.Pad = was
+                assert(drawn, why)
+            end
+            assert(D.pick == "all" and D.qty == 10, "not all at the lowest price: " .. tostring(D.qty))
+            assert(DT.Cost(10) == 180 and DT.Cost(20) == 180 + 6 * 20 + 4 * 25 and DT.Cost(47) == nil, "a cost is off")
+            DT.Press("DOWN")
+            assert(D.pick == 1 and D.qty == 1, "down not to the steps")
+            for _ = 1, 5 do DT.Press("RIGHT") end
+            assert(D.pick == 20 and D.qty == 20, "right not to the last step")
+            DT.Press("DOWN")
+            DT.Press("RIGHT")
+            assert(D.pick == "own" and D.qty == 2, "one's own amount not one up: " .. tostring(D.qty))
+            DT.Press("UP")
+            assert(D.pick == 20, "up not back to the step left")
+            -- (Cross alone nothing; R2 + Cross the amount, then its price confirmed)
+            DT.Press("A")
+            assert(asked == nil, "Cross alone asked for the price")
+            BY.armed = true
+            DT.Press("A")
+            assert(asked == 20 and D.plan == 400, "not the amount picked: " .. tostring(asked))
+            DT.Press("UP")
+            assert(D.qty == 20, "the amount changed while it is being bought")
+            fire("COMMODITY_PRICE_UPDATED", 20, 400)
+            assert(confirmed == 20, "the price in, not bought")
+            -- (short of money: all the money buys; not even one: refused)
+            money, asked = 100, nil
+            assert(Open().qty == 5, "more than the money buys")
+            money = 10
+            D = Open()
+            DT.Press("A")
+            assert(asked == nil and D.message == "Not enough money", "bought without the money")
+            -- ("Under vendor pay: all of it": every step under 22 each)
+            money = 100000
+            A.Settings().buyVendorAll = true
+            assert(Open().qty == 16, "not all under a vendor's pay")
+            A.Settings().buyVendorAll = false
+            -- (a task's amount: one's own, no more than are up)
+            assert(Open(7).pick == "own" and DT.Get().qty == 7 and Open(99).qty == 46, "the amount asked for not taken")
+        end)
+        A.Settings().buyVendorAll = false
+        BY.armed = false
+        DT.Close(true)
+        BY.IsShown = isShown
+        for _, n in ipairs(names) do AH[n] = saved[n] end
+        CI.GetItemInfo = savedInfo
+        rawset(_G, "GetMoney", savedMoney)
+        fire("AUCTION_HOUSE_CLOSED")
+        A.Store().items[-21] = nil
+        if not ok then error(err, 0) end
+    end },
+    -- (the Sell tab's buttons: the price, the amount; Cross alone never posts)
+    { name = "auction sell buttons", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local ST, BY, A = IF and IF.AuctionSellTab, IF and IF.AuctionBuy, IF and IF.Auction
+        if not ST then return end
+        local AH, CI, CC = C_AuctionHouse, C_Item, C_Container
+        local names = { "IsSellItemValid", "GetItemCommodityStatus", "PostCommodity", "CalculateCommodityDeposit",
+            "SupportsCopperValues" }
+        local saved, posts = {}, {}
+        for _, n in ipairs(names) do saved[n] = rawget(AH, n) end
+        local slots, item, info, id = CC.GetContainerNumSlots, CC.GetContainerItemInfo, CI.GetItemInfo, CI.GetItemID
+        local location, suggest, judge = rawget(_G, "ItemLocation"), A.Suggest, IF.ItemValue.Judge
+        local getTime, now, held = GetTime, 5000, 34
+        AH.IsSellItemValid = function() return true end
+        AH.GetItemCommodityStatus = function() return Enum.ItemCommodityStatus.Commodity end
+        AH.CalculateCommodityDeposit = function() return 5 end
+        AH.SupportsCopperValues = function() return true end
+        AH.PostCommodity = function(_, duration, qty, price) posts[#posts + 1] = { duration, qty, price } end
+        CC.GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
+        CC.GetContainerItemInfo = function() return { itemID = -31, stackCount = held, iconFileID = 1, quality = 1 } end
+        CI.GetItemInfo = function() return "Cloth", nil, 1, nil, nil, nil, nil, 20, nil, nil, 2 end
+        CI.GetItemID = function() return -31 end
+        rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function() return { IsValid = function() return true end } end })
+        A.Suggest = function() return 119, { { key = "undercut", price = 119 }, { key = "market", price = 155 } }, nil, "undercut" end
+        IF.ItemValue.Judge = function() return { verdict = "unknown", why = "" } end
+        GetTime = function() return now end
+        local duration = A.Settings().duration
+        local act, hints
+        local ok, err = pcall(function()
+            ST.Build(CreateFrame("Frame"))
+            ST.Show()
+            local function Post()
+                now = now + 1
+                local before = #posts
+                ST.Press("A")
+                return posts[before + 1]
+            end
+            -- (its prices not looked up yet: not posted)
+            BY.armed = true
+            assert(not Post(), "posted before its prices are in")
+            ST.Refresh()
+            BY.armed = false
+            A.Listed, hints = function() return {} end, A.Listed
+            ST.Show()
+            for _, pad in ipairs({ true, false }) do
+                local was = IF.Input.Pad
+                IF.Input.Pad = function() return pad end
+                local drawn, why = pcall(function() ST.Render() ST.Hints() end)
+                IF.Input.Pad = was
+                assert(drawn, why)
+            end
+            assert(not Post(), "Cross alone posted")
+            BY.armed = true
+            local p = Post()
+            assert(p and p[2] == 34 and p[3] == 119, "not all of it at the suggested price")
+            -- (right: the next price there is, none listed to match; L1: one, a stack, all)
+            ST.Press("RIGHT")
+            ST.Press("LB")
+            p = Post()
+            assert(p[2] == 1 and p[3] == 155, "not one at the usual price: " .. p[2] .. " at " .. p[3])
+            ST.Press("LB")
+            assert(Post()[2] == 20, "not a stack")
+            -- (fewer left than a stack: all of them)
+            held = 12
+            ST.Refresh()
+            assert(Post()[2] == 12, "more than are left")
+            -- (Triangle: one's own price, from where it was; right raises it, kept for the next time)
+            ST.Press("Y")
+            assert(Post()[3] == 155, "one's own price not from the one picked")
+            ST.Press("RIGHT")
+            assert(Post()[3] == 170 and A.MyPrice(-31) == 170, "one's own price not a step up: " .. posts[#posts][3])
+            ST.Press("Y")
+            assert(Post()[3] == 119, "not back to the suggested price")
+            -- (typed with the mouse)
+            ST.Typed(200)
+            ST.Sell()
+            now = now + 1
+            BY.armed = false
+            ST.Sell()
+            assert(posts[#posts][3] == 200, "the click on the box didn't post the typed price")
+        end)
+        BY.armed = false
+        if hints then A.Listed = hints end
+        A.SetMyPrice(-31, nil)
+        A.Settings().duration = duration
+        ST.Hide()
+        for _, n in ipairs(names) do AH[n] = saved[n] end
+        CC.GetContainerNumSlots, CC.GetContainerItemInfo, CI.GetItemInfo, CI.GetItemID = slots, item, info, id
+        rawset(_G, "ItemLocation", location)
+        A.Suggest, IF.ItemValue.Judge, GetTime = suggest, judge, getTime
+        fire("AUCTION_HOUSE_CLOSED")
+        if not ok then error(err, 0) end
+    end },
+    -- (the Auctions tab: Cross alone never cancels, the mouse is asked first; both views drawn)
+    { name = "auction cancel", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local OW, BY = IF and IF.AuctionOwned, IF and IF.AuctionBuy
+        if not OW then return end
+        local AH = C_AuctionHouse
+        local names = { "GetOwnedAuctions", "GetItemKeyInfo", "CanCancelAuction", "CancelAuction", "GetCancelCost" }
+        local saved, gone = {}, {}
+        for _, n in ipairs(names) do saved[n] = rawget(AH, n) end
+        AH.GetOwnedAuctions = function()
+            return { { auctionID = 71, itemKey = { itemID = -41 }, quantity = 1, status = Enum.AuctionStatus.Sold, buyoutAmount = 9 },
+                { auctionID = 72, itemKey = { itemID = -41 }, quantity = 2, status = 0, buyoutAmount = 9, timeLeftSeconds = 900 } }
+        end
+        AH.GetItemKeyInfo = function() return { itemName = "Bar", quality = 1 } end
+        AH.CanCancelAuction = function() return true end
+        AH.CancelAuction = function(id) gone[#gone + 1] = id end
+        AH.GetCancelCost = function() return 3 end
+        local ok, err = pcall(function()
+            OW.Build(CreateFrame("Frame"))
+            OW.Show()
+            fire("OWNED_AUCTIONS_UPDATED")
+            for _, view in ipairs({ "LB", "RB" }) do
+                OW.Press(view)
+                for _, pad in ipairs({ true, false }) do
+                    local was = IF.Input.Pad
+                    IF.Input.Pad = function() return pad end
+                    local drawn, why = pcall(function() OW.Render() OW.Hints() end)
+                    IF.Input.Pad = was
+                    assert(drawn, why)
+                end
+            end
+            -- (in "My sales" nothing cancels)
+            OW.Press("LB")
+            OW.Press("DOWN")
+            OW.Press("RB")
+            BY.armed = true
+            OW.Press("A")
+            OW.Press("LB")
+            BY.armed = false
+            OW.Press("A")
+            assert(#gone == 0 and OW.message:find("Hold", 1, true), "Cross alone or My sales cancelled")
+            OW.AskCancel()
+            assert(#gone == 0 and IF.AuctionConfirm.IsShown(), "the mouse's click not asked first")
+            IF.AuctionConfirm.Cancel()
+            assert(#gone == 0, "Keep cancelled it")
+            OW.AskCancel()
+            IF.AuctionConfirm.Accept()
+            assert(#gone == 1 and gone[1] == 72, "Cancel it didn't")
+            BY.armed = true
+            OW.Press("A")
+            assert(#gone == 2, "R2 + Cross didn't cancel")
+            OW.Press("UP")
+            OW.Press("A")
+            assert(#gone == 2, "a sold one cancelled")
+        end)
+        BY.armed = false
+        OW.Hide()
+        for _, n in ipairs(names) do AH[n] = saved[n] end
+        fire("AUCTION_HOUSE_CLOSED")
+        local prices = IF.Auction.Store()
+        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits = nil, nil, nil, nil, nil
+        if not ok then error(err, 0) end
+    end },
+    -- (the filter drawer: all of it inside the window; the module's settings: each in one group, the
+    -- configuration window's tab with only the switch and where the rest is)
+    { name = "auction filters and settings", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, G = IF and IF.AuctionBuy, IF and IF.AuctionEditor
+        if not BY then return end
+        assert(BY.filtersNeed <= BY.H - 30 - 36, "the filters need " .. BY.filtersNeed .. " px, more than their panel")
+        local page
+        for _, t in ipairs(BY.TABS) do
+            if t.key == "settings" then page = t end
+        end
+        local s = IF.Auction.Settings()
+        local undercut, buy = s.undercut, s.buy
+        local ok, err = pcall(function()
+            page.Build(CreateFrame("Frame"))
+            page.Show()
+            local seen = 0
+            for _ = 1, 6 do
+                page.Render()
+                page.Hints()
+                seen = seen + #G:Fields()
+                page.Press("RB")
+            end
+            assert(seen == 21, "settings not in a group: " .. seen .. " of 21 found")
+            -- (Triangle: back to the default)
+            s.undercut = "5%"
+            page.Press("RB")
+            page.Press("RB")
+            for i, item in ipairs(G:Fields()) do
+                if item.key == "undercut" then
+                    for _ = 2, i do page.Press("DOWN") end
+                end
+            end
+            page.Press("Y")
+            assert(s.undercut == "1", "not back to the default: " .. s.undercut)
+            local tab
+            for _, t in ipairs(IF.Menu.TABS) do
+                if t.key == "auction" then tab = t.page end
+            end
+            s.buy = true
+            assert(#tab:Fields() == 2, "more than the switch and where the rest is")
+            s.buy = false
+            assert(#tab:Fields() == 22, "with the window off not all of them: " .. #tab:Fields())
+        end)
+        s.undercut, s.buy = undercut, buy
+        page.Hide()
+        if not ok then error(err, 0) end
+    end },
+    -- (the drawer on the Buy tab: opened, ticked, reset with the pad and the mouse, the list asked for at once)
+    -- (the profession window's Add Task: R2 held + Cross on a recipe of the list, Cross alone never)
+    { name = "auction add task press", fn = function()
+        local TC = rawget(_G, "ImprovedForever") and ImprovedForever.TaskCraft
+        if not TC then return end
+        local names = { "ProfessionsFrame", "SmartNavigation", "IsKeyDown" }
+        local saved, down, opened = {}, {}, {}
+        for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+        local watch
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts and f.__scripts.OnUpdate
+            if fn and debug.getinfo(fn).source:find("TaskCraft") then watch = fn end   -- (the last: its panel's came first)
+        end
+        assert(watch, "no watch")
+        rawset(_G, "IsKeyDown", function(key) return down[key] or false end)
+        local info = { recipeID = 77 }
+        local row = { GetElementData = function() return { GetData = function() return { recipeInfo = info } end } end }
+        local window = CreateFrame("Frame")
+        window:Show()
+        window.CraftingPage = { RecipeList = window }
+        window.craftingPageFooter = { isShown = true, inputLegend = window }
+        rawset(_G, "ProfessionsFrame", window)
+        rawset(_G, "SmartNavigation", { GetCurrentButton = function() return { GetParent = function() return row end } end })
+        local open = TC.Open
+        TC.Open = function(id) opened[#opened + 1] = id end
+        local ok, err = pcall(function()
+            local function Tap() down.PAD1 = true watch() watch() down.PAD1 = nil watch() end
+            watch()
+            Tap()
+            assert(#opened == 0, "Cross alone opened Add Task")
+            down.PADRTRIGGER = true
+            watch()
+            Tap()
+            assert(#opened == 1 and opened[1] == 77, "R2 held + Cross opened " .. #opened)
+            -- (R2 still held: the Cross that adds the task and closes the panel doesn't open it again)
+            local panel = _G.ImprovedForeverTask
+            panel:Show()
+            watch()
+            down.PAD1 = true
+            panel:Hide()
+            watch()
+            down.PAD1 = nil
+            watch()
+            assert(#opened == 1, "the press that closed the panel opened it again")
+            info = nil
+            Tap()
+            assert(#opened == 1, "opened off a recipe")
+        end)
+        TC.Open = open
+        for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+        if not ok then error(err, 0) end
+    end },
+    { name = "auction filter drawer", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY = IF and IF.AuctionBuy
+        if not BY then return end
+        local s, pad, queries = IF.Auction.Settings(), IF.Input.Pad, 0
+        local cats, query, shown = rawget(_G, "AuctionCategories"), BY.Query, BY.window:IsShown()
+        rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+        BY.Query = function() queries = queries + 1 end
+        local ok, err = pcall(function()
+            BY.window:Show()
+            for _, on in ipairs({ true, false }) do
+                IF.Input.Pad = function() return on end
+                BY.ResetFilters()
+                queries = 0
+                BY.ToggleFilters()
+                BY.Press("A")
+                assert(s.buyUsable and queries == 1, "the first filter not ticked, or the list not asked for at once")
+                BY.Render()
+                -- (over the list while it is in use, another category picked too)
+                local function Chip()
+                    for _, f in ipairs(frames) do
+                        if f.__text == "Usable" and f:IsVisible() then return true end
+                    end
+                end
+                assert(Chip(), "the filter in use not over the list")
+                BY.SetMain(BY.main + 1)
+                BY.Render()
+                assert(s.buyUsable and Chip(), "another category dropped the filter")
+                queries = 1
+                BY.Press("DOWN")
+                BY.Press("A")
+                assert(s.buyMyLevel, "down not to the next filter")
+                for _ = 1, 3 do BY.Press("DOWN") end
+                BY.Press("A")
+                assert(s.buyQualities[1] and not s.buyQualities[0], "a title not skipped")
+                BY.Press("X")
+                assert(not (s.buyUsable or s.buyMyLevel or next(s.buyQualities)) and queries == 4, "not reset")
+                BY.Press("UP") BY.Press("UP") BY.Press("UP") BY.Press("UP")
+                BY.Press("B")
+                queries = 0
+                BY.Press("A")
+                assert(queries == 0 and not s.buyUsable, "the drawer closed still has the pad")
+            end
+        end)
+        BY.ResetFilters()
+        BY.window:SetShown(shown)
+        BY.Query, IF.Input.Pad = query, pad
+        rawset(_G, "AuctionCategories", cats)
         if not ok then error(err, 0) end
     end },
     -- (sales days from before the cheapest rule: a stacking good's far over its lowest dropped, gear's kept)

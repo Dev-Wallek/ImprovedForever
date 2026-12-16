@@ -7,9 +7,8 @@
 -- list, IF.TaskList: "All tasks", each task, the ready ones), on the right
 -- what the picked one (or all) still needs that this vendor sells, how
 -- many and what they cost here. The D-pad: left / right the column, up /
--- down the pick in it. Cross held buys the picked item, Triangle held all
--- of them (a "Hold to Buy" bar, AuctionBuyClassic.lua's; full, letting go buys),
--- Circle closes.
+-- down the pick in it. Cross buys the picked item, Triangle all
+-- of them, Circle closes.
 local IF = ImprovedForever
 
 local K = IF.ConfigKit
@@ -144,7 +143,7 @@ for i = 1, ROWS - 2 do
     end)
     rows[i] = r
 end
-local hold = BY.HoldBox(box)
+local hold = BY.ActBox(box)
 hold:SetPoint("BOTTOMLEFT", 8, 8)
 hold:SetPoint("BOTTOMRIGHT", -8, 8)
 
@@ -160,13 +159,13 @@ legend:SetBackdropColor(0.05, 0.04, 0.03, 0.92)
 legend:SetBackdropBorderColor(0.45, 0.38, 0.25, 1)
 local hints = legend:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 hints:SetPoint("CENTER")
--- With the mouse: no legend; Buy All held beside the hold box (which buys
+-- With the mouse: no legend; Buy All beside the buy box (which buys
 -- the picked one), the game's close button in the corner
 local MOUSE_W = 150
 local mouseBar = K.NewFrame("Frame", nil, box)
 mouseBar:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 8)
 mouseBar:SetSize(MOUSE_W, 34)
-local buyAll = BY.Button(mouseBar, "Hold to Buy All", function() end, MOUSE_W)
+local buyAll = BY.Button(mouseBar, "Buy All", function() VT.Buy(true) end, MOUSE_W)
 buyAll:SetPoint("RIGHT")
 buyAll:SetHeight(34)
 do
@@ -178,22 +177,10 @@ do
     end
 end
 
--- Held: { key ("A": the picked item, "Y": all), start }
-local holding
-
 local function Sum(list)
     local sum = 0
     for _, w in ipairs(list) do sum = sum + w.unit * w.buy end
     return sum
-end
-
-local function RenderHold()
-    local all = holding and holding.key == "Y"
-    local w = VT.list[VT.sel]
-    local price = all and Sum(VT.list) or (w and w.unit * w.buy)
-    hold:SetShown(#VT.list > 0)
-    hold:SetHold(BY.HoldProgress(holding and holding.start), all and "Y" or "A", all and "Buy All" or "Buy",
-        price and A.Money(price) or nil)
 end
 
 function VT.Render()
@@ -227,18 +214,20 @@ function VT.Render()
             r.focus:SetVertexColor(fr, fg, fb, VT.column == "items" and 1 or 0.35)
         end
     end
-    RenderHold()
+    local pick = list[VT.sel]
+    hold:SetShown(pick ~= nil)
+    if pick then hold:Set((mouse and "" or Glyph("A") .. " ") .. "Buy", A.Money(pick.unit * pick.buy)) end
     -- (its own focus glow and legend while it has the pad, as the game's
     -- windows; L2 or R2, by the side it's on, to the merchant's window)
     local ours = VT.switch.focus == "ours"
     IF.Focus.Glow(panel, ours)
     legend:SetShown(ours and not mouse)
     mouseBar:SetShown(mouse and #list > 1)
-    -- (the hold box clear of it)
+    -- (the buy box clear of it)
     hold:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", (mouse and #list > 1) and -(8 + MOUSE_W + 6) or -8, 8)
     local label, key = VT.switch:Behind()
     hints:SetText(Glyph("DPAD_LR") .. " Tasks / Items   " .. Glyph("DPAD_UD") .. " Move   "
-        .. (#list > 0 and (Glyph("A") .. " Hold to Buy   " .. Glyph("Y") .. " Hold to Buy All   ") or "")
+        .. (#list > 0 and (Glyph("A") .. " Buy   " .. Glyph("Y") .. " Buy All   ") or "")
         .. (label and (Glyph(key) .. " " .. label .. "   ") or "")
         .. Glyph("B") .. " Close")
     legend:SetWidth(math.max(W, hints:GetStringWidth() + 28))
@@ -255,8 +244,13 @@ function VT.Render()
 end
 
 ---------------------------------------------------------------------------
--- Buying: a hold, let go full (as the auction house's)
+-- Buying
 ---------------------------------------------------------------------------
+-- Right after opening (by Triangle, Buy All here) and after a buy (the
+-- bags not counted again yet) a press buys nothing: a double press would
+local BUY_GAP = 0.5
+local buyFrom = 0
+
 local function BuyOne(w)
     local left = w.buy
     local max = (GetMerchantItemMaxStack and GetMerchantItemMaxStack(w.index)) or left
@@ -268,50 +262,27 @@ local function BuyOne(w)
     end
 end
 
-local function BuyList(list)
+-- The picked one bought, or all of them (short of money: said, none)
+function VT.Buy(all)
+    local list = all and VT.list or { VT.list[VT.sel] }
+    if #list == 0 or GetTime() < buyFrom then return end
     if IF.InCombat() or not (_G.MerchantFrame and _G.MerchantFrame:IsShown()) then return end
-    for _, w in ipairs(list) do BuyOne(w) end
-    PlaySound(SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120)
-    BY.HoldDone()
-    C_Timer.After(0.4, VT.Render)
-end
-
--- Cross / Triangle down: the hold starts (short of money: said, none)
-local function HoldStart(key)
-    local list = key == "Y" and VT.list or { VT.list[VT.sel] }
-    if #list == 0 then return end
     if Sum(list) > GetMoney() then
         IF.Print("not enough money for that.")
         return
     end
-    holding = { key = key, start = GetTime() }
-    RenderHold()
+    buyFrom = GetTime() + BUY_GAP
+    for _, w in ipairs(list) do BuyOne(w) end
+    PlaySound(SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND or 120)
+    BY.Thump()
+    C_Timer.After(0.4, VT.Render)
 end
 
-local function HoldRelease(key)
-    if not (holding and holding.key == key) then return end
-    local full = BY.HoldProgress(holding.start) >= 1
-    holding = nil
-    if full then
-        BuyList(key == "Y" and VT.list or { VT.list[VT.sel] })
-    end
-    RenderHold()
-end
-
-local function HoldDrop()
-    holding = nil
-    RenderHold()
-end
-
--- (the mouse: the hold box held down buys the picked one, Buy All held
--- them all)
+-- (the mouse: a click on the box buys the picked one)
 hold.onDown = function()
     VT.column = "items"
-    HoldStart("A")
+    VT.Buy()
 end
-hold.onUp = function() HoldRelease("A") end
-buyAll:HookScript("OnMouseDown", function(_, button) if button == "LeftButton" then HoldStart("Y") end end)
-buyAll:HookScript("OnMouseUp", function(_, button) if button == "LeftButton" then HoldRelease("Y") end end)
 -- (the wheel: the item above / below)
 do
     local wheel = { box }
@@ -323,15 +294,7 @@ do
     end)
 end
 
-panel:SetScript("OnUpdate", function()
-    VT.switch:Update()
-    if holding then
-        RenderHold()
-        BY.HoldFeel(BY.HoldProgress(holding.start))
-    else
-        BY.HoldFeel(nil)
-    end
-end)
+panel:SetScript("OnUpdate", function() VT.switch:Update() end)
 
 ---------------------------------------------------------------------------
 -- Opening, the pad
@@ -350,7 +313,6 @@ end
 VT.switch = IF.Focus.Switch(panel, {
     onChange = function(focus)
         local ours = focus == "ours"
-        if not ours then HoldDrop() end
         TakePad(ours)
         IF.Focus.DimNative(panel, ours)
         VT.Render()
@@ -358,8 +320,6 @@ VT.switch = IF.Focus.Switch(panel, {
 })
 
 local function Press(name)
-    -- (anything else pressed while holding: dropped)
-    if holding and name ~= holding.key then HoldDrop() end
     if name == "LT" or name == "RT" then return VT.switch:Press(name) end
     if name == "LEFT" or name == "RIGHT" then
         VT.column = name == "LEFT" and "tasks" or "items"
@@ -371,7 +331,7 @@ local function Press(name)
             VT.sel = VT.sel + dir
         end
     elseif name == "A" or name == "Y" then
-        return HoldStart(name)
+        return VT.Buy(name == "Y")
     else
         return
     end
@@ -384,10 +344,8 @@ if catcher.EnableGamePadButton then
         if name and name ~= "B" then Press(name) end
     end)
     catcher:SetScript("OnGamePadButtonUp", function(_, button)
-        local name = KEYS[button]
-        if name == "A" or name == "Y" then return HoldRelease(name) end
         -- (Circle on its release: the merchant window's own Circle would close it)
-        if name == "B" then VT.Close() end
+        if KEYS[button] == "B" then VT.Close() end
     end)
     -- (setting a gamepad handler switches the frame's input on by itself: off
     -- until it is wanted, else a frame on screen takes the pad from login)
@@ -398,7 +356,7 @@ function VT.Open()
     if IF.InCombat() then return end
     -- (where: beside the merchant's window, as the game's panels: IF.Focus.Dock)
     VT.sel, VT.column = 1, "items"
-    holding = nil
+    buyFrom = GetTime() + BUY_GAP
     VT.switch:Take()
     panel:Show()
     TakePad(true)
@@ -411,8 +369,6 @@ function VT.Close()
 end
 
 panel:SetScript("OnHide", function()
-    holding = nil
-    BY.HoldFeel(nil)
     VT.switch.focus = "ours"
     TakePad(false)
     IF.Focus.DimNative(panel, false)

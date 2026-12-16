@@ -1,6 +1,7 @@
 -- The player's own auctions (Auction.lua's prices kept per house): how
 -- many of an item were posted, sold, expired, cancelled, what the sales
--- asked; A.Own(itemID), A.OwnSoldDays(itemID, house).
+-- asked, what those that didn't sell lost; A.Own(itemID),
+-- A.OwnSoldDays(itemID, house), A.Sales(days).
 local IF = ImprovedForever
 
 local A = IF.Auction
@@ -19,7 +20,10 @@ local Store, Today, AT_LEAST = A.Store, A.Today, A.AT_LEAST
 -- (state 0: up, 1: a Sold one, counted; g: gone, counted as how),
 -- own[itemID] = "posted:sold:expired:cancelled:last" (last: the last
 -- sale's unit price, 0: none known), mineSold[itemID][day] =
--- "units:copper" (what the sales asked, before the cut)
+-- "units:copper" (what the sales asked, before the cut),
+-- mineLost[itemID][day] = "expired:cancelled:copper" (units, the deposits
+-- lost with them), deposits[auctionID] = copper a unit (posted this
+-- session; others: not known, left out)
 ---------------------------------------------------------------------------
 local SOLD = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 local POSTED, BOUGHT, EXPIRED, CANCELLED, LAST = 1, 2, 3, 4, 5
@@ -45,6 +49,52 @@ local function Earn(prices, itemID, units, copper)
     local u, cp = strsplit(":", days[Today()] or "0:0")
     u, cp = math.max(0, tonumber(u) + units), math.max(0, tonumber(cp) + (units < 0 and -copper or copper))
     days[Today()] = u > 0 and (u .. ":" .. cp) or nil
+end
+
+-- units expired or cancelled (what; negative: taken back), each with its deposit lost, in the item's days too
+local function Lose(prices, itemID, what, units, deposit)
+    Count(prices, itemID, what, units)
+    prices.mineLost = prices.mineLost or {}
+    local days = prices.mineLost[itemID] or {}
+    prices.mineLost[itemID] = days
+    local d = { strsplit(":", days[Today()] or "0:0:0") }
+    for i, more in ipairs({ what == EXPIRED and units or 0, what == CANCELLED and units or 0,
+        math.floor(units * (deposit or 0) + 0.5) }) do
+        d[i] = math.max(0, (tonumber(d[i]) or 0) + more)
+    end
+    days[Today()] = d[1] + d[2] > 0 and table.concat(d, ":") or nil
+end
+
+-- The last days' own auctions here (days nil: all), by the day they ended: the items ({
+-- itemID, sold, copper (asked, before the cut), expired, cancelled, deposit }), the
+-- same summed up, and the copper a day ({ [day] = copper })
+function A.Sales(days)
+    local prices, from = Store(), days and Today() - days or 0
+    local items, byItem, byDay = {}, {}, {}
+    local function New(itemID) return { itemID = itemID, sold = 0, copper = 0, expired = 0, cancelled = 0, deposit = 0 } end
+    local total = New()
+    local function Read(kept, keys)
+        for itemID, list in pairs(kept or {}) do
+            for day, s in pairs(list) do
+                if day > from then
+                    local e = byItem[itemID]
+                    if not e then
+                        e = New(itemID)
+                        byItem[itemID], items[#items + 1] = e, e
+                    end
+                    local values = { strsplit(":", s) }
+                    for i, key in ipairs(keys) do
+                        local n = tonumber(values[i]) or 0
+                        e[key], total[key] = e[key] + n, total[key] + n
+                        if key == "copper" then byDay[day] = (byDay[day] or 0) + n end
+                    end
+                end
+            end
+        end
+    end
+    Read(prices.mineSold, { "sold", "copper" })
+    Read(prices.mineLost, { "expired", "cancelled", "deposit" })
+    return items, total, byDay
 end
 
 -- Its auctions here: posted, sold, expired, cancelled (units), the last
@@ -101,10 +151,30 @@ if AH and AH.CancelAuction then
     hooksecurefunc(AH, "CancelAuction", function(auctionID) cancelling[auctionID] = true end)
 end
 
+-- What was posted this session: [itemID:quantity] = its deposit a unit (an auction's own as it is first listed)
+local posted = {}
+local function Posted(deposit)
+    return function(loc, duration, qty)
+        local ok, itemID, copper = pcall(function() return C_Item.GetItemID(loc), deposit(loc, duration, qty) end)
+        if ok and itemID and copper then posted[itemID .. ":" .. qty] = copper / qty end
+    end
+end
+if AH and AH.PostItem then
+    hooksecurefunc(AH, "PostItem", Posted(function(...) return AH.CalculateItemDeposit(...) end))
+    hooksecurefunc(AH, "PostCommodity", Posted(function(loc, duration, qty)
+        return AH.CalculateCommodityDeposit(C_Item.GetItemID(loc), duration, qty)
+    end))
+end
+
+local function Forget(prices, auctionID)
+    prices.mine[auctionID] = nil
+    if prices.deposits then prices.deposits[auctionID] = nil end
+end
+
 local function OwnedUpdated()
     if not (A.IsOpen() and AH.GetOwnedAuctions) then return end
     local prices, now = Store(), time()
-    prices.mine = prices.mine or {}
+    prices.mine, prices.deposits = prices.mine or {}, prices.deposits or {}
     local mine, seen = prices.mine, {}
     -- (per item: units come up Sold, units gone from those up early; each { units, copper })
     local cameSold, left = {}, {}
@@ -123,12 +193,15 @@ local function OwnedUpdated()
             had, endsAt, unit, how = tonumber(had), tonumber(endsAt), tonumber(unit), tonumber(how)
             if state == "g" then
                 -- (back: its count undone, up again)
-                if how == BOUGHT then Earn(prices, itemID, -had, had * (unit or 0)) else Count(prices, itemID, how, -had) end
+                if how == BOUGHT then Earn(prices, itemID, -had, had * (unit or 0)) else Lose(prices, itemID, how, -had, prices.deposits[id]) end
                 state = "0"
             end
             unit = (unit and unit > 0) and unit or A.OwnedUnit(a) or 0
             local sold = a.status == SOLD
-            if not kept and not sold then Count(prices, itemID, POSTED, qty) end
+            if not kept and not sold then
+                Count(prices, itemID, POSTED, qty)
+                prices.deposits[id] = posted[itemID .. ":" .. qty]
+            end
             if sold and state ~= "1" then
                 Add(cameSold, itemID, qty, unit)
                 -- (one up turned Sold: gone from those up too)
@@ -145,13 +218,13 @@ local function OwnedUpdated()
             local itemID, qty, endsAt, state, unit, _, goneAt = strsplit(":", kept)
             itemID, qty, endsAt, unit = tonumber(itemID), tonumber(qty), tonumber(endsAt), tonumber(unit) or 0
             if state == "g" then
-                if now - tonumber(goneAt) > GONE_KEPT then mine[id] = nil end
+                if now - tonumber(goneAt) > GONE_KEPT then Forget(prices, id) end
             elseif state == "1" then
                 -- (a Sold one collected: counted as it came)
-                mine[id] = nil
+                Forget(prices, id)
             else
                 local how = cancelling[id] and CANCELLED or now < endsAt and BOUGHT or EXPIRED
-                if how == BOUGHT then Add(left, itemID, qty, unit) else Count(prices, itemID, how, qty) end
+                if how == BOUGHT then Add(left, itemID, qty, unit) else Lose(prices, itemID, how, qty, prices.deposits[id]) end
                 mine[id] = itemID .. ":" .. qty .. ":" .. endsAt .. ":g:" .. unit .. ":" .. how .. ":" .. now
             end
         end
@@ -171,8 +244,8 @@ local function Cancelled(auctionID)
     local itemID, qty, _, state = strsplit(":", kept)
     -- (gone already: counted as cancelled then, its cancel asked here)
     if state == "g" then return end
-    Count(prices, tonumber(itemID), CANCELLED, tonumber(qty))
-    prices.mine[auctionID] = nil
+    Lose(prices, tonumber(itemID), CANCELLED, tonumber(qty), prices.deposits and prices.deposits[auctionID])
+    Forget(prices, auctionID)
 end
 
 -- Asked as the house opens (after the scan's request), in the background (A.Quiet)

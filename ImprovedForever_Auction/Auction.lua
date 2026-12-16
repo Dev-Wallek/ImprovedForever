@@ -26,6 +26,7 @@ local DEFAULTS = {
     undercut = "1",        -- under the lowest: copper ("1", "100") or a share ("1%", "5%")
     pricing = "undercut",  -- the price it starts at: undercut, match, market
     duration = 2,          -- 1 / 2 / 3: the game's three (A.Durations)
+    quantity = "all",      -- the amount it starts at: one, stack, all
     vendorFloor = true,    -- never under what a vendor pays (after the cut)
     tooltip = true,        -- item tooltips show the usual price in each house, lately
     tooltipDetails = false, -- and each house's now, lowest and speed, the player's own sales (R3 in our window)
@@ -33,9 +34,7 @@ local DEFAULTS = {
     buyUsable = false,     -- its filters: usable only, qualities (none ticked: any), up to my level, sort
     buyMyLevel = false,
     buyAffordable = false, -- only what the player's money buys (a listing's lowest)
-    buyTap = false,        -- a press of Cross buys (else held: "Hold to Buy")
-    buyVendorTap = true,   -- under a vendor's pay a press buys, no hold
-    buyVendorAll = false,  -- under a vendor's pay the amount starts at all of it there
+    buyVendorAll = false,  -- under a vendor's pay "all" is all of it there, not only at the lowest price
     buySort = "price",
     tasksTracker = true,   -- tasks tracked in the objective tracker (Tasks.lua)
     buyUpgrades = "mark",  -- upgrades (Upgrades.lua) in it: off, mark (an arrow), only
@@ -50,6 +49,7 @@ local DEFAULTS = {
     keepDays = 30,         -- days of prices kept
     chartDays = 14,        -- days the charts show (and the usual price covers)
 }
+A.DEFAULTS = DEFAULTS
 
 function A.Settings()
     local db = IF.db
@@ -205,6 +205,11 @@ local function Merge(from, to)
                 to.mineSold[itemID][day] = s
             end
         end
+    end
+    for itemID, days in pairs(from.mineLost or {}) do
+        to.mineLost = to.mineLost or {}
+        to.mineLost[itemID] = to.mineLost[itemID] or {}
+        for day, s in pairs(days) do to.mineLost[itemID][day] = to.mineLost[itemID][day] or s end
     end
     for id, kept in pairs(from.mine or {}) do
         to.mine = to.mine or {}
@@ -595,13 +600,14 @@ function A.Price(itemID)
     return now, A.MarketPrice(itemID), Today() - day
 end
 
--- Days older than kept go, and items left with none
+-- Days older than kept go, and items left with none (the player's own
+-- sales all stay)
 function A.Prune()
     local from = Today() - A.Settings().keepDays
     for _, realm in pairs(DB().realms or {}) do
         -- (a realm not migrated yet: its prices beside the houses)
         for _, prices in pairs(realm.houses or { realm }) do
-            for _, byItem in ipairs({ prices.items or {}, prices.sold or {}, prices.mineSold or {} }) do
+            for _, byItem in ipairs({ prices.items or {}, prices.sold or {} }) do
                 for itemID, days in pairs(byItem) do
                     for day in pairs(days) do
                         if day <= from then days[day] = nil end
@@ -1614,15 +1620,11 @@ end
 
 ---------------------------------------------------------------------------
 -- The price to ask a unit. listings: a search's (or nil); vendor: what a
--- vendor pays a unit. Returns the price, the presets ({ key, label, price }:
+-- vendor pays a unit. Returns the price, the presets ({ key, price }:
 -- the last price set by hand first, A.MyPrice), a warning (or nil) and the
 -- preset it is.
 ---------------------------------------------------------------------------
-A.PRESETS = {
-    { key = "undercut", label = "Undercut lowest" },
-    { key = "match", label = "Match lowest" },
-    { key = "market", label = "Usual price" },
-}
+A.PRESETS = { "undercut", "match", "market" }
 
 local function Undercut(price)
     local how = A.Settings().undercut
@@ -1664,10 +1666,8 @@ function A.Suggest(itemID, listings, vendor)
         market = market,
     }
     local presets = {}
-    for _, p in ipairs(A.PRESETS) do
-        if prices[p.key] then
-            presets[#presets + 1] = { key = p.key, label = p.label, price = Ask(prices[p.key]) }
-        end
+    for _, key in ipairs(A.PRESETS) do
+        if prices[key] then presets[#presets + 1] = { key = key, price = Ask(prices[key]) } end
     end
     -- The setting's, else the first there is: undercut, match, market;
     -- with nothing known, three times what a vendor pays
@@ -1675,7 +1675,7 @@ function A.Suggest(itemID, listings, vendor)
     -- The last price set by hand for it: first, and where it starts
     local mine = A.MyPrice(itemID)
     if mine then
-        table.insert(presets, 1, { key = "mine", label = "Your last price", price = Ask(mine) })
+        table.insert(presets, 1, { key = "mine", price = Ask(mine) })
         want = "mine"
     end
     local chosen

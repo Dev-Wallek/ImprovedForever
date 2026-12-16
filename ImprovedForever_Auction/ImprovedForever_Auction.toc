@@ -20,9 +20,11 @@ AuctionConfirm.lua
 AuctionBuyClassic.lua
 AuctionDetail.lua
 AuctionSellClassic.lua
+AuctionSales.lua
 AuctionOwnedClassic.lua
 Tasks.lua
 AuctionTasksClassic.lua
 TaskCraft.lua
 VendorTasks.lua
 AuctionEditor.lua
+AuctionSettings.lua
