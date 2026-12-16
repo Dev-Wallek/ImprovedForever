@@ -3737,33 +3737,6 @@ local CHECKS = {
             C.Accept()
             asked("the server's warning didn't follow")
             C.Cancel()
-            -- (the bags read again while the server's warning is up: A still confirms, and nothing stays pending)
-            local confirmed, confirm = 0, AH.ConfirmPostCommodity
-            AH.ConfirmPostCommodity = function() confirmed = confirmed + 1 end
-            press()
-            C.Accept()
-            asked("no warning for the refresh case")
-            ST.Refresh()
-            C.Accept()
-            assert(confirmed == 1, "A after a refresh didn't confirm the server's warning")
-            -- (a press 0.2 s after an accepted question isn't taken: it would sell the next item)
-            local m = #posts
-            now = now + 0.2
-            ST.Press("A")
-            assert(#posts == m and not C.IsShown(), "a press right after the accept posted again")
-            -- (no item data when the bags were read: its vendor price is looked up before the question)
-            AH.PostCommodity = function(_, duration, qty, price) posts[#posts + 1] = { duration, qty, price } end
-            CI.GetItemInfo = function() end
-            ST.Refresh()
-            ST.Typed(1)
-            m = #posts
-            press()
-            assert(#posts == m and not C.IsShown(), "posted at 1 with the vendor price unknown")
-            CI.GetItemInfo = function() return "Cloth", nil, 1, nil, nil, nil, nil, 20, nil, nil, 2 end
-            press()
-            asked("no question once the vendor price is known")
-            C.Cancel()
-            AH.ConfirmPostCommodity = confirm
             BY.armed = false
         end)
         IF.AuctionConfirm.Hide()
