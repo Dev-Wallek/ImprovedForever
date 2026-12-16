@@ -1928,13 +1928,6 @@ function BY.OpenPicked()
     BY.Render()
 end
 
--- "Below vendor price" shown, its picked row's screen up beside it
-local function BelowRowScreen()
-    local D, result = Item(), BY.results[BY.index]
-    return D ~= nil and result ~= nil and DT().BelowVendorShown()
-        and KeyString(D.result.itemKey) == KeyString(result.itemKey)
-end
-
 function BY.Press(name, fast)
     -- (the search's keyboard up: its presses, none ours)
     local CK = IF.ChatKeyboard
@@ -1965,19 +1958,15 @@ function BY.Press(name, fast)
         return BY.Render()
     end
     if name == "Y" then return BY.ToggleScan() end
+    -- (R2, held for Cross to buy: drawn lit)
+    if name == "RT" then return DT().Render() end
     local D = Item()
-    -- (R2, held for Cross to buy: drawn lit; a commodity's price asked ahead
-    -- where the screen takes the press)
-    if name == "RT" then
-        if D and (BY.detailFocus or BelowRowScreen()) then return DT().Press(name) end
-        return DT().Render()
-    end
     if D and BY.detailFocus then
         -- (Circle back to the list, the screen kept; the categories' buttons
         -- and the filters: the list's, the screen left)
         local toList = name == "LB" or name == "RB" or name == "LT" or name == "LS"
         if name == "B" or toList then
-            D.holdStart, D.letGo = nil, nil
+            D.holdStart = nil
             BY.detailFocus = false
             if name == "B" then return BY.Render() end
         else
@@ -1988,7 +1977,10 @@ function BY.Press(name, fast)
     -- (left / right: in "Below vendor price" the amount R2 + Cross buys of the
     -- row, its screen's beside it; else nothing in the list)
     if name == "LEFT" or name == "RIGHT" then
-        if D and BelowRowScreen() then DT().Press(name, fast) end
+        local result = BY.results[BY.index]
+        if D and result and DT().BelowVendorShown() and KeyString(D.result.itemKey) == KeyString(result.itemKey) then
+            DT().Press(name, fast)
+        end
         return
     elseif name == "UP" or name == "DOWN" then
         MoveResults(name, fast)
