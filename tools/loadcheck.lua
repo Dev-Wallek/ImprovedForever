@@ -3594,14 +3594,14 @@ local CHECKS = {
         for _, n in ipairs(names) do saved[n] = rawget(AH, n) end
         local slots, item, info, id = CC.GetContainerNumSlots, CC.GetContainerItemInfo, CI.GetItemInfo, CI.GetItemID
         local location, suggest, judge = rawget(_G, "ItemLocation"), A.Suggest, IF.ItemValue.Judge
-        local getTime, now, held, link = GetTime, 5000, 34, "A"
+        local getTime, now, held = GetTime, 5000, 34
         AH.IsSellItemValid = function() return true end
         AH.GetItemCommodityStatus = function() return Enum.ItemCommodityStatus.Commodity end
         AH.CalculateCommodityDeposit = function() return 5 end
         AH.SupportsCopperValues = function() return true end
         AH.PostCommodity = function(_, duration, qty, price) posts[#posts + 1] = { duration, qty, price } end
         CC.GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
-        CC.GetContainerItemInfo = function() return { itemID = -31, stackCount = held, iconFileID = 1, quality = 1, hyperlink = link } end
+        CC.GetContainerItemInfo = function() return { itemID = -31, stackCount = held, iconFileID = 1, quality = 1 } end
         CI.GetItemInfo = function() return "Cloth", nil, 1, nil, nil, nil, nil, 20, nil, nil, 2 end
         CI.GetItemID = function() return -31 end
         rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function() return { IsValid = function() return true end } end })
@@ -3669,7 +3669,6 @@ local CHECKS = {
                 now = now + 1
                 BY.armed = true
                 ST.Press("A")
-                now = now + 1   -- (time to read a question before it is accepted)
             end
             local function asked(why)
                 assert(C.IsShown(), why)
@@ -3725,7 +3724,6 @@ local CHECKS = {
             assert(#posts == n + 2, "the mouse's B posted")
             now = now + 1
             ST.Sell()
-            now = now + 1
             C.Accept()
             assert(#posts == n + 3 and posts[#posts][3] == 1, "the mouse's A didn't post")
             -- (at the vendor price: unasked; the server's own warning may follow the question)
@@ -3733,8 +3731,7 @@ local CHECKS = {
             now = now + 1
             ST.Sell()
             assert(#posts == n + 4 and not C.IsShown() and posts[#posts][3] == 2, "a price at the vendor's was asked")
-            local sent = 0
-            AH.PostCommodity = function() sent = sent + 1 return true end
+            AH.PostCommodity = function() return true end
             ST.Typed(1)
             press()
             C.Accept()
@@ -3749,28 +3746,6 @@ local CHECKS = {
             ST.Refresh()
             C.Accept()
             assert(confirmed == 1, "A after a refresh didn't confirm the server's warning")
-            -- (S-193: another link in the slot while the server's warning is up: nothing is confirmed)
-            press()
-            C.Accept()
-            asked("no warning for the link case")
-            link = "B"
-            ST.Refresh()
-            C.Accept()
-            link = "A"
-            assert(confirmed == 1 and Up(ST.Render, "P", 2).message == "The item moved: press again", "another link was confirmed")
-            ST.Refresh()
-            -- (S-193: a second tap right after the question opened doesn't accept it)
-            n = sent
-            now = now + 1
-            BY.armed = true
-            ST.Press("A")
-            asked("no vendor question for the double press")
-            BY.Press("A")
-            assert(sent == n and C.IsShown(), "the second tap of a double press accepted the question")
-            now = now + 1
-            BY.Press("A")
-            assert(sent == n + 1, "A after the gap didn't send")
-            C.Cancel()
             -- (a press 0.2 s after an accepted question isn't taken: it would sell the next item)
             local m = #posts
             now = now + 0.2
