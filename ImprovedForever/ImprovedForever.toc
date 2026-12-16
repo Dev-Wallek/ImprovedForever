@@ -7,7 +7,6 @@
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_addon
 ## Group: ImprovedForever
-## X-Curse-Project-ID: 1731245
 ## OptionalDeps: QuestieDB
 ## SavedVariables: ImprovedForeverDB
 ## SavedVariablesPerCharacter: ImprovedForeverCharDB

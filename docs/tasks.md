@@ -1,7 +1,6 @@
 # Task list
 
-Work planned from the launch threads' feature requests and bug reports
-(`docs/feature-requests.md` has who asked and what was said). Review, then work them in order.
+Work planned from the launch threads' feature requests and bug reports. Review, then work them in order.
 
 **Priority:** P0 bug players hit now · P1 promised publicly · P2 worth doing · P3 later / research.
 **Size:** S (an hour or two) · M (a day) · L (several days).
@@ -66,7 +65,7 @@ Work planned from the launch threads' feature requests and bug reports
 
 ### 4. Crash on load (Ninjatendo90)
 - **Report:** "crashing on load", tried a few times. Asked which addons; no answer yet.
-- **Plan while waiting:** install the CurseForge zips fresh (core + every module) in a clean
+- **Plan while waiting:** install the release zips fresh (core + every module) in a clean
   AddOns folder, log in, check for Lua errors and taint; `luajit tools/loadcheck.lua each`.
 
 ## P1: promised publicly

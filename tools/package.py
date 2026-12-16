@@ -1,5 +1,4 @@
-"""Build the release zips, one per addon (each its own CurseForge project, and
-each on its own version, its TOC's):
+"""Build the release zips, one per addon (each on its own version, its TOC's):
     dist/ImprovedForever-<version>.zip           the core
     dist/ImprovedForever_<Module>-<version>.zip  each module
     dist/ImprovedForever-All.zip                 every addon, for a manual install

@@ -1,4 +1,4 @@
-"""CurseForge media (the gallery's pictures) in the logos' look: a square,
+"""Media (the gallery's pictures) in the logos' look: a square,
 the designed icons' frame (its cream line and corner swirls, taken from one
 of them: import_icons.py's source) over the picture itself blurred and
 darkened, the picture in the middle with a soft shadow, a caption under it.
