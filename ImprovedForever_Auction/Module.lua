@@ -15,7 +15,7 @@ IF.AddCommand("upgrade", function() IF.AuctionBuy.Explain() end, ": why the pick
 
 -- /if tasks: the tasks, their recipes' tracking, the tracker's Professions section
 IF.AddCommand("tasks", function() IF.Tasks.Report() end, ": the tasks and their tracking")
--- /if addprobe: why the profession window's "Hold to Add Task" shows or not
+-- /if addprobe: why the profession window's "Add Task" shows or not
 IF.AddCommand("addprobe", function()
     -- (again 3 s and 6 s later: back on the recipe list by then, the chat
     -- no longer holding the pad)

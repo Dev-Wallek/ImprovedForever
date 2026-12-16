@@ -1,4 +1,4 @@
--- The profession window's "Add Task": Cross held on a recipe of its list (a
+-- The profession window's "Add Task": R2 held + Cross on a recipe of its list (a
 -- prompt of ours under the window's legend), for that recipe. It opens a panel
 -- beside the window that takes the pad: how many to make (the D-pad left /
 -- right 1, up / down 5), each reagent's had and still to buy, where from
@@ -364,7 +364,7 @@ panel:SetScript("OnHide", function()
 end)
 
 ---------------------------------------------------------------------------
--- The profession window: on a recipe of its list, Cross held adds a task
+-- The profession window: on a recipe of its list, R2 held + Cross adds a task
 ---------------------------------------------------------------------------
 
 local function CurrentAmount()
@@ -375,19 +375,18 @@ local function CurrentAmount()
 end
 
 -- The menu's owner: a row of the profession window's recipe list
--- Cross held on a recipe of the list opens it: "Hold to Add Task" (the
--- game's hold ring, filling) in the profession window's own legend, while
--- the cursor is on the list (there Cross only selects
--- the recipe: holding it does nothing else). Cross is only watched
--- (IsKeyDown), never bound, and nothing of ours goes into the game's UI (an
--- entry added to its More options menu, Menu.ModifyMenu, sat in the game's
--- menu data and tainted the window's closing: ADDON_ACTION_FORBIDDEN;
--- Triangle held could not be used: the game opens that menu on its press).
-local ADD_KEY, ADD_HOLD = "PAD1", 0.8
-local ADD_PROMPTS = { { ADD_KEY, "A", "Hold to Add Task", hold = true } }
+-- R2 held + Cross on a recipe of the list opens it, the prompt in the
+-- profession window's own legend while the cursor is on one (R2 alone moves
+-- to a window right of it, if there is one: the prompt goes with the cursor).
+-- Both are only watched (IsKeyDown), never bound, and nothing of ours goes
+-- into the game's UI (an entry added to its More options menu,
+-- Menu.ModifyMenu, sat in the game's menu data and tainted the window's
+-- closing: ADDON_ACTION_FORBIDDEN).
+local ADD_KEY, ADD_HELD = "PAD1", "PADRTRIGGER"
+local addPrompts                   -- (in our own box: made at first use, the glyphs the pad's)
 local addLegend = IF.InputLegend(UIParent)
 addLegend:SetFrameStrata("HIGH")
-local addStart, addWasDown, addUsed = nil, false, false
+local addWasDown, addShown = false, false   -- (the prompt up last frame: a press that closed the panel isn't one here)
 
 -- The profession window's legend, while it shows (its crafting page's)
 local function ProfessionLegend()
@@ -397,19 +396,19 @@ local function ProfessionLegend()
     return legend and legend:IsVisible() and legend or nil
 end
 
--- The game's cursor on a recipe of the profession window's list (read only)
-local function OnRecipeList()
+-- The recipe of the profession window's list the game's cursor is on (read only; nil: none)
+local function CursorRecipe()
     local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
     local list = page and page.RecipeList
     local nav = _G.SmartNavigation
-    if not (list and list:IsVisible() and nav and nav.GetCurrentButton) then return false end
-    local ok, button = pcall(nav.GetCurrentButton, nav)
-    local frame = ok and button or nil
-    while frame do
-        if frame == list then return true end
-        frame = frame.GetParent and frame:GetParent()
-    end
-    return false
+    if not (list and list:IsVisible() and nav and nav.GetCurrentButton) then return nil end
+    local ok, id = pcall(function()
+        local row = nav:GetCurrentButton()
+        while row and not row.GetElementData do row = row:GetParent() end
+        local info = row and row:GetElementData():GetData().recipeInfo
+        return info and info.recipeID
+    end)
+    return ok and id or nil
 end
 
 -- The prompt inside the game's own legend, as the Destroy panel's in the
@@ -429,15 +428,15 @@ local function InPrompt()
         end
         local holder = K.NewFrame("Frame", nil, frame)
         local ok, x = pcall(function()
-            local x = K.NewFrame("Frame", nil, holder, "InputPromptOneIconWithTextTemplate")
-            x:SetPromptInputIconKey(1, _G.GAMEPAD_FACE_BOTTOM or ADD_KEY)
-            x:SetPromptText("Hold to Add Task")
+            local x = K.NewFrame("Frame", nil, holder, "InputPromptTwoIconWithTextTemplate")
+            x:SetPromptInputIconKey(1, _G.GAMEPAD_TRIGGER_RIGHT or ADD_HELD)
+            x:SetPromptInputIconKey(2, _G.GAMEPAD_FACE_BOTTOM or ADD_KEY)
+            x:SetPromptText("Add Task")
             x:EnablePrompt()
-            x.ring = IF.HoldRing(x, x:GetInputIconControl(1), 32)
             return x
         end)
         if ok and x then
-            holder.prompt, holder.ring = x, x.ring
+            holder.prompt = x
             holder:Hide()
             inPrompt = holder
         end
@@ -476,11 +475,6 @@ local function GiveBackWidth()
     holder.box, holder.setWidth = nil, nil
 end
 
-local function SetAddRing(p)
-    for _, ring in ipairs(addLegend.rings) do ring:SetProgress(p) end
-    if inPrompt then inPrompt.ring:SetProgress(p) end
-end
-
 -- With the mouse: an Add Task button of ours under the profession window
 -- (our own frame, only placed against the game's), for the recipe shown
 local addButton = K.NewFrame("Button", "ImprovedForeverAddTaskButton", UIParent, "UIPanelButtonTemplate")
@@ -502,7 +496,6 @@ addButton:SetScript("OnLeave", function(self)
 end)
 addButton:Hide()
 
-local addShown = false              -- the prompt up last frame (the press checked against it)
 local watch = CreateFrame("Frame")
 watch:SetScript("OnUpdate", function()
     local frame = _G.ProfessionsFrame
@@ -510,7 +503,7 @@ watch:SetScript("OnUpdate", function()
         if addLegend:IsShown() then addLegend:Hide() end
         if addButton:IsShown() then addButton:Hide() end
         GiveBackWidth()
-        addStart, addWasDown, addShown = nil, false, false
+        addWasDown, addShown = false, false
         return
     end
     local mouseAdd = not IF.Input.Pad() and not panel:IsShown() and not IF.InCombat() and IF.Recipes.Shown() ~= nil
@@ -522,55 +515,39 @@ watch:SetScript("OnUpdate", function()
         addButton:Hide()
     end
     local down = IsKeyDown and IsKeyDown(ADD_KEY) or false
-    -- (a press counts if the prompt was up just before it: the cursor on
-    -- the list then)
-    if down and not addWasDown and addShown then addStart, addUsed = GetTime(), false end
-    if not down then
-        if addStart and IF.Vibe then IF.Vibe.Hold(nil) end
-        addStart, addUsed = nil, false
-    end
+    local press = down and not addWasDown and addShown
     addWasDown = down
-    local holding = addStart and not addUsed
-    local legend = not panel:IsShown() and not IF.InCombat() and IF.Recipes.Shown() and OnRecipeList()
-        and ProfessionLegend()
-    if legend then
-        -- (in the game's legend, else in our own box under it)
-        if PlaceInLegend(legend) then
-            addLegend:Hide()
-        else
-            GiveBackWidth()
-            addLegend:Set(ADD_PROMPTS)
-            addLegend:ClearAllPoints()
-            addLegend:SetPoint("TOPRIGHT", legend, "BOTTOMRIGHT", 0, -4)
-        end
-    elseif not holding then
-        -- (while held it stays where it was, its ring filling)
+    local recipe = not panel:IsShown() and not IF.InCombat() and CursorRecipe()
+    local legend = recipe and ProfessionLegend() or nil
+    addShown = legend ~= nil
+    if not legend then
         addLegend:Hide()
-        GiveBackWidth()
+        return GiveBackWidth()
     end
-    addShown = legend and true or false
-    if holding then
-        local p = math.min(1, (GetTime() - addStart) / ADD_HOLD)
-        SetAddRing(p)
-        if IF.Vibe then IF.Vibe.Hold(p) end
-        if p >= 1 then
-            addUsed = true
-            SetAddRing(0)
-            if IF.Vibe then IF.Vibe.Confirm() end
-            TC.Open(IF.Recipes.Shown(), CurrentAmount())
-        end
+    -- (in the game's legend, else in our own box under it)
+    if PlaceInLegend(legend) then
+        addLegend:Hide()
     else
-        SetAddRing(0)
+        GiveBackWidth()
+        addPrompts = addPrompts or { { glyph = "RT", text = "+ " .. IF.GlyphText("A", 22) .. " Add Task" } }
+        addLegend:Set(addPrompts)
+        addLegend:ClearAllPoints()
+        addLegend:SetPoint("TOPRIGHT", legend, "BOTTOMRIGHT", 0, -4)
+    end
+    if press and IsKeyDown(ADD_HELD) then
+        if IF.Vibe then IF.Vibe.Confirm() end
+        -- (the window's amount is the recipe's it shows)
+        TC.Open(recipe, recipe == IF.Recipes.Shown() and CurrentAmount() or 1)
     end
 end)
 
--- /if addprobe: why "Hold to Add Task" shows or not (each check's answer)
+-- /if addprobe: why "Add Task" shows or not (each check's answer)
 function TC.Probe()
     local frame = _G.ProfessionsFrame
     local legend = ProfessionLegend()
     local x = inPrompt
     IF.Print("addprobe: window " .. tostring(frame and frame:IsShown()) .. ", recipe " .. tostring(IF.Recipes.Shown())
-        .. ", cursor on list " .. tostring(OnRecipeList()) .. ", legend " .. tostring(legend ~= nil)
+        .. ", cursor on list " .. tostring(CursorRecipe()) .. ", legend " .. tostring(legend ~= nil)
         .. (legend and (", wrap " .. tostring(legend.wrapAroundRowWidth)) or ""))
     if legend then
         local box = legend.promptContainerFrame
