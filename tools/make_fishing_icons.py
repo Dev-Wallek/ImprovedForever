@@ -6,7 +6,7 @@
       128 x 128: the game's (a cork, red and blue feathers, its swivel) on
       dark water, seen round; the stand-in for the game's own model
   textures/fishing_water.tga       that water alone, under the game's model
-  dist/logos/Fishing.png           the logo, 400 x 400: the
+  dist/logos/Fishing.png           the CurseForge logo, 400 x 400: the
       designed icons' frame and blurred backdrop (another module's, its art
       taken out) with the icon's art in the middle
 

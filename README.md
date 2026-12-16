@@ -7,6 +7,8 @@ Controller and Wheel works with the mouse and keyboard too: the windows follow w
 (the pad's legend and cursor with the pad; buttons to click, the wheel to scroll, tooltips on hover
 and Esc with the mouse).
 
+Free on [CurseForge](https://www.curseforge.com/wow/addons/improved-forever).
+
 <p align="center">
   <img src="media/wheel.webp" width="200" alt="Radial wheels">
   <img src="media/vibration.webp" width="200" alt="Vibration">
@@ -95,6 +97,8 @@ settings in the middle (left / right change one, Cross picks from its list on th
 
 ## Install
 
+- **CurseForge app**: search *Improved Forever* and install the modules you want (*Improved
+  Forever: Wheel*, *Improved Forever: Auction*...); each brings the core along.
 - **Manual**: download the core's zip (`ImprovedForever-<version>.zip`) and each module's own
   (`ImprovedForever_<Module>-<version>.zip`) from
   [Releases](https://github.com/markgravity/ImprovedForever/releases) and unzip them into
@@ -158,7 +162,7 @@ submodule itself isn't packaged.
   recipe tables (wago.tools).
 - The other `tools/make_*.py` regenerate the TGA textures (`ImprovedForever/textures/`).
 - `python tools/package.py` builds a zip per addon in `dist/` and `ImprovedForever-All.zip` with every addon; `python tools/package.py Wheel` builds only that one.
-- `python tools/make_module_icons.py --logos` also writes each module's logo to `dist/logos/`.
+- `python tools/make_module_icons.py --logos` also writes each module's CurseForge logo to `dist/logos/`.
 
 ### Releasing
 
@@ -171,8 +175,17 @@ Each addon is versioned and released on its own: tag only the ones you changed.
    `<Name>` is the folder without `ImprovedForever_` (`Core` for `ImprovedForever`).
 
 The [release workflow](.github/workflows/release.yml) runs per tag: it checks the tag matches that
-addon's TOC, builds its zip and creates the GitHub release with its changelog section. A tag
-with a suffix (`Wheel-v0.7.0-beta1`) makes a pre-release.
+addon's TOC, builds its zip, creates the GitHub release with its changelog section, and uploads the
+zip to its CurseForge project (`## X-Curse-Project-ID` in its TOC) when `CF_API_KEY` is set. A tag
+with a suffix (`Wheel-v0.7.0-beta1`) makes a pre-release / beta.
+
+## Support
+
+Improved Forever is free and always will be. If it makes your game better and you'd like to
+say thanks, you can buy me a coffee:
+
+- [Ko-fi](https://ko-fi.com/markgravity)
+- [PayPal](https://paypal.me/markgravity)
 
 ## Credits
 

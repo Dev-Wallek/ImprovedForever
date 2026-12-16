@@ -196,10 +196,10 @@ loader:SetScript("OnEvent", function()
     end
     if IF.oldController then
         IF.Print("Improved Forever: Controller is now part of the core (its tab: Bindings) and has been"
-            .. " turned off; remove it from your AddOns folder.")
+            .. " turned off; remove it from your AddOns folder or CurseForge.")
     end
     if IF.oldGather then
         IF.Print("Improved Forever: Gather is now Improved Forever: Minimap and has been turned off;"
-            .. " remove it from your AddOns folder.")
+            .. " remove it from your AddOns folder or CurseForge.")
     end
 end)

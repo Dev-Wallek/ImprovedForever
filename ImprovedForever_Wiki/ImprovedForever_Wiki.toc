@@ -5,6 +5,7 @@
 ## Version: 0.10.0
 ## X-Website: https://github.com/markgravity/ImprovedForever
 ## X-License: MIT
+## X-Curse-Project-ID: 1736880
 ## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_mod_wiki
 ## Group: ImprovedForever
 ## Dependencies: ImprovedForever

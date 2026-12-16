@@ -5,6 +5,7 @@
 ## Version: 0.7.0
 ## X-Website: https://github.com/markgravity/ImprovedForever
 ## X-License: MIT
+## X-Curse-Project-ID: 1736853
 ## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_mod_vibration
 ## Group: ImprovedForever
 ## Dependencies: ImprovedForever

@@ -18,7 +18,7 @@ shapes, green accents, holes cut; shapes drawn with radial_icon's helpers):
 
 Run: python3 tools/make_module_icons.py   (needs Pillow)
      python3 tools/make_module_icons.py --logos   also each module's
-     logo, 400 x 400 on the addon logo's dark rounded square, as
+     CurseForge logo, 400 x 400 on the addon logo's dark rounded square, as
      dist/logos/<module>.png
 """
 import math

@@ -67,7 +67,7 @@ def render_solid(path, layers, size=128, ss=4, out_size=None):
     """As render, the shapes filled instead of outlined: each in its colour
     (cream, or green for an accent), a gap cut round the shapes in front of
     it; holes cut in a mask stay holes. A thin stroke stays a line. Saved at
-    out_size pixels if given (a bigger copy, e.g. a logo)."""
+    out_size pixels if given (a bigger copy, e.g. a CurseForge logo)."""
     S = size * ss
     fills = []
     for i, (mask, palette) in enumerate(layers):
