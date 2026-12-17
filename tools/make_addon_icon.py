@@ -7,7 +7,7 @@ cross), Improved, a green double arrow rising out of its right lobe; on the
 logo's dark rounded square; as textures/ic_addon.tga, 128 x 128.
 
 Run: python3 tools/make_addon_icon.py   (needs Pillow)
-     python3 tools/make_addon_icon.py --logo   also the CurseForge logo, 400 x 400
+     python3 tools/make_addon_icon.py --logo   also the logo, 400 x 400
      on the same background, as dist/logos/ImprovedForever.png
 """
 import math

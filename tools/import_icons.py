@@ -3,7 +3,7 @@ middle, cream + green with a black outline on a blurred backdrop) as:
   textures/ic_mod_<module>.tga / ic_addon.tga   128 x 128, transparent, the
       art cut out (its colours kept, a black outline round it, a soft shadow)
   dist/logos/<Module>.png                       400 x 400, the framed art as is
-      (the CurseForge logos)
+      (the logos)
 
 Run: python3 tools/import_icons.py [folder]   (default ~/Downloads; needs Pillow)
      Files: "Icon <Name>@1x.png" and "Addon icon@1x.png".
