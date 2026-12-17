@@ -4372,19 +4372,27 @@ local CHECKS = {
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Override and IF.Override.Apply and IF.Override.ApplyKeys and IF.db) then return end
         local apply, keys, after = IF.Override.Apply, IF.Override.ApplyKeys, C_Timer.After
-        local applied, keyed, timers = 0, 0, {}
+        local applied, keyed, rings, timers = 0, 0, 0, {}
+        local ringApply = IF.ApplyRingBindings
         IF.Override.Apply = function() applied = applied + 1 end
         IF.Override.ApplyKeys = function() keyed = keyed + 1 end
+        IF.ApplyRingBindings = function() rings = rings + 1 end
         C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
         local ok, e = pcall(function()
             for _ = 1, 10 do fire("SPELL_TEXT_UPDATE") end
             assert(#timers == 1 and applied == 0, "ten text events must wait for one timer: " .. #timers)
             timers[1]()
             assert(applied == 1 and keyed == 1, "the gathered events must rebuild once: " .. applied .. "/" .. keyed)
+            assert(rings == 1, "the R3 combinations must be built again once: " .. rings)
             fire("SPELL_TEXT_UPDATE")
             assert(#timers == 2, "a later burst must be gathered again")
+            -- (without the Wheel module the rebuild still runs)
+            IF.ApplyRingBindings = nil
+            timers[2]()
+            assert(applied == 2, "the rebuild must run without the Wheel module")
         end)
         IF.Override.Apply, IF.Override.ApplyKeys, C_Timer.After = apply, keys, after
+        IF.ApplyRingBindings = ringApply
         if not ok then error(e, 0) end
     end },
     -- (a crossbar slot holds a pinned rank as the plain spell: binding it again moves it off its old press, "Highest" stays)

@@ -310,6 +310,8 @@ local rebuild = IF.Gathered(function()
     IF.Override.Apply()
     IF.Override.ApplyKeys()
     if IF.Touch and not IF.InCombat() then IF.Touch.Apply() end
+    -- (the Wheel module's R3 combinations; it keeps out of combat itself)
+    if IF.ApplyRingBindings then IF.ApplyRingBindings() end
 end)
 rankEvents:SetScript("OnEvent", function(_, event)
     rankOf = nil
