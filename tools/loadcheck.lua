@@ -10,6 +10,9 @@
 --   luajit tools/loadcheck.lua all        every folder with a TOC
 --   luajit tools/loadcheck.lua each       core + each module alone, then all
 local ROOT = "./"
+-- "bare" as the first argument: WorldData.lua's quest data emptied as it
+-- loads (no QuestieDB, no copy of it)
+local BARE = (...) == "bare"
 
 ---------------------------------------------------------------------------
 -- Stubs: indexable, callable, anything they're asked returns another
@@ -156,7 +159,9 @@ local env = _G
 setmetatable(env, { __index = function(_, k)
     -- (our own globals and saved variables: nil until set; QuestieDB isn't
     -- installed)
-    if type(k) == "string" and (k:find("^ImprovedForever") or k:find("^Questie")) then return nil end
+    if type(k) == "string" and (k:find("^ImprovedForever") or k:find("^Questie") or k:find("LibQuestieDB$")) then
+        return nil
+    end
     -- (other clients' APIs Forever doesn't have)
     if k == "WatchFrame" or k == "ShiftQuestWatches" or k == "GetSuperTrackedQuestID" then return nil end
     -- (the game's global strings: ITEM_MIN_LEVEL = "Requires Level %d"...)
@@ -379,6 +384,10 @@ local function loadAddon(folder, loaded, wanted)
             else
                 local ok, e = xpcall(function() return chunk(folder, private) end, debug.traceback)
                 if not ok then report(folder .. "/" .. file, e) end
+                if BARE and file:find("WorldData%.lua$") and ok then
+                    local data = ImprovedForever.WorldData
+                    data.items, data.npcs, data.objects, data.quests, data.areaToUi = nil, nil, nil, nil, nil
+                end
             end
         end
     end
@@ -4124,7 +4133,7 @@ local CHECKS = {
     -- (the rares by map, from the bundled data: Mother Fang in Elwynn Forest, none in an instance)
     { name = "rares by map", fn = function()
         local GD = rawget(_G, "ImprovedForever") and ImprovedForever.GameData
-        if not (GD and GD.Rares) then return end
+        if not (GD and GD.Rares) or BARE then return end
         local fang
         for _, r in ipairs(GD.Rares()[1429] or {}) do
             if r.id == 471 then fang = r end
@@ -4133,6 +4142,207 @@ local CHECKS = {
         for _, list in pairs(GD.Rares()) do
             for _, r in ipairs(list) do assert(r.points[1][1] >= 0, r.name .. ": an instance's spawn on a map") end
         end
+    end },
+    -- (S-198: no QuestieDB and none of our quest data: every reader leaves its part out and raises nothing)
+    { name = "no quest data", fn = function()
+        if not BARE then return end
+        local IF = ImprovedForever
+        local GD = IF.GameData
+        assert(GD.Q() == nil, "GD.Q found data in a run without any")
+        assert(GD.QStatus() == "missing", "status: " .. tostring(GD.QStatus()))
+        local function none(v, what)
+            assert(v == nil or (type(v) == "table" and next(v) == nil), what .. " answered " .. tostring(v))
+        end
+        none(GD.ItemQuests(25), "ItemQuests")
+        none(GD.QuestItems(1), "QuestItems")
+        none(GD.QuestNpc("Hogger"), "QuestNpc")
+        none(GD.NpcByName("Hogger"), "NpcByName")
+        none(GD.Rares(), "Rares")
+        assert(GD.SoldByVendor(25) == false and GD.QuestOpen(1) == false, "SoldByVendor / QuestOpen")
+        local W = IF.Wiki
+        if W then
+            none(W.Quest(1), "Wiki Quest")
+            none(W.Creature(1), "Wiki Creature")
+            none(W.Thing(1), "Wiki Thing")
+            none(W.Loot(1), "Wiki Loot")
+            none(W.Drops(25).creatures, "Wiki Drops")
+            none(W.People(25), "Wiki People")
+            none(W.Quests(25), "Wiki Quests")
+            none(W.Trainers(2018, 164), "Wiki Trainers")
+            W.ToggleSearch()
+            W.ToggleSearch()
+        end
+        if IF.Journal then none(IF.Journal.Giver(1), "Journal Giver") end
+        -- (what stays: the portraits and the trainers' asks)
+        assert(GD.Display(3) == 987, "portrait of NPC 3")
+        assert(GD.TrainerAsks(2153) == 15, "skill a trainer asks")
+        if IF.Professions and IF.Professions.LearnRank then
+            assert(IF.Professions.LearnRank(2153) == 15, "LearnRank")
+        end
+    end },
+    -- (S-198: GameData over a stand-in QuestieDB with its habits: 0 for a missing number, "" for a missing text)
+    { name = "GameData over a library", fn = function()
+        if BARE then return end
+        local ZERO = { startQuest = 1, rank = 1, zoneID = 1, minLevel = 1, maxLevel = 1, sourceItemId = 1,
+            questLevel = 1, zoneOrSort = 1, requiredLevel = 1, requiredRaces = 1, requiredClasses = 1,
+            nextQuestInChain = 1 }
+        local TEXT = { name = 1, subName = 1, friendlyToFaction = 1 }
+        local function Entity(rows)
+            local e = {}
+            function e.Get(id, key)
+                local r = rows[id]
+                if not r then return nil end
+                local v = r[key]
+                if v == nil then
+                    if ZERO[key] then return 0 end
+                    if TEXT[key] then return "" end
+                end
+                return v
+            end
+            function e.GetAll(id, keys)
+                if not rows[id] then return nil end
+                local out = { n = #keys }
+                for i, key in ipairs(keys) do out[i] = e.Get(id, key) end
+                return out
+            end
+            function e.GetAllIds()
+                local ids = {}
+                for id in pairs(rows) do ids[#ids + 1] = id end
+                table.sort(ids)
+                return ids
+            end
+            function e.IdsByName(name)
+                local ids = {}
+                for _, id in ipairs(e.GetAllIds()) do
+                    if rows[id].name == name then ids[#ids + 1] = id end
+                end
+                return #ids > 0 and ids or nil
+            end
+            function e.GetRaw(id, key)
+                local r = rows[id]
+                return r and (key == "name" and r.raw or r[key])
+            end
+            return e
+        end
+        local lib = {
+            Item = Entity({
+                [100] = { relatedQuests = { 5 } }, [101] = {}, [102] = { startQuest = 7 }, [103] = {}, [104] = {},
+                [105] = { vendors = { 50 } }, [106] = { relatedQuests = { 6 } },
+            }),
+            Npc = Entity({
+                [200] = { name = "Twin" }, [201] = { name = "Twin" }, [202] = { name = "Giver" },
+                [203] = { name = "Elder" },
+                [300] = { name = "Selten Eins", raw = "Rare One", rank = 4, minLevel = 10,
+                    spawns = { [10] = { { 40, 50 } } } },
+                [301] = { name = "Instanz", rank = 2, spawns = { [20] = { { -1, -1 } } } },
+                [302] = { name = "Elite", rank = 1, spawns = { [10] = { { 40, 50 } } } },
+            }),
+            Object = Entity({ [400] = { name = "Makrelenschwarm", raw = "School of Mackerel" },
+                [401] = { name = "Friedensblume", raw = "Peacebloom" }, [402] = { name = "Truhe" } }),
+            Quest = Entity({
+                [5] = { name = "Q5", startedBy = { { 200, 201 } }, finishedBy = { { 204 } },
+                    objectivesText = { "Bring it.", "", "It is far." } },
+                [6] = { name = "Q6", objectives = { [3] = { { 101, "a" }, { 106, "b" } } } },
+                [8] = { name = "Q8", sourceItemId = 103 },
+                [9] = { name = "Q9", requiredSourceItems = { 104 } },
+                [10] = { name = "Q10", startedBy = { { 203 } }, preQuestGroup = { 5 } },
+                [11] = { name = "Q11", startedBy = { { 200 } } },
+                [12] = { name = "Q12", finishedBy = { { 202 } } },
+            }),
+            Support = { Get = function()
+                return { private = { areaIdToUiMapId = "return { [10] = 999, [20] = 1430 }",
+                    areaIdToUiMapIdOverride = "return { [10] = 1429 }" } }
+            end },
+        }
+        local function Load(wanted)
+            local IF = { OnLogin = function() end, WorldData = wanted }
+            assert(loadfile(ROOT .. "ImprovedForever/GameData.lua"))("ImprovedForever", IF)
+            return IF.GameData
+        end
+        local function List(t) return table.concat(t or {}, ",") end
+        local getter, global = rawget(_G, "GetLibQuestieDB"), rawget(_G, "LibQuestieDB")
+        local log, done = C_QuestLog.GetLogIndexForQuestID, C_QuestLog.IsQuestFlaggedCompleted
+        local wiki, wikiQ = ImprovedForever and ImprovedForever.Wiki, nil
+        wikiQ = wiki and wiki.Q
+        local ok, e = pcall(function()
+            -- (found through GetLibQuestieDB, though the old global is there too)
+            local old = { RequireContract = function() return true end }
+            rawset(_G, "GetLibQuestieDB", function(contract, addon)
+                assert(contract == 6 and addon == "ImprovedForever", "asked for the wrong contract")
+                return lib
+            end)
+            rawset(_G, "LibQuestieDB", old)
+            -- (our copy has rows too: it must not be asked)
+            local GD = Load({ displays = { [201] = 77 }, items = { [998] = "|||5||9|10", [999] = "5623||||||" } })
+            assert(GD.Q() == lib and GD.QStatus() == "found", "the library not found through GetLibQuestieDB")
+            C_QuestLog.GetLogIndexForQuestID = function(id) return id == 12 and 1 or nil end
+            local completed = {}
+            C_QuestLog.IsQuestFlaggedCompleted = function(id) return completed[id] or false end
+            -- items
+            local starts, related = GD.ItemQuests(100)
+            assert(starts == nil, "a startQuest of 0 read as a quest: " .. tostring(starts))
+            assert(List(related) == "5", "related quests: " .. List(related))
+            starts, related = GD.ItemQuests(102)
+            assert(starts == 7 and related == nil, "an item that starts a quest")
+            assert(List(select(2, GD.ItemQuests(101))) == "6", "a quest known only by its objective")
+            assert(List(select(2, GD.ItemQuests(103))) == "8", "a quest known only by its source item")
+            assert(List(select(2, GD.ItemQuests(104))) == "9", "a quest known only by its required source items")
+            assert(List(select(2, GD.ItemQuests(106))) == "6", "a quest counted twice")
+            assert(GD.ItemQuests(998) == nil and select(2, GD.ItemQuests(998)) == nil, "our copy's item row was asked")
+            assert(GD.SoldByVendor(105) and not GD.SoldByVendor(100) and not GD.SoldByVendor(998), "SoldByVendor")
+            assert(List(GD.QuestItems(6)) == "101,106", "QuestItems(6): " .. List(GD.QuestItems(6)))
+            assert(List(GD.QuestItems(5)) == "100", "QuestItems(5): " .. List(GD.QuestItems(5)))
+            assert(List(GD.QuestItems(8)) == "103" and List(GD.QuestItems(9)) == "104", "QuestItems by source item")
+            -- NPCs: a name of two NPCs, one quest of both counted once
+            local kind, ids = GD.QuestNpc("Twin")
+            assert(kind == "start" and List(ids) == "5,11", "QuestNpc Twin: " .. tostring(kind) .. " " .. List(ids))
+            kind, ids = GD.QuestNpc("Giver")
+            assert(kind == "end" and List(ids) == "12", "QuestNpc Giver: " .. tostring(kind) .. " " .. List(ids))
+            assert(GD.QuestNpc("Elder") == nil, "a quest after a group quest not done is open")
+            completed[5] = true
+            kind, ids = GD.QuestNpc("Elder")
+            assert(kind == "start" and List(ids) == "10", "a quest after a group quest done")
+            assert(GD.NpcByName("Twin") == 201, "the NPC with a portrait: " .. tostring(GD.NpcByName("Twin")))
+            assert(GD.NpcByName("Giver") == 202 and GD.NpcByName("Nobody") == nil, "NpcByName")
+            assert(List(GD.QuestObjectivesText(5)) == "Bring it.,It is far.", "an empty objective line kept")
+            -- zones, rares
+            assert(GD.ZoneTable("areaIdToUiMapId")[10] == 1429, "the override on top")
+            local rares = GD.Rares()
+            assert(#(rares[1429] or {}) == 1 and rares[1429][1].id == 300, "rares of Elwynn: " .. tostring(rares[1429]))
+            assert(rares[1429][1].name == "Selten Eins" and rares[1429][1].lo == 10 and rares[1429][1].hi == 10
+                and not rares[1429][1].elite, "a rare's fields")
+            assert(rares[1430] == nil, "a rare in an instance on the map")
+            assert(GD.EnglishName(lib.Object, 400) == "School of Mackerel", "EnglishName")
+            assert(GD.EnglishName(lib.Object, 402) == "Truhe", "EnglishName without a raw name")
+            -- the Wiki tells what is gathered by the English name, not the shown one
+            if wiki and wiki.Gathered then
+                wiki.Q = function() return lib end
+                assert(wiki.Gathered(400) == "fish", "a school of fish under a German name")
+                assert(wiki.Gathered(402) == nil, "a chest gathered")
+                local scan = ImprovedForever.NodeScan
+                if scan and scan.Kind("Peacebloom") == "herb" then assert(wiki.Gathered(401) == "herb", "Peacebloom under a German name") end
+            end
+            -- the library found through the old global alone
+            rawset(_G, "GetLibQuestieDB", nil)
+            assert(Load({}).Q() == old, "the library not found through the global")
+            -- our copy alone: the same answers from its rows
+            rawset(_G, "LibQuestieDB", nil)
+            local B = Load({ displays = { [61] = 5 },
+                items = { [50] = "||||||7" },
+                npcs = { [60] = "Bob|1|1|0|0|||", [61] = "Bob|1|1|0|0|||", [62] = "Bob|1|1|0|0|||" },
+                objects = {}, quests = { [7] = "Seven|5|0||60||||||||" } })
+            assert(B.QStatus() == "bundled", "our copy not used")
+            assert(List(select(2, B.ItemQuests(50))) == "7" and List(B.QuestItems(7)) == "50", "our copy's item quests")
+            kind, ids = B.QuestNpc("Bob")
+            assert(kind == "start" and List(ids) == "7", "our copy's NPC quests")
+            assert(B.NpcByName("Bob") == 61, "our copy's NPC with a portrait")
+            assert(List(B.Q().Npc.GetAllIds()) == "60,61,62", "our copy's ids")
+        end)
+        rawset(_G, "GetLibQuestieDB", getter)
+        rawset(_G, "LibQuestieDB", global)
+        C_QuestLog.GetLogIndexForQuestID, C_QuestLog.IsQuestFlaggedCompleted = log, done
+        if wiki then wiki.Q = wikiQ end
+        if not ok then error(e, 0) end
     end },
     -- (S-191: a wheel this character lacks keeps its combo; deleting such a wheel clears it by the stored value)
     { name = "a hidden wheel's combo goes with its deletion", fn = function()
@@ -5174,6 +5384,7 @@ local CHECKS = {
 }
 
 local args = { ... }
+if BARE then table.remove(args, 1) end
 if args[1] == "each" then
     -- Each module alone with the core, in a fresh state each time
     local all = allFolders()
@@ -5188,6 +5399,9 @@ if args[1] == "each" then
     end
     print("== all")
     local ok = os.execute("luajit " .. script .. " all")
+    if ok ~= 0 and ok ~= true then total = total + 1 end
+    print("== all, without quest data")
+    ok = os.execute("luajit " .. script .. " bare all")
     if ok ~= 0 and ok ~= true then total = total + 1 end
     os.exit(total == 0 and 0 or 1)
 end

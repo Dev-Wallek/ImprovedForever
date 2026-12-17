@@ -261,9 +261,8 @@ local function Hunts(day)
                 if n > most then top, most = name, n end
             end
             local npc = top and foeIDs[top]
-            local looks = IF.WorldData and IF.WorldData.displays or {}
             local hunt = { kills = kills, need = e.need, shared = 0, item = e.what, title = e.name, questID = e.id,
-                itemID = ItemID(e.what), npcID = npc, name = top, display = npc and looks[npc], t = e.t,
+                itemID = ItemID(e.what), npcID = npc, name = top, display = npc and IF.GameData.Display(npc), t = e.t,
                 mapID = e.map, x = e.x, y = e.y, level = day.stats.levelTo }
             if kills > 0 then
                 if ns.Hunts.Rated then pcall(ns.Hunts.Rated, hunt) end
@@ -279,14 +278,13 @@ end
 local function CloseCalls(day)
     local out = {}
     local foeIDs = day.stats.foeIDs or {}
-    local looks = IF.WorldData and IF.WorldData.displays or {}
     for _, e in ipairs(day.events) do
         if e.k == "close" and e.map and e.x then
             local npc = e.by and foeIDs[e.by]
             local pct = math.max(1, math.min(15, e.health or 10))
             out[#out + 1] = { t = e.t, mapID = e.map, x = e.x, y = e.y, level = day.stats.levelTo, pct = pct,
                 took = 100 - pct, seconds = 0, npcID = npc, name = e.by, rank = "normal", foes = 1,
-                display = npc and looks[npc] }
+                display = npc and IF.GameData.Display(npc) }
         end
     end
     return out
@@ -353,12 +351,11 @@ function BD.Day(key)
     local j = { key = key, segs = segs, deaths = {}, firsts = {}, hunts = Hunts(day), sessions = Sessions(day),
         closeCalls = CloseCalls(day), skillCaps = SkillCaps(day), duels = Duels(day) }
     local foeIDs = stats.foeIDs or {}
-    local looks = IF.WorldData and IF.WorldData.displays or {}
     for _, ev in ipairs(day.events) do
         if ev.k == "death" and ev.map and ev.x then
             local npc = ev.by and foeIDs[ev.by]
             j.deaths[#j.deaths + 1] = { t = ev.t, mapID = ev.map, x = ev.x, y = ev.y, name = ev.by, npcID = npc,
-                rank = ev.named and "elite" or "normal", display = npc and looks[npc] or nil }
+                rank = ev.named and "elite" or "normal", display = npc and IF.GameData.Display(npc) }
         end
     end
     for _, f in ipairs(FirstsOf(key)) do j.firsts[#j.firsts + 1] = f end

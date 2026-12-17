@@ -81,27 +81,9 @@ LB.Q, LB.QStatus = GD.Q, GD.QStatus
 -- Zones: QuestieDB's are area ids; the map's are UiMap ids (its tables are
 -- Lua source strings, the Forever overrides on top)
 local areaToUi, uiToArea
-local function LoadMap(zdb, name)
-    local src = zdb and zdb.private and zdb.private[name]
-    local ok, t = pcall(function()
-        if type(src) == "string" then return assert(loadstring(src))() end
-        return src
-    end)
-    return ok and type(t) == "table" and t or {}
-end
-
 local function ZoneMaps()
     if areaToUi then return end
-    areaToUi, uiToArea = {}, {}
-    local Q = LB.Q()
-    local ok, zdb = pcall(function() return Q and Q.Support.Get("ZoneDB") end)
-    if not ok or not zdb then return end
-    for _, name in ipairs({ "areaIdToUiMapId", "areaIdToUiMapIdOverride" }) do
-        for area, ui in pairs(LoadMap(zdb, name)) do areaToUi[area] = ui end
-    end
-    for _, name in ipairs({ "uiMapIdToAreaId", "uiMapIdToAreaIdOverride" }) do
-        for ui, area in pairs(LoadMap(zdb, name)) do uiToArea[ui] = area end
-    end
+    areaToUi, uiToArea = GD.ZoneTable("areaIdToUiMapId"), GD.ZoneTable("uiMapIdToAreaId")
     for area, ui in pairs(areaToUi) do
         if ui ~= 0 and not uiToArea[ui] then uiToArea[ui] = area end
     end
@@ -305,7 +287,7 @@ function LB.Thing(objectID)
     local Q = LB.Q()
     local o = Q and Fields(Q.Object, objectID, { "name", "spawns" })
     if not (o and o.name) then return nil end
-    return { id = objectID, name = o.name, how = LB.Gathered(o.name), places = SpawnPlaces(o.spawns) }
+    return { id = objectID, name = o.name, how = LB.Gathered(objectID), places = SpawnPlaces(o.spawns) }
 end
 
 -- What creatures drop and sell, what chests and nodes hold, what container
@@ -316,20 +298,18 @@ local function Backwards()
     if loot then return end
     loot, holds, contents, wares, rewards = {}, {}, {}, {}, {}
     local function add(map, ids, item)
-        for id in (ids or ""):gmatch("%d+") do
-            id = tonumber(id)
+        for _, id in ipairs(ids or {}) do
             map[id] = map[id] or {}
             table.insert(map[id], item)
         end
     end
-    for item, row in pairs(IF.WorldData and IF.WorldData.items or {}) do
-        local drops, objects, inside, sells, given = row:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)")
-        add(rewards, given, item)
-        add(loot, drops, item)
-        add(holds, objects, item)
-        add(contents, inside, item)
-        add(wares, sells, item)
-    end
+    GD.Each("Item", { "npcDrops", "objectDrops", "itemDrops", "vendors", "questRewards" }, function(item, f)
+        add(rewards, f.questRewards, item)
+        add(loot, f.npcDrops, item)
+        add(holds, f.objectDrops, item)
+        add(contents, f.itemDrops, item)
+        add(wares, f.vendors, item)
+    end)
 end
 
 -- Items as lines, the best quality first, then by name
@@ -369,42 +349,20 @@ function LB.Contents(itemID)
 end
 
 -- What a trainer teaches, as the items its recipes make: the recipes it
--- teaches (WorldData.lua's trainers), and the recipes that come with its
--- profession (its starters)
-local taught
+-- teaches, and the recipes that come with its profession (its starters)
 function LB.Teaches(npcID)
-    local data, recipes = IF.WorldData, IF.RecipeData and IF.RecipeData.recipes
-    if not (data and data.trainerSets and recipes) then return {} end
-    if not taught then
-        taught = {}
-        local inSet = {}
-        for set, list in ipairs(data.trainerSets) do
-            inSet[set] = {}
-            for id in list:gmatch("%d+") do inSet[set][#inSet[set] + 1] = tonumber(id) end
-        end
-        local function add(set, spell)
-            for _, npc in ipairs(inSet[set] or {}) do
-                taught[npc] = taught[npc] or {}
-                table.insert(taught[npc], spell)
-            end
-        end
-        for spell, set in pairs(data.trainers) do add(set, spell) end
-        for spell, row in pairs(recipes) do
-            if data.starters and data.starters[spell] and data.professionTrainers[row[1]] then
-                add(data.professionTrainers[row[1]], spell)
-            end
-        end
-    end
+    local recipes = IF.RecipeData and IF.RecipeData.recipes
+    if not recipes then return {} end
     -- (as the trainer's window has them: the lowest skill first; each line
     -- what it asks, "Requires Alchemy (25) · Level 35")
     local lines, seen = {}, {}
-    for _, spell in ipairs(taught[npcID] or {}) do
+    for _, spell in ipairs(GD.TaughtBy(npcID) or {}) do
         local row = recipes[spell]
         local make = row and row[2]
         if make and make > 0 and not seen[make] then
             seen[make] = true
-            local rank = data.trainerSkill and data.trainerSkill[spell] or 1
-            local level = data.trainerLevel and data.trainerLevel[spell]
+            local asked, level = GD.TrainerAsks(spell)
+            local rank = asked or 1
             lines[#lines + 1] = { kind = "item", item = make, tip = make, icon = ItemIcon(make), rank = rank,
                 line = Join({ "Requires " .. LB.SkillName(row[1]) .. " (" .. rank .. ")",
                     level and level > 1 and ("Level " .. level) }) }
@@ -420,7 +378,11 @@ end
 -- What it's gathered from: an herb, a vein (NodeScan.lua's names), a fishing
 -- pool; nil: a chest or another object
 local FISHING = { "School of", "Pool", "Wreckage", "Debris", "Oil Spill", "Swarm" }
-local function Gathered(name)
+local function Gathered(objectID)
+    local Q = LB.Q()
+    -- (the English name: the shown one follows the client's language)
+    local name = Q and GD.EnglishName(Q.Object, objectID)
+    if not name then return nil end
     local kind = IF.NodeScan and IF.NodeScan.Kind(name)
     if kind then return kind end
     for _, word in ipairs(FISHING) do
@@ -501,7 +463,7 @@ function LB.Drops(itemID)
                     for _, pt in ipairs(points) do into[#into + 1] = pt end
                 end
             else
-                local how = Gathered(o.name)
+                local how = Gathered(id)
                 local list = how and gathered[how] or chests
                 if #list < MAX_READ then
                     local spawns = {}
@@ -537,14 +499,12 @@ end
 -- cMaNGOS); a recipe that comes with its profession: any of the profession's
 -- trainers (second return: true then)
 function LB.Trainers(spell, skill)
-    local Q, data = LB.Q(), IF.WorldData
-    if not (Q and data and data.trainerSets) then return {} end
-    local set = data.trainers[spell]
-    local starter = set == nil and data.starters and data.starters[spell] ~= nil
-    if starter then set = skill and data.professionTrainers[skill] end
+    local Q = LB.Q()
+    if not Q then return {} end
+    local ids, starter = GD.Trainers(spell, skill)
     local entries = {}
-    for id in (set and data.trainerSets[set] or ""):gmatch("%d+") do
-        local e = NpcEntry(Q, tonumber(id), ICONS.trainer)
+    for _, id in ipairs(ids) do
+        local e = NpcEntry(Q, id, ICONS.trainer)
         if e then entries[#entries + 1] = LB.Faction(e) end
     end
     return ByZone(entries), starter
@@ -587,7 +547,7 @@ local function ObjectEntry(Q, id)
     local o = Fields(Q.Object, id, { "name", "zoneID", "spawns" })
     if not (o and o.name) then return nil end
     local spot = NearestSpawn(o.spawns, PlayerArea())
-    local how = Gathered(o.name)
+    local how = Gathered(id)
     return { kind = "object", how = how, id = id, quality = 1, name = o.name, plain = o.name, spawns = o.spawns,
         zone = o.zoneID or (spot and spot.area), spot = spot, icon = how and GATHER[how].icon or ICONS.object,
         line = Join({ how and GATHER[how].line, (o.zoneID or (spot and spot.area)) and ZoneName(o.zoneID or spot.area) }) }
@@ -599,7 +559,7 @@ end
 function LB.Quest(questID)
     local Q = LB.Q()
     local q = Q and Fields(Q.Quest, questID, { "name", "questLevel", "requiredLevel", "zoneOrSort", "startedBy",
-        "finishedBy", "objectivesText", "preQuestSingle", "preQuestGroup", "nextQuestInChain" })
+        "finishedBy", "preQuestSingle", "preQuestGroup", "nextQuestInChain" })
     if not (q and q.name) then return nil end
     local function who(by)
         local lines = {}
@@ -621,7 +581,7 @@ function LB.Quest(questID)
     return {
         id = questID, name = q.name, level = q.questLevel, required = q.requiredLevel,
         zone = q.zoneOrSort and q.zoneOrSort > 0 and q.zoneOrSort or nil,
-        objectives = q.objectivesText or {}, givers = who(q.startedBy), enders = who(q.finishedBy),
+        objectives = GD.QuestObjectivesText(questID) or {}, givers = who(q.startedBy), enders = who(q.finishedBy),
         before = before, after = q.nextQuestInChain and { QuestEntry(Q, q.nextQuestInChain, "After it") } or {},
         rewards = ItemLines(rewards[questID]),
     }

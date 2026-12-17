@@ -57,14 +57,13 @@ function FoeCard.Items(plate)
     local by, list = {}, {}
     local killer = plate.killer and plate.killer.name
     local foeIDs = ns.BookData and ns.BookData.FoeIDs and ns.BookData.FoeIDs() or {}
-    local looks = ImprovedForever.WorldData and ImprovedForever.WorldData.displays or {}
     for _, mark in ipairs(plate.foeMarks or {}) do
         for _, m in ipairs(mark.list or {}) do
             for name, n in pairs(m.foes or {}) do
                 local f = by[name]
                 if not f and name ~= killer then
                     local npc = foeIDs[name]
-                    f = { name = name, count = 0, npcID = npc, display = npc and looks[npc], best = 0 }
+                    f = { name = name, count = 0, npcID = npc, display = npc and ImprovedForever.GameData.Display(npc), best = 0 }
                     by[name] = f
                     list[#list + 1] = f
                 end

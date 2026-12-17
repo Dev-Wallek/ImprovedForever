@@ -2,7 +2,7 @@
 -- where a name is typed (the pad's letters on the page, or the keyboard),
 -- what the Wiki knows by that name listed under it: items (WikiItems.lua,
 -- Forever's own item tables), creatures, quests, chests and nodes (the
--- core's WorldData.lua). Cross on one opens its page; Circle back. Triangle
+-- core's GameData.lua). Cross on one opens its page; Circle back. Triangle
 -- on any page of the Wiki opens it (WikiPage.lua), the last search typed in
 -- it again.
 -- L3 (the mouse: Filters) opens its filters, a dropdown as the auction
@@ -93,26 +93,40 @@ local index                       -- { { kind, id, name, plain, lo, hi (its leve
 local function Index()
     if index then return index end
     index = {}
-    local data = IF.WorldData or {}
+    local GD = IF.GameData
     -- (one a name and where it is, the lowest id kept; an item: one a name
-    -- and kind, the one the Wiki knows something of first)
+    -- and kind, the one the Wiki knows something of first; asked of two
+    -- items of one name only, with e.check(id))
     local seen = {}
-    local function add(e, where, known)
+    local function Known(e)
+        if e.known == nil then e.known = e.check and e.check(e.id) or false end
+        return e.known
+    end
+    local function add(e, where, check)
         if not e.name or e.name == "" then return end
         e.plain = Plain(e.name)
+        e.check = check
         local key = e.kind .. "|" .. e.plain .. "|" .. (where or "")
         local old = seen[key]
         if old then
-            if (known and not old.known) or (known == old.known and e.id < old.id) then
-                old.id, old.name, old.known = e.id, e.name, known
+            local known, was = Known(e), Known(old)
+            if (known and not was) or (known == was and e.id < old.id) then
+                old.id, old.name, old.known, old.check = e.id, e.name, known, check
             end
             return
         end
-        e.known = known
         seen[key] = e
         index[#index + 1] = e
     end
-    local items = data.items or {}
+    local ITEM_FIELDS = { "npcDrops", "objectDrops", "itemDrops", "vendors", "questRewards" }
+    local function KnowsItem(id)
+        local Q = GD.Q()
+        if not Q then return false end
+        local f = GD.Fields(Q.Item, id, ITEM_FIELDS)
+        if f and next(f) then return true end
+        local starts, related = GD.ItemQuests(id)
+        return starts ~= nil or related ~= nil
+    end
     for id, row in pairs(IF.WikiItems and IF.WikiItems.items or {}) do
         local name, q, ilvl, req, class, sub, slot = row:match("^([^|]*)|(%d*)|(%d*)|(%d*)|(%d*)|(%d*)|(%d*)")
         if name then
@@ -123,24 +137,19 @@ local function Index()
             local level = req > 0 and req or ilvl > 0 and ilvl or nil
             add({ kind = "item", id = id, name = name, quality = q, req = req, class = class, sub = sub,
                 slot = slot > 0 and slot or nil, lo = level, hi = level },
-                table.concat({ q, class, sub, slot }, ","), items[id] ~= nil)
+                table.concat({ q, class, sub, slot }, ","), KnowsItem)
         end
     end
-    for id, row in pairs(data.npcs or {}) do
-        local name, lo, hi, zone = row:match("^([^|]*)|([^|]*)|([^|]*)|[^|]*|([^|]*)")
-        lo = tonumber(lo)
-        add({ kind = "npc", id = id, name = name, lo = lo, hi = tonumber(hi) or lo }, zone, false)
-    end
-    for id, row in pairs(data.objects or {}) do
-        local name, zone = row:match("^([^|]*)|([^|]*)")
-        add({ kind = "object", id = id, name = name }, zone, false)
-    end
-    for id, row in pairs(data.quests or {}) do
-        local name, level, zone = row:match("^([^|]*)|([^|]*)|([^|]*)")
-        level = tonumber(level)
-        level = level and level > 0 and level or nil
-        add({ kind = "quest", id = id, name = name, lo = level, hi = level }, (level or "") .. "|" .. (zone or ""), false)
-    end
+    GD.Each("Npc", { "name", "minLevel", "maxLevel", "zoneID" }, function(id, f)
+        add({ kind = "npc", id = id, name = f.name, lo = f.minLevel, hi = f.maxLevel or f.minLevel }, f.zoneID)
+    end)
+    GD.Each("Object", { "name", "zoneID" }, function(id, f)
+        add({ kind = "object", id = id, name = f.name }, f.zoneID)
+    end)
+    GD.Each("Quest", { "name", "questLevel", "zoneOrSort" }, function(id, f)
+        add({ kind = "quest", id = id, name = f.name, lo = f.questLevel, hi = f.questLevel },
+            (f.questLevel or "") .. "|" .. (f.zoneOrSort or ""))
+    end)
     return index
 end
 

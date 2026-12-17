@@ -235,11 +235,10 @@ function BK.ItemKind(id)
 end
 
 -- A creature's portrait, as the game draws one, from its look's display id
--- (WorldData.lua's: the server alone knows them; a model can't be handed
+-- (GameData's: the server alone knows them; a model can't be handed
 -- one the client hasn't met). -> true: drawn
 function BK.Portrait(npcID, texture)
-    local looks = IF.WorldData and IF.WorldData.displays
-    local display = npcID and looks and looks[npcID]
+    local display = npcID and IF.GameData.Display(npcID)
     if not (display and SetPortraitTextureFromCreatureDisplayID) then return false end
     return pcall(SetPortraitTextureFromCreatureDisplayID, texture, display)
 end

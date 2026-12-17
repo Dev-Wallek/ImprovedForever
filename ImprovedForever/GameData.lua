@@ -1,9 +1,12 @@
--- Game data every module may read: drops, vendors and quests from QuestieDB
--- (the Questie team's data addon, read through its LibQuestieDB API) when
--- it's installed, else from our copy of its Forever data (WorldData.lua,
--- made by tools/make_library_data.py); recipes from RecipeData.lua (made by
--- tools/make_library.py from the game's own tables) and from the recipes
--- seen whenever a profession window opens (the Wiki's LB.Learn).
+-- Game data every module may read, and the only reader of WorldData.lua:
+-- drops, vendors, quests, names, zones and rares from QuestieDB (the Questie
+-- team's data addon, read through its LibQuestieDB API) when it's installed,
+-- else from our copy of its Forever data (WorldData.lua, made by
+-- tools/make_library_data.py). Creatures' portraits and the trainers come
+-- from WorldData.lua either way (cMaNGOS's, not QuestieDB's). Recipes from
+-- RecipeData.lua (made by tools/make_library.py from the game's own tables)
+-- and from the recipes seen whenever a profession window opens (the Wiki's
+-- LB.Learn).
 -- The Wiki shows it as pages; the item verdict (ItemValue.lua) asks it
 -- what an item is for. Every read guarded (its Forever data is new).
 local _, IF = ...
@@ -80,9 +83,11 @@ local DECODE = {
     end,
 }
 
--- One kind of our rows as an entity of LibQuestieDB's (rows decoded once read)
+-- One kind of our rows as an entity of LibQuestieDB's (Get keeps the rows
+-- it decodes; GetAll, for passes over many, doesn't)
 local function Entity(kind)
     local rows, decode, cache = IF.WorldData[kind] or {}, DECODE[kind], {}
+    local ids, byName
     local function Row(id)
         local r = cache[id]
         if r == nil then
@@ -92,24 +97,51 @@ local function Entity(kind)
         end
         return r or nil
     end
+    local function AllIds()
+        if not ids then
+            ids = {}
+            for id in pairs(rows) do ids[#ids + 1] = id end
+            table.sort(ids)
+        end
+        return ids
+    end
     return {
         Get = function(id, key)
             local r = Row(id)
             return r and r[key]
         end,
         GetAll = function(id, keys)
-            local r = Row(id)
+            local r = cache[id]
+            if r == nil then
+                local s = rows[id]
+                r = s and decode(SplitRow(s))
+            end
             if not r then return nil end
             local out = { n = #keys }
             for i, key in ipairs(keys) do out[i] = r[key] end
             return out
+        end,
+        GetAllIds = AllIds,
+        -- (an item row starts with its drops, not a name)
+        IdsByName = function(name)
+            if not byName then
+                byName = {}
+                for _, id in ipairs(kind ~= "items" and AllIds() or {}) do
+                    local n = rows[id]:match("^([^|]+)")
+                    if n then
+                        byName[n] = byName[n] or {}
+                        table.insert(byName[n], id)
+                    end
+                end
+            end
+            return byName[name]
         end,
     }
 end
 
 local function Bundled()
     local data = IF.WorldData
-    if not data then return nil end
+    if not (data and data.items) then return nil end
     local zones = { private = { areaIdToUiMapId = data.areaToUi } }
     return {
         bundled = true, source = data.source,
@@ -118,17 +150,24 @@ local function Bundled()
     }
 end
 
+-- The installed library: through GetLibQuestieDB (QuestieDB 1.1), else
+-- through the global of 1.0
+local function Library()
+    local get = _G.GetLibQuestieDB
+    if get then
+        local ok, lib = pcall(get, 6, "ImprovedForever")
+        return ok and lib or nil
+    end
+    local lib = _G.LibQuestieDB
+    if lib and lib.RequireContract then
+        local ok, pass = pcall(lib.RequireContract, 1)
+        if ok and pass then return lib end
+    end
+end
+
 local qdb                      -- the library (or our copy); false: neither
 function GD.Q()
-    if qdb == nil then
-        qdb = false
-        local lib = _G.LibQuestieDB
-        if lib and lib.RequireContract then
-            local ok, pass = pcall(lib.RequireContract, 1)
-            if ok and pass then qdb = lib end
-        end
-        if not qdb then qdb = Bundled() or false end
-    end
+    if qdb == nil then qdb = Library() or Bundled() or false end
     return qdb or nil
 end
 
@@ -140,28 +179,83 @@ function GD.QStatus()
     return q.bundled and "bundled" or "found"
 end
 
+-- QuestieDB gives 0 for a number and "" for a string an entity lacks:
+-- both read as nil here
+local function Blank(v)
+    if v == 0 or v == "" then return nil end
+    return v
+end
+
 function GD.Field(entity, id, key)
     local ok, v = pcall(entity.Get, id, key)
-    return ok and v or nil
+    return ok and Blank(v) or nil
 end
 
 function GD.Fields(entity, id, keys)
     local ok, v = pcall(entity.GetAll, id, keys)
     if not ok or not v then return nil end
     local out = {}
-    for i, key in ipairs(keys) do out[key] = v[i] end
+    for i, key in ipairs(keys) do out[key] = Blank(v[i]) end
     return out
 end
 
--- Ours, whether QuestieDB is installed or not: its item -> quest links
--- are filled out from the quests' objectives (make_library_data.py)
-local ours
-local function Ours()
-    if ours == nil then
-        local Q = GD.Q()
-        ours = (Q and Q.bundled and Q) or Bundled() or false
+-- fn(id, fields) for every "Item", "Npc", "Object" or "Quest", the lowest
+-- id first; nothing without data
+function GD.Each(kind, keys, fn)
+    local Q = GD.Q()
+    local entity = Q and Q[kind]
+    local ok, ids = pcall(entity and entity.GetAllIds)
+    if not (ok and ids) then return end
+    for _, id in ipairs(ids) do
+        local f = GD.Fields(entity, id, keys)
+        if f then fn(id, f) end
     end
-    return ours or nil
+end
+
+-- The links the items and NPCs lack in QuestieDB, from one pass over the
+-- quests, built once: item -> quests that need it (objectives, source
+-- items), NPC -> quests it starts, NPC -> quests it ends; each quest once
+local links
+local function Links()
+    if links then return links end
+    links = { item = {}, starts = {}, ends = {} }
+    local function add(map, key, questID)
+        if not key then return end
+        local list = map[key]
+        if not list then
+            list = {}
+            map[key] = list
+        end
+        if list[#list] ~= questID then list[#list + 1] = questID end
+    end
+    local function each(list, map, questID)
+        for _, key in ipairs(type(list) == "table" and list or {}) do add(map, key, questID) end
+    end
+    GD.Each("Quest", { "objectives", "requiredSourceItems", "sourceItemId", "startedBy", "finishedBy" },
+        function(id, q)
+            -- (objectives[3]: { { itemID, text } })
+            for _, o in ipairs(type(q.objectives) == "table" and q.objectives[3] or {}) do
+                add(links.item, type(o) == "table" and o[1], id)
+            end
+            each(q.requiredSourceItems, links.item, id)
+            add(links.item, q.sourceItemId, id)            each(q.startedBy and q.startedBy[1], links.starts, id)
+            each(q.finishedBy and q.finishedBy[1], links.ends, id)
+        end)
+    return links
+end
+
+-- The quests of lists, each once
+local function Union(...)
+    local seen, all = {}, {}
+    for _, list in ipairs({ ... }) do
+        for _, q in ipairs(list) do
+            if not seen[q] then
+                seen[q] = true
+                all[#all + 1] = q
+            end
+        end
+    end
+    return #all > 0 and all or nil
 end
 
 -- An item's quests: the one it starts, the ones it's needed for
@@ -170,46 +264,20 @@ end
 function GD.ItemQuests(itemID)
     local Q = GD.Q()
     if not Q then return nil end
-    local starts, related = GD.Field(Q.Item, itemID, "startQuest"), GD.Field(Q.Item, itemID, "relatedQuests")
-    local B = Ours()
-    if B and B ~= Q then
-        starts = starts or GD.Field(B.Item, itemID, "startQuest")
-        local more = GD.Field(B.Item, itemID, "relatedQuests")
-        if more then
-            local seen, all = {}, {}
-            for _, list in ipairs({ related or {}, more }) do
-                for _, q in ipairs(list) do
-                    if not seen[q] then
-                        seen[q] = true
-                        all[#all + 1] = q
-                    end
-                end
-            end
-            related = all
-        end
-    end
-    return starts, related
+    return GD.Field(Q.Item, itemID, "startQuest"),
+        Union(GD.Field(Q.Item, itemID, "relatedQuests") or {}, Links().item[itemID] or {})
 end
 
--- Sold by a vendor somewhere (QuestieDB's, else ours)
+-- Sold by a vendor somewhere
 function GD.SoldByVendor(itemID)
-    local Q, B = GD.Q(), Ours()
-    for _, db in ipairs({ Q, B ~= Q and B or nil }) do
-        local vendors = db and GD.Field(db.Item, itemID, "vendors")
-        if vendors and #vendors > 0 then return true end
-    end
-    return false
+    local Q = GD.Q()
+    local vendors = Q and GD.Field(Q.Item, itemID, "vendors")
+    return vendors ~= nil and #vendors > 0
 end
 
--- A quest field, QuestieDB's else ours
 local function QuestField(questID, key)
     local Q = GD.Q()
-    local v = Q and GD.Field(Q.Quest, questID, key)
-    if v == nil then
-        local B = Ours()
-        v = B and B ~= Q and GD.Field(B.Quest, questID, key) or v
-    end
-    return v
+    return Q and GD.Field(Q.Quest, questID, key)
 end
 
 function GD.QuestName(questID)
@@ -226,7 +294,13 @@ end
 -- The quest's objective lines as the data has them ({ "Kill 10 Kobolds" }), nil when none
 function GD.QuestObjectivesText(questID)
     local v = QuestField(questID, "objectivesText")
-    return type(v) == "table" and #v > 0 and v or nil
+    if type(v) ~= "table" then return nil end
+    -- (QuestieDB keeps the empty line between two paragraphs)
+    local lines = {}
+    for _, line in ipairs(v) do
+        if line:find("%S") then lines[#lines + 1] = line end
+    end
+    return #lines > 0 and lines or nil
 end
 
 -- QuestieDB's race masks (its Enum.raceMaskById when installed): one bit a
@@ -240,7 +314,7 @@ end
 
 local function RaceMask()
     local race = select(3, UnitRace("player"))
-    local lib = _G.LibQuestieDB
+    local lib = GD.Q()
     local masks = lib and lib.Enum and lib.Enum.raceMaskById
     return (masks and race and masks[race]) or RACE_MASK[race or 0]
 end
@@ -268,45 +342,6 @@ function GD.QuestOpen(questID)
     return QuestField(questID, "name") ~= nil
 end
 
----------------------------------------------------------------------------
--- An NPC's quests by its name (the minimap's dots give only names): the
--- quests it starts and the ones it ends, from our copy of the data
--- (WorldData.lua), indexed once first asked
----------------------------------------------------------------------------
-local npcQuests
-local function NpcQuests()
-    if npcQuests then return npcQuests end
-    npcQuests = {}
-    local data = IF.WorldData
-    if not (data and data.quests and data.npcs) then return npcQuests end
-    local names = {}
-    local function Add(ids, questID, key)
-        for id in ids:gmatch("%d+") do
-            id = tonumber(id)
-            if names[id] == nil then
-                local row = data.npcs[id]
-                names[id] = row and row:match("^([^|]+)") or false
-            end
-            local name = names[id]
-            if name then
-                local q = npcQuests[name] or { starts = {}, ends = {} }
-                npcQuests[name] = q
-                q[key][#q[key] + 1] = questID
-            end
-        end
-    end
-    -- (a quest row: name|level|zone|required level|started by NPCs|objects|
-    -- items|finished by NPCs|...)
-    for questID, row in pairs(data.quests) do
-        local starts, ends = row:match("^[^|]*|[^|]*|[^|]*|[^|]*|([^|]*)|[^|]*|[^|]*|([^|]*)")
-        if starts then
-            Add(starts, questID, "starts")
-            Add(ends, questID, "ends")
-        end
-    end
-    return npcQuests
-end
-
 local function InLog(questID)
     local log = C_QuestLog
     if log and log.GetLogIndexForQuestID then return log.GetLogIndexForQuestID(questID) ~= nil end
@@ -319,7 +354,9 @@ local function Available(questID)
     if InLog(questID) or not GD.QuestOpen(questID) then return false end
     local level = QuestField(questID, "requiredLevel")
     if level and level > (UnitLevel("player") or 0) then return false end
+    -- (QuestieDB keeps a group apart from a single; one of either is enough)
     local before = QuestField(questID, "preQuestSingle")
+    if not (type(before) == "table" and #before > 0) then before = QuestField(questID, "preQuestGroup") end
     if type(before) == "table" and #before > 0 then
         for _, id in ipairs(before) do
             if Completed(id) then return true end
@@ -330,64 +367,151 @@ local function Available(questID)
 end
 
 -- An NPC's ID by its name (a quest's objective gives only names): the first
--- of that name with a look (WorldData.lua's displays), else the first;
--- indexed once first asked
-local npcByName
+-- of that name with a look (the portraits), else the first
 function GD.NpcByName(name)
-    if not npcByName then
-        npcByName = {}
-        local data = IF.WorldData or {}
-        local looks = data.displays or {}
-        for id, row in pairs(data.npcs or {}) do
-            local npc = row:match("^([^|]+)")
-            local had = npc and npcByName[npc]
-            if npc and (not had or (looks[id] and not looks[had]) or (not looks[had] and id < had)
-                or (looks[id] and looks[had] and id < had)) then
-                npcByName[npc] = id
-            end
-        end
+    local Q = GD.Q()
+    local ok, ids = pcall(Q and Q.Npc.IdsByName, name)
+    if not (ok and ids) then return nil end
+    for _, id in ipairs(ids) do
+        if GD.Display(id) then return id end
     end
-    return npcByName[name]
+    return ids[1]
 end
 
--- A quest's items (the ones it needs: our copy's items' related quests,
--- filled out from the quests' objectives), indexed once first asked ->
+-- A quest's items (the ones it needs: the items' related quests and the
+-- links from the quests' objectives), indexed once first asked ->
 -- { itemID } or nil
 local questItems
 function GD.QuestItems(questID)
     if not questItems then
         questItems = {}
-        local items = IF.WorldData and IF.WorldData.items or {}
-        -- (an item row: NPC drops|object drops|item drops|vendors|quest
-        -- rewards|starts quest|related quests)
-        for itemID, row in pairs(items) do
-            local related = row:match("^[^|]*|[^|]*|[^|]*|[^|]*|[^|]*|[^|]*|([^|]*)")
-            for id in (related or ""):gmatch("%d+") do
-                id = tonumber(id)
+        local done = {}
+        local function add(itemID, related)
+            done[itemID] = true
+            for _, id in ipairs(Union(related or {}, Links().item[itemID] or {}) or {}) do
                 questItems[id] = questItems[id] or {}
                 table.insert(questItems[id], itemID)
             end
         end
+        GD.Each("Item", { "relatedQuests" }, function(itemID, f) add(itemID, f.relatedQuests) end)
+        for itemID in pairs(Links().item) do
+            if not done[itemID] then add(itemID) end
+        end
     end
     return questItems[questID]
+end
+
+-- The quests the NPCs of that name have in map ("starts" or "ends" of
+-- Links), those that pass test, each once
+local function NpcQuestsBy(name, map, test)
+    local Q = GD.Q()
+    local ok, npcs = pcall(Q and Q.Npc.IdsByName, name)
+    local ids, seen = {}, {}
+    for _, npc in ipairs(ok and npcs or {}) do
+        for _, id in ipairs(Links()[map][npc] or {}) do
+            if not seen[id] and test(id) then
+                seen[id] = true
+                ids[#ids + 1] = id
+            end
+        end
+    end
+    return ids
 end
 
 -- "end": an NPC a quest in the log is handed in to; "start": one with a
 -- quest the character can take; nil: neither (or an NPC not known). And
 -- those quests' IDs
 function GD.QuestNpc(name)
-    local q = NpcQuests()[name]
-    if not q then return nil end
-    local ids = {}
-    for _, id in ipairs(q.ends) do
-        if InLog(id) then ids[#ids + 1] = id end
-    end
+    local ids = NpcQuestsBy(name, "ends", InLog)
     if #ids > 0 then return "end", ids end
-    for _, id in ipairs(q.starts) do
-        if Available(id) then ids[#ids + 1] = id end
-    end
+    ids = NpcQuestsBy(name, "starts", Available)
     if #ids > 0 then return "start", ids end
     return nil
+end
+
+---------------------------------------------------------------------------
+-- Zones, English names, portraits and trainers
+---------------------------------------------------------------------------
+-- One of the library's zone tables ("areaIdToUiMapId") with its override
+-- on top; the library keeps them as Lua source strings
+function GD.ZoneTable(name)
+    local out = {}
+    local Q = GD.Q()
+    local ok, zdb = pcall(function() return Q and Q.Support.Get("ZoneDB") end)
+    if not (ok and zdb and zdb.private) then return out end
+    for _, key in ipairs({ name, name .. "Override" }) do
+        local src = zdb.private[key]
+        local loaded, t = pcall(function()
+            if type(src) == "string" then return assert(loadstring(src))() end
+            return src
+        end)
+        for k, v in pairs(loaded and type(t) == "table" and t or {}) do out[k] = v end
+    end
+    return out
+end
+
+-- An entity's name as the data has it in English (the shown one follows
+-- the client's language)
+function GD.EnglishName(entity, id)
+    if entity.GetRaw then
+        local ok, v = pcall(entity.GetRaw, id, "name")
+        if ok and v and v ~= "" then return v end
+    end
+    return GD.Field(entity, id, "name")
+end
+
+-- A creature's display id for its portrait (WorldData.lua's, cMaNGOS's)
+function GD.Display(npcID)
+    local looks = IF.WorldData and IF.WorldData.displays
+    return looks and looks[npcID] or nil
+end
+
+-- The NPCs that teach a recipe (a list of IDs), and true when the recipe
+-- comes with its profession (skill: any of the profession's trainers)
+function GD.Trainers(spell, skill)
+    local data = IF.WorldData
+    if not (data and data.trainerSets) then return {} end
+    local set = data.trainers[spell]
+    local starter = set == nil and data.starters and data.starters[spell] ~= nil
+    if starter then set = skill and data.professionTrainers[skill] end
+    local ids = {}
+    for id in (set and data.trainerSets[set] or ""):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
+    return ids, starter
+end
+
+-- The spells (recipes) an NPC teaches, or nil: the ones it teaches itself and
+-- the ones that come with its profession (starters)
+local taught
+function GD.TaughtBy(npcID)
+    local data, recipes = IF.WorldData, IF.RecipeData and IF.RecipeData.recipes
+    if not (data and data.trainerSets and recipes) then return nil end
+    if not taught then
+        taught = {}
+        local inSet = {}
+        for set, list in ipairs(data.trainerSets) do
+            inSet[set] = {}
+            for id in list:gmatch("%d+") do inSet[set][#inSet[set] + 1] = tonumber(id) end
+        end
+        local function add(set, spell)
+            for _, npc in ipairs(inSet[set] or {}) do
+                taught[npc] = taught[npc] or {}
+                table.insert(taught[npc], spell)
+            end
+        end
+        for spell, set in pairs(data.trainers) do add(set, spell) end
+        for spell, row in pairs(recipes) do
+            if data.starters and data.starters[spell] and data.professionTrainers[row[1]] then
+                add(data.professionTrainers[row[1]], spell)
+            end
+        end
+    end
+    return taught[npcID]
+end
+
+-- The skill rank and the level a trainer asks for a recipe; nil: not known
+function GD.TrainerAsks(spell)
+    local data = IF.WorldData
+    return data and data.trainerSkill and data.trainerSkill[spell], data and data.trainerLevel and data.trainerLevel[spell]
 end
 
 ---------------------------------------------------------------------------
@@ -468,30 +592,29 @@ function GD.Recipes()
 end
 
 ---------------------------------------------------------------------------
--- Rare creatures (rank 4 rare, 2 rare elite), by the map their spawns are on (our data:
--- WorldData.lua): [uiMapID] = { { id, name, lo, hi, elite, points = { { x, y } } } },
--- built once
+-- Rare creatures (rank 4 rare, 2 rare elite), by the map their spawns are on:
+-- [uiMapID] = { { id, name, lo, hi, elite, points = { { x, y } } } }, built once
 ---------------------------------------------------------------------------
 local rares
 function GD.Rares()
     if rares then return rares end
     rares = {}
-    local data = IF.WorldData
-    local toUi = data and data.areaToUi or {}
-    for id, row in pairs(data and data.npcs or {}) do
-        local n = DECODE.npcs(SplitRow(row))
-        if n.rank == 2 or n.rank == 4 then
-            for area, points in pairs(n.spawns or {}) do
-                local map = toUi[area]
-                -- (instances: -1, -1)
-                if map and map ~= 0 and points[1] and points[1][1] >= 0 then
-                    rares[map] = rares[map] or {}
-                    table.insert(rares[map], { id = id, name = n.name, lo = n.minLevel, hi = n.maxLevel or n.minLevel,
-                        elite = n.rank == 2, points = points })
-                end
+    local Q = GD.Q()
+    if not Q then return rares end
+    local toUi = GD.ZoneTable("areaIdToUiMapId")
+    GD.Each("Npc", { "rank" }, function(id, r)
+        if r.rank ~= 2 and r.rank ~= 4 then return end
+        local n = GD.Fields(Q.Npc, id, { "name", "minLevel", "maxLevel", "spawns" })
+        for area, points in pairs(n and n.spawns or {}) do
+            local map = toUi[area]
+            -- (instances: -1, -1)
+            if type(map) == "number" and map ~= 0 and points[1] and points[1][1] >= 0 then
+                rares[map] = rares[map] or {}
+                table.insert(rares[map], { id = id, name = n.name, lo = n.minLevel, hi = n.maxLevel or n.minLevel,
+                    elite = r.rank == 2, points = points })
             end
         end
-    end
+    end)
     return rares
 end
 
