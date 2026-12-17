@@ -252,7 +252,7 @@ end
 
 -- The rank of a spell card that is bound ("Rank 2"), or nil
 local function BoundRank(e, map)
-    if not (e and e.ranks) then return nil end
+    if not (e and e.ranks and #e.ranks > 1) then return nil end
     for i, r in ipairs(e.ranks) do
         local pinned = IF.Actions.PinnedRank(r.id)
         if (map["spell:" .. r.id] or {})[1] or KeyOfAction("spell:" .. r.id)
@@ -824,14 +824,23 @@ local function HeldAs(spec, action)
     return action
 end
 
--- The presses an action is on (a pinned rank: its crossbar presses too; a plain spell
+-- Is this the ID of the highest rank known of its spell
+local function IsTopRank(id)
+    for _, spell in ipairs(IF.GetSpellbookSpells()) do
+        if spell.spellID == id then return true end
+    end
+    return false
+end
+
+-- The presses an action is on (a pinned rank: its crossbar presses too, unless it is the
+-- top rank, which a crossbar slot cannot tell from "Highest"; a plain spell
 -- on an override press means "Highest" and stays out)
 local function PressesHolding(action)
     local map = ActionPresses()
     local list = {}
     for _, press in ipairs(map[action] or {}) do list[#list + 1] = press end
     local plain = (action:gsub(":rank$", ""))
-    if plain ~= action then
+    if plain ~= action and not IsTopRank(tonumber(plain:match("^spell:(%d+)$"))) then
         for _, press in ipairs(map[plain] or {}) do
             if IF.Native.SlotOf(press) then list[#list + 1] = press end
         end

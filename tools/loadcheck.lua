@@ -4060,6 +4060,42 @@ local CHECKS = {
         if not ok then error(e, 0) end
         assert(left3 == nil and left4 == nil, "Triangle left a rank on a press: " .. tostring(left3) .. " / " .. tostring(left4))
     end },
+    -- (S-191: a spell with one known rank: its card finds the pinned key and press another character made, Triangle frees them)
+    { name = "bind editor: a spell with one known rank finds its pinned form", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local P, AC, O = IF and IF.Binds and IF.Binds.Editor, IF and IF.Actions, IF and IF.Override
+        if not (P and AC and AC.PinnedRank and AC.CATALOG and O) then return end
+        local KeyOf = Up(P.Unbind, "KeyOf", 0)
+        local BoundRank
+        for _, fn in pairs(P) do
+            if type(fn) == "function" then BoundRank = BoundRank or Up(fn, "BoundRank", 3) end
+        end
+        assert(KeyOf and BoundRank, "KeyOf / BoundRank not reached")
+        local book, entry = IF.GetSpellbookSpells, P.Entry
+        local keys, settings = O.KeySettings(), O.Settings()
+        local ok, e = pcall(function()
+            IF.GetSpellbookSpells = function()
+                return { { name = "Heal", tab = "General", icon = 1, spellID = 1, ranks = { { id = 1, rank = "Rank 1" } } } }
+            end
+            local card
+            for _, entry in ipairs(AC.CATALOG[1].entries()) do
+                if entry.action == "spell:1" then card = entry end
+            end
+            assert(card, "the spell has no card")
+            keys["F9"] = AC.PinnedRank(1)
+            assert(KeyOf(card) == "F9", "a key on the pinned form isn't found for a spell with one rank")
+            assert(BoundRank(card, { [AC.PinnedRank(1)] = { "PAD4" } }) == nil, "a spell with one rank has no 'Rank 1'")
+            settings["PAD4"] = AC.PinnedRank(1)
+            P.Entry = function() return card end
+            P:Unbind()
+            assert(settings["PAD4"] == nil, "Triangle left the press on the pinned form: " .. tostring(settings["PAD4"]))
+            P:Unbind("key")
+            assert(keys["F9"] == nil, "Triangle left the key on the pinned form")
+        end)
+        IF.GetSpellbookSpells, P.Entry = book, entry
+        keys["F9"], settings["PAD4"] = nil, nil
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: the rank picked in the list is pinned in the action bound; Highest is not)
     { name = "bind editor: only a picked rank is pinned", fn = function()
         local IF = rawget(_G, "ImprovedForever")
@@ -4407,7 +4443,7 @@ local CHECKS = {
         local held = {}
         local saved = { N.SlotOf, N.Get, N.Set, N.Clear, O.Get, O.Set, B.All, B.Conflicts, B.Take, IF.InCombat,
             menu.Toast, menu.Render, P.picker }
-        local toast
+        local toast, book
         local ok, err = pcall(function()
             N.SlotOf = function(spec) return crossbar[spec] and 1 or nil end
             N.Get = function(spec) return held[spec] end
@@ -4437,7 +4473,19 @@ local CHECKS = {
             P:BindAction(e, "PAD4")
             assert(held.PAD3 == "spell:1", "Highest on an override press must stay")
             assert(held.XBAR2 == nil and held.PAD4 == pinned, "the pinned rank didn't move to the override press")
+            -- (S-191: the pinned top rank cannot be told from Highest on a crossbar slot: that press stays)
+            book = IF.GetSpellbookSpells
+            local top = 1
+            IF.GetSpellbookSpells = function() return { { spellID = top, ranks = { { id = 1 }, { id = 2 } } } } end
+            held = { XBAR1 = "spell:1" }
+            P:BindAction(e, "PAD4")
+            assert(held.XBAR1 == "spell:1" and held.PAD4 == pinned, "Highest on the bar was cleared by the top rank elsewhere")
+            top = 2
+            held = { XBAR1 = "spell:1" }
+            P:BindAction(e, "PAD4")
+            assert(held.XBAR1 == nil and held.PAD4 == pinned, "a pinned lower rank must move off the crossbar press")
         end)
+        if book then IF.GetSpellbookSpells = book end
         N.SlotOf, N.Get, N.Set, N.Clear, O.Get, O.Set, B.All, B.Conflicts, B.Take, IF.InCombat,
             menu.Toast, menu.Render, P.picker = unpack(saved, 1, 13)
         if not ok then error(err, 0) end

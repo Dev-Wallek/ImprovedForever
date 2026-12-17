@@ -478,7 +478,7 @@ local function SpellEntries()
                 lastTab = spell.tab
             end
             entries[#entries + 1] = { action = "spell:" .. spell.spellID, name = spell.name, icon = spell.icon,
-                ranks = #spell.ranks > 1 and spell.ranks or nil }
+                ranks = spell.ranks }
         end
     end
     return entries
