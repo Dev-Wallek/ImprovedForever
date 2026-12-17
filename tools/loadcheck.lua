@@ -4096,6 +4096,41 @@ local CHECKS = {
         keys["F9"], settings["PAD4"] = nil, nil
         if not ok then error(e, 0) end
     end },
+    -- (S-191: a key tile dragged to another key keeps the picked rank, the cursor holding the spell only)
+    { name = "key tile drag keeps the pinned rank", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local AC, O, GB = IF and IF.Actions, IF and IF.Override, IF and IF.Interface and IF.Interface.GamepadBar
+        local Drop = GB and GB.Apply and Up(GB.Apply, "KeyDrop", 8)
+        local DragOff = GB and GB.Apply and Up(GB.Apply, "KeyDragOff", 8)
+        if not (AC and AC.PinnedRank and O and O.SetKey and Drop and DragOff and IF.Binds and IF.Binds.KEY_GROUPS) then return end
+        local first, second = IF.Binds.KEY_GROUPS[1][1], IF.Binds.KEY_GROUPS[1][2]
+        local cursor
+        local pickup, clear, combat = C_Spell.PickupSpell, rawget(_G, "ClearCursor"), IF.InCombat
+        local getCursor = rawget(_G, "GetCursorInfo")
+        local keys = O.KeySettings()
+        local ok, e = pcall(function()
+            _G.GetCursorInfo = function() if cursor then return unpack(cursor) end end
+            C_Spell.PickupSpell = function(id) cursor = { "spell", 0, "spell", id }; fire("CURSOR_CHANGED") end
+            _G.ClearCursor = function() cursor = nil; fire("CURSOR_CHANGED") end
+            IF.InCombat = function() return false end
+            keys[first] = AC.PinnedRank(1)
+            DragOff(1)
+            assert(keys[first] == nil, "the key tile's key is not free after the drag (is a modifier held?)")
+            assert(AC.FromCursor() == "spell:1", "the plain answer must stay plain: " .. tostring(AC.FromCursor()))
+            assert(AC.FromCursor(true) == AC.PinnedRank(1), "the dragged rank is lost: " .. tostring(AC.FromCursor(true)))
+            Drop(2)
+            assert(keys[second] == AC.PinnedRank(1), "the dropped key lost its rank: " .. tostring(keys[second]))
+            -- (a rank picked up and let go, the same spell picked up from the book: plain)
+            AC.Pickup(AC.PinnedRank(1))
+            assert(AC.FromCursor(true) == AC.PinnedRank(1), "a picked up rank answers pinned")
+            _G.ClearCursor()
+            C_Spell.PickupSpell(1)
+            assert(AC.FromCursor(true) == "spell:1", "a later plain pickup answered pinned: " .. tostring(AC.FromCursor(true)))
+        end)
+        C_Spell.PickupSpell, _G.ClearCursor, _G.GetCursorInfo, IF.InCombat = pickup, clear, getCursor, combat
+        keys[first], keys[second] = nil, nil
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: the rank picked in the list is pinned in the action bound; Highest is not)
     { name = "bind editor: only a picked rank is pinned", fn = function()
         local IF = rawget(_G, "ImprovedForever")

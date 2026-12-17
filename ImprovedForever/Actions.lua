@@ -223,7 +223,7 @@ end
 
 -- Holds something (not "none")
 -- The action the cursor holds (a spell, item or macro picked up), or nil
-function AC.FromCursor()
+local function PlainFromCursor()
     local kind, a, _, d = GetCursorInfo()
     if kind == "spell" then
         local id = d or a
@@ -236,8 +236,25 @@ function AC.FromCursor()
     end
 end
 
+-- The cursor holds a spell, not its rank: a pinned rank picked up is kept here, with the
+-- plain action the cursor answered right after, for as long as it still answers it
+local pickedRank, pickedPlain
+local cursorEvents = CreateFrame("Frame")
+cursorEvents:RegisterEvent("CURSOR_CHANGED")
+cursorEvents:SetScript("OnEvent", function()
+    if pickedRank and PlainFromCursor() ~= pickedPlain then pickedRank, pickedPlain = nil, nil end
+end)
+
+-- ranked: a pinned rank picked up and still on the cursor answers pinned (the plain spell without it)
+function AC.FromCursor(ranked)
+    local action = PlainFromCursor()
+    if ranked and pickedRank and action == pickedPlain then return pickedRank end
+    return action
+end
+
 -- An action picked up onto the cursor (one a slot can't give: a window, an emote: nothing)
 function AC.Pickup(action)
+    pickedRank, pickedPlain = nil, nil
     local kind, value = (action or ""):match("^(%a+):(.+)$")
     if kind == "spell" then
         local pickup = (C_Spell and C_Spell.PickupSpell) or PickupSpell
@@ -248,6 +265,8 @@ function AC.Pickup(action)
     elseif kind == "macro" then
         PickupMacro(value)
     end
+    -- (after the pickup: CURSOR_CHANGED comes during it, while the old pin would still be judged)
+    if action and action:match("^spell:%d+:rank$") then pickedRank, pickedPlain = action, PlainFromCursor() end
 end
 
 function AC.IsBound(key)

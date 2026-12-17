@@ -1585,7 +1585,7 @@ end
 -- combat.
 local function KeyDrop(i)
     local spec = KeySpec(i)
-    local action = IF.Actions.FromCursor()
+    local action = IF.Actions.FromCursor(true)
     if not (spec and action) or IF.InCombat() then return end
     local had = IF.Override.KeyAction(spec)
     IF.Override.SetKey(spec, action)
