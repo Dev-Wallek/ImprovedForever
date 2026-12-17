@@ -263,14 +263,15 @@ local function BoundRank(e, map)
 end
 
 -- A card's keyboard / mouse press: a binding's, an action's key; or nil
-local function KeyOf(e)
+-- (exact: a rank pinned on a key is skipped unless it is the card's own action)
+local function KeyOf(e, exact)
     if not e then return nil end
     if e.def then return B.KeyBind(e.def) end
     for key, action in pairs(IF.Override.KeySettings()) do
         if action == e.action then return key end
         if e.ranks then
             for _, r in ipairs(e.ranks) do
-                if action == "spell:" .. r.id or action == IF.Actions.PinnedRank(r.id) then return key end
+                if action == "spell:" .. r.id or (not exact and action == IF.Actions.PinnedRank(r.id)) then return key end
             end
         end
     end
@@ -1267,8 +1268,8 @@ function P:BindKey(e, spec, confirmed)
     if IF.InCombat() then return menu.Toast("Not in combat", true) end
     local O = IF.Override
     local text = B.KeyText(spec)
-    -- (an action's key by its exact action: a rank pinned on another key stays)
-    local from = e.def and KeyOf(e) or KeyOfAction(e.action)
+    -- (a rank pinned on another key stays; any plain rank of the spell moves)
+    local from = KeyOf(e, true)
     if from == spec then return menu.Toast((e.name or "") .. " is on " .. text .. " already") end
     local names = {}
     for _, def in ipairs(B.KeyBound(spec)) do

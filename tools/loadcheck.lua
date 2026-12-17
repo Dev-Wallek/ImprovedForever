@@ -4179,6 +4179,25 @@ local CHECKS = {
         keys[k1], keys[k2] = nil, nil
         if not ok then error(e, 0) end
     end },
+    -- (a key holding the plain form of an older rank of the card's spell is moved)
+    { name = "bind editor: BindKey moves a key holding an older plain rank", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local P, O = IF and IF.Binds and IF.Binds.Editor, IF and IF.Override
+        if not (P and P.BindKey and O and O.SetKey and IF.Binds.KEY_GROUPS) then return end
+        local k1, k2 = IF.Binds.KEY_GROUPS[1][1], IF.Binds.KEY_GROUPS[1][2]
+        local keys, combat, confirm = O.KeySettings(), IF.InCombat, P.Confirm
+        local ok, e = pcall(function()
+            IF.InCombat = function() return false end
+            P.Confirm = function() error("asked") end
+            keys[k1], keys[k2] = "spell:1", nil
+            P:BindKey({ name = "Heal", action = "spell:2", ranks = { { id = 1, rank = "Rank 1" }, { id = 2, rank = "Rank 2" } } }, k2)
+            assert(keys[k1] == nil, "old key kept: " .. tostring(keys[k1]) .. " and " .. tostring(keys[k2]))
+            assert(keys[k2] == "spell:2", "the new key is not spell:2: " .. tostring(keys[k2]))
+        end)
+        IF.InCombat, P.Confirm = combat, confirm
+        keys[k1], keys[k2] = nil, nil
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: a burst of slot events re-applies the overrides once, and only when the wand or Square attack reads them)
     { name = "wand shoot: slot events gathered into one Apply", fn = function()
         local IF = rawget(_G, "ImprovedForever")
