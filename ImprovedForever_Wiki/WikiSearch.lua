@@ -147,7 +147,9 @@ local function Index()
         add({ kind = "object", id = id, name = f.name }, f.zoneID)
     end)
     GD.Each("Quest", { "name", "questLevel", "zoneOrSort" }, function(id, f)
-        add({ kind = "quest", id = id, name = f.name, lo = f.questLevel, hi = f.questLevel },
+        -- (-1: a quest of the player's level)
+        local level = (f.questLevel or 0) > 0 and f.questLevel or nil
+        add({ kind = "quest", id = id, name = f.name, lo = level, hi = level },
             (f.questLevel or "") .. "|" .. (f.zoneOrSort or ""))
     end)
     return index
