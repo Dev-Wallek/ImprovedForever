@@ -18,14 +18,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ADDON = "ImprovedForever"
 
 
-def toc_field(name, folder=ADDON):
-    toc = (ROOT / folder / f"{folder}.toc").read_text(encoding="utf-8")
-    match = re.search(rf"^## {re.escape(name)}:\s*(.+?)\s*$", toc, re.M)
-    return match and match.group(1)
-
-
 def version(folder=ADDON):
-    return toc_field("Version", folder)
+    toc = (ROOT / folder / f"{folder}.toc").read_text(encoding="utf-8")
+    match = re.search(r"^## Version:\s*(.+?)\s*$", toc, re.M)
+    return match and match.group(1)
 
 
 def module_versions():

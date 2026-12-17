@@ -1267,7 +1267,9 @@ function P:BindKey(e, spec, confirmed)
     if IF.InCombat() then return menu.Toast("Not in combat", true) end
     local O = IF.Override
     local text = B.KeyText(spec)
-    if KeyOf(e) == spec then return menu.Toast((e.name or "") .. " is on " .. text .. " already") end
+    -- (an action's key by its exact action: a rank pinned on another key stays)
+    local from = e.def and KeyOf(e) or KeyOfAction(e.action)
+    if from == spec then return menu.Toast((e.name or "") .. " is on " .. text .. " already") end
     local names = {}
     for _, def in ipairs(B.KeyBound(spec)) do
         if not (e.def and def.id == e.def.id) then names[#names + 1] = def.label end
@@ -1278,7 +1280,6 @@ function P:BindKey(e, spec, confirmed)
         return self:Confirm(text .. " runs |cffffffff" .. table.concat(names, ", ") .. "|r.\nReplace it with |cffffffff"
             .. (e.name or "") .. "|r?", function() P:BindKey(e, spec, true) end)
     end
-    local from = KeyOf(e)
     if e.def then
         B.SetKey(e.def.id, spec)
     else

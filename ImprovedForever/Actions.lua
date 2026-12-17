@@ -248,7 +248,7 @@ end)
 -- ranked: a pinned rank picked up and still on the cursor answers pinned (the plain spell without it)
 function AC.FromCursor(ranked)
     local action = PlainFromCursor()
-    if ranked and pickedRank and action == pickedPlain then return pickedRank end
+    if ranked and action and action == pickedPlain then return pickedRank end
     return action
 end
 

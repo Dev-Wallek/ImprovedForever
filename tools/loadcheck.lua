@@ -4126,6 +4126,11 @@ local CHECKS = {
             _G.ClearCursor()
             C_Spell.PickupSpell(1)
             assert(AC.FromCursor(true) == "spell:1", "a later plain pickup answered pinned: " .. tostring(AC.FromCursor(true)))
+            -- (a pickup that leaves the cursor empty, a spell this character doesn't know: no pin)
+            _G.ClearCursor()
+            C_Spell.PickupSpell = function() end
+            AC.Pickup(AC.PinnedRank(1))
+            assert(AC.FromCursor(true) == nil, "an empty cursor answered pinned: " .. tostring(AC.FromCursor(true)))
         end)
         C_Spell.PickupSpell, _G.ClearCursor, _G.GetCursorInfo, IF.InCombat = pickup, clear, getCursor, combat
         keys[first], keys[second] = nil, nil
@@ -4153,6 +4158,25 @@ local CHECKS = {
             assert(bound == AC.PinnedRank(1), "Rank 1 picked must be pinned: " .. tostring(bound))
         end)
         P.Entry, P.BindEntry, P.rankSel = entry, bindEntry, nil
+        if not ok then error(e, 0) end
+    end },
+    -- (a card with one known rank moved to another key leaves a pin of that rank on a third key)
+    { name = "bind editor: BindKey keeps a pinned rank on another key", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local P, AC, O = IF and IF.Binds and IF.Binds.Editor, IF and IF.Actions, IF and IF.Override
+        if not (P and P.BindKey and AC and AC.PinnedRank and O and O.SetKey and IF.Binds.KEY_GROUPS) then return end
+        local k1, k2 = IF.Binds.KEY_GROUPS[1][1], IF.Binds.KEY_GROUPS[1][2]
+        local keys, combat, confirm = O.KeySettings(), IF.InCombat, P.Confirm
+        local ok, e = pcall(function()
+            IF.InCombat = function() return false end
+            P.Confirm = function() error("asked") end
+            keys[k1], keys[k2] = AC.PinnedRank(1), nil
+            P:BindKey({ name = "Heal", action = "spell:1", ranks = { { id = 1, rank = "Rank 1" } } }, k2)
+            assert(keys[k1] == AC.PinnedRank(1), "the pinned key was cleared: " .. tostring(keys[k1]))
+            assert(keys[k2] == "spell:1", "the plain spell is not on the key: " .. tostring(keys[k2]))
+        end)
+        IF.InCombat, P.Confirm = combat, confirm
+        keys[k1], keys[k2] = nil, nil
         if not ok then error(e, 0) end
     end },
     -- (S-191: a burst of slot events re-applies the overrides once, and only when the wand or Square attack reads them)
