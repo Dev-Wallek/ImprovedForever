@@ -67,8 +67,7 @@ local function MacroBody(slot, id, subtype)
 end
 
 -- Slot and macro events come once per slot, in bursts: only when a setting
--- here reads them, and one Apply for all of a frame's. A crossbar page change
--- re-targets the buttons the layers copy from, so it comes here too
+-- here reads them, and one Apply for all of a frame's
 local apply = IF.Gathered(function() IF.Override.Apply() end)
 local function Regather()
     if not IF.db then return end
@@ -76,30 +75,23 @@ local function Regather()
     apply()
 end
 
-local pageHooked
-local function HookPages()
-    local main = _G.GamepadMainActionBarFrame
-    local unit = main and main.PageUnit
-    if pageHooked or not (unit and unit.SetCurrentPage) then return end
-    pageHooked = true
-    hooksecurefunc(unit, "SetCurrentPage", Regather)
-end
-
+-- A layer: the game's button, the click on it, and the macro text of each
+-- page's action slot of that button (false: no macro there, so the click).
+-- The press picks by the button's own ID, the slot of the page shown, so a
+-- page change in combat needs no Apply
 local function LayerMacro(layer)
-    HookPages()
     local button = GameButton(layer)
-    if not button then return nil end
-    local slot = tonumber(button.action or button:GetAttribute("action"))
-    if slot and slot > 0 then
+    local name = button and button:GetName()
+    if not name then return nil end
+    local macros = {}
+    local unit = button.GetGamepadPageUnitSlotID and button:GetGamepadPageUnitSlotID()
+    for _, slot in ipairs(unit and IF.Native.PageSlots(unit) or {}) do
         local kind, id, subtype = GetActionInfo(slot)
-        if kind == "macro" then
-            -- /click from a macro cannot launch another macro.
-            local body = MacroBody(slot, id, subtype)
-            if body and body ~= "" then return body end
-        end
+        -- /click from a macro cannot launch another macro.
+        local body = kind == "macro" and MacroBody(slot, id, subtype)
+        macros[slot] = body and body ~= "" and body or false
     end
-    local name = button:GetName()
-    return name and ("/click " .. name .. " LeftButton true") or nil
+    return { button = button, click = "/click " .. name .. " LeftButton true", macros = macros }
 end
 
 -- The macros Square runs, or nil: off, no wand, Shoot not learned or the

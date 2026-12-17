@@ -120,6 +120,19 @@ local function Storage(spec)
     return Util().GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID(PageUnit():GetCurrentPage(), slot)
 end
 
+-- The action slots a page unit slot has on every standard page (page 1, 2...
+-- until the game knows none); empty without the crossbar
+function N.PageSlots(slot)
+    local list, util = {}, Util()
+    if not util then return list end
+    for page = 1, 20 do
+        local storage = util.GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID(page, slot)
+        if not storage then break end
+        list[#list + 1] = storage
+    end
+    return list
+end
+
 ---------------------------------------------------------------------------
 -- Our macros: "IF:<name>"; charDB.nativeMacros = { [name] = action } says
 -- what each stands for (a wheel: "wheel:<key>")

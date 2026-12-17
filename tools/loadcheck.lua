@@ -4109,6 +4109,94 @@ local CHECKS = {
         IF.db.wandShoot, IF.db.squareAttack = shoot, square
         if not ok then error(e, 0) end
     end },
+    -- (S-191: the wand's layer keys run the macro of the page shown, chosen at the press by the game's button ID)
+    { name = "wand shoot: a press runs what the page shown holds", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local O, W = IF and IF.Override, IF and IF.WandShoot
+        local SecureButton = O and O.Apply and Up(O.Apply, "SecureButton", 0)
+        if not (SecureButton and W and W.Macro and IF.Native and IF.Binds) then return end
+        local names = { "GamepadMainActionBarFrame", "GamepadActionBarBindingUtil", "GetActionInfo", "GetActionText",
+            "GetNumMacros", "GetMacroInfo", "GetGamePadState", "SecureHandlerWrapScript", "SecureHandlerSetFrameRef" }
+        local saved = {}
+        for _, k in ipairs(names) do saved[k] = rawget(_G, k) end
+        local gamePad, kb, ib, apply = C_GamePad, IF.Binds.KeyOf, IF.Binds.InGame, IF.Binds.PadOverrides
+        local combat, square = IF.InCombat, IF.db.squareAttack
+        local ok, e = pcall(function()
+            local snippet, refs, pad3 = nil, {}, nil
+            local id, held = 15, true
+            -- (pages 1-3 of unit slot 5 are slots 15, 25, 35)
+            local info = { [15] = { "macro", 1, "" }, [25] = { "macro", 2, "" }, [35] = { "spell", 77, "spell" } }
+            local texts = { [15] = "M1", [25] = "M2" }
+            local macros = { { "M1", 1, "/m1" }, { "M2", 2, "/m2" } }
+            local function Button(n) return { GetName = function() return n end, GetID = function() return id end,
+                GetGamepadPageUnitSlotID = function() return 5 end } end
+            local function Bar(n) return { Right = { ActionButton1 = Button(n) } } end
+            _G.GamepadMainActionBarFrame = { PageUnit = { actionBars = { topBar = Bar("Top"), leftBar = Bar("LeftBtn"),
+                rightBar = Bar("RightBtn"), bottomBar = Bar("BottomBtn") } } }
+            _G.GamepadActionBarBindingUtil = { GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID = function(page, unit)
+                return page <= 3 and page * 10 + unit or nil end }
+            _G.GetActionInfo = function(slot) if info[slot] then return unpack(info[slot]) end end
+            _G.GetActionText = function(slot) return texts[slot] end
+            _G.GetNumMacros = function() return #macros, 0 end
+            _G.GetMacroInfo = function(i) if macros[i] then return unpack(macros[i], 1, 3) end end
+            _G.GetGamePadState = function() return { buttons = { held } } end
+            _G.SecureHandlerWrapScript = function(_, _, _, body) snippet = snippet or body end
+            _G.SecureHandlerSetFrameRef = function(f, name, ref) refs[name] = ref; if name ~= "window" then pad3 = f end end
+            C_GamePad = { ButtonBindingToIndex = function(b) return b == "PADLTRIGGER" and 0 or 1 end }
+            IF.Binds.KeyOf = function(spec) return spec == "PAD3" and "PAD3" or nil end
+            IF.Binds.InGame, IF.Binds.PadOverrides = function() return true end, function() return true end
+            IF.InCombat = function() return false end
+            IF.db.squareAttack = true
+            SecureButton("S191SNIPPET")
+            assert(snippet, "the button's OnClick snippet was not captured")
+
+            -- W.Macro: a slot with a macro, with a spell, two macros of one name
+            local _, layers = W.Macro()
+            local lt = layers.LT
+            assert(lt.macros[15] == "/m1" and lt.macros[25] == "/m2", "a slot with a macro gives its text")
+            assert(lt.macros[35] == false, "a slot with a spell gives no text, so /click")
+            assert(lt.click == "/click LeftBtn LeftButton true", "the click: " .. tostring(lt.click))
+            info[15], texts[15], macros = { "macro", 2, "spell" }, "Dup", { { "Dup", 1, "/a" }, { "Dup", 2, "/b" } }
+            local _, l2 = W.Macro()
+            assert(l2.LT.macros[15] == false, "two macros of one name, the slot a spell's ID: no text")
+            info[15], texts[15], macros = { "macro", 1, "" }, "M1", { { "M1", 1, "/m1" }, { "M2", 2, "/m2" } }
+
+            -- the press: only the button's ID changes, no Apply in between
+            O.Apply()
+            local b = pad3
+            assert(b, "Apply bound no wand button")
+            local self = { GetAttribute = function(_, k) return b:GetAttribute(k) end,
+                SetAttribute = function(_, k, v) b:SetAttribute(k, v) end,
+                GetFrameRef = function(_, n) return refs[n] end }
+            local function Press()
+                b:SetAttribute("macrotext", nil)
+                local fn = assert(loadstring(snippet))
+                -- (the secure environment: self and down are its globals)
+                setfenv(fn, setmetatable({ self = self, down = b:GetAttribute("ic-down"),
+                    GetGamePadState = _G.GetGamePadState }, { __index = _G }))
+                fn()
+                return b:GetAttribute("macrotext")
+            end
+            id = 15
+            assert(Press() == "/m1", "page 1 runs its macro: " .. tostring(Press()))
+            id = 25
+            assert(Press() == "/m2", "page 2 runs its macro: " .. tostring(Press()))
+            id = 35
+            assert(Press() == "/click LeftBtn LeftButton true", "page 3 (a spell) clicks the button: " .. tostring(Press()))
+            held = false
+            assert(Press() == "/startattack [@target,harm,nodead]", "no trigger held: the single press's text")
+            held = true
+            -- a slot that lost its macro leaves no old text
+            id, info[15] = 15, { "spell", 5, "spell" }
+            O.Apply()
+            assert(b:GetAttribute("ic-macro-LT-15") == nil, "an old macro text stayed")
+            assert(Press() == "/click LeftBtn LeftButton true", "a slot without a macro clicks: " .. tostring(Press()))
+        end)
+        for _, k in ipairs(names) do _G[k] = saved[k] end
+        C_GamePad, IF.Binds.KeyOf, IF.Binds.InGame, IF.Binds.PadOverrides = gamePad, kb, ib, apply
+        IF.InCombat, IF.db.squareAttack = combat, square
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: a secret cooldown in combat never reaches SetCooldown; a spell's goes through its duration object)
     { name = "wheel: secret cooldowns", fn = function()
         local IF = rawget(_G, "ImprovedForever")

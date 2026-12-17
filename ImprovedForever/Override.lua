@@ -151,6 +151,10 @@ local function SecureButton(key)
             local layer = ((lt and pad[lt]) and "LT" or "") .. ((rt and pad[rt]) and "RT" or "")
             local held = layer ~= "" and self:GetAttribute("ic-layer-" .. layer)
             if held then
+                -- the macro of the page shown: the game's button holds its action slot as its ID
+                local ref = self:GetFrameRef("layer-" .. layer)
+                local id = ref and ref:GetID()
+                held = id and self:GetAttribute("ic-macro-" .. layer .. "-" .. id) or held
                 self:SetAttribute("macrotext", held)
                 return
             end
@@ -258,7 +262,17 @@ function O.Apply()
         b:SetAttribute("ic-double", nil)
         b:SetAttribute("ic-lt", PadIndex("PADLTRIGGER"))
         b:SetAttribute("ic-rt", PadIndex("PADRTRIGGER"))
-        for _, layer in ipairs({ "LT", "RT", "LTRT" }) do b:SetAttribute("ic-layer-" .. layer, layers[layer]) end
+        for _, layer in ipairs({ "LT", "RT", "LTRT" }) do
+            local l = layers[layer]
+            b:SetAttribute("ic-layer-" .. layer, l and l.click)
+            if l then
+                SecureHandlerSetFrameRef(b, "layer-" .. layer, l.button)
+                for slot, body in pairs(l.macros) do
+                    -- (no macro: nil, so an old text never stays)
+                    b:SetAttribute("ic-macro-" .. layer .. "-" .. slot, body or nil)
+                end
+            end
+        end
         IF.WandShoot.Bind(square, b:GetName())
     end
 end
