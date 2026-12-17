@@ -600,7 +600,8 @@ local function DoPost(e)
     if not StillThere(e) or IF.InCombat() then return end
     local duration, qty, price = P.duration, P.qty, P.price
     if not UnderVendor(e) then return Send(e, duration, qty, price) end
-    IF.AuctionConfirm.Show({
+    local question
+    question = {
         title = "Below the vendor price", over = BY.window,
         icon = e.icon, count = qty, name = e.name or "item", quality = e.quality,
         sub = "|cffff7a5cA vendor pays " .. A.Money(e.vendor) .. " each for this|r",
@@ -608,8 +609,9 @@ local function DoPost(e)
         total = { "Sell it for less than a vendor?", A.Money(price * qty) },
         accept = "Post anyway",
         onAccept = function()
-            -- (a double press: the second tap comes before the question could be read, so it stays up)
-            if GetTime() - postedAt < POST_GAP then return DoPost(e) end
+            -- (a double press: the second tap comes before the question could be read, so the same question
+            -- is shown again, with what the first press read: P may have changed since)
+            if GetTime() - postedAt < POST_GAP then return IF.AuctionConfirm.Show(question) end
             local now = Current(e, qty)
             if now then
                 postedAt = GetTime()
@@ -620,7 +622,8 @@ local function DoPost(e)
             BY.Render()
         end,
         onCancel = function() BY.Render() end,
-    })
+    }
+    IF.AuctionConfirm.Show(question)
 end
 
 -- R2 + Cross (or a click on the box): posted, at a price looked up or set by

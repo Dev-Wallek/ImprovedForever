@@ -3771,6 +3771,31 @@ local CHECKS = {
             BY.Press("A")
             assert(sent == n + 1, "A after the gap didn't send")
             C.Cancel()
+            -- (S-193: the entry changes while the question is open: the second tap shows the same question, posts nothing)
+            AH.PostCommodity = function(_, duration, qty, price) posts[#posts + 1] = { duration, qty, price } end
+            ST.SetDuration(1)
+            ST.SetAmount("all")
+            ST.Typed(1)
+            local m = #posts
+            now = now + 1
+            ST.Press("A")
+            asked("no question for the changed-entry check")
+            local totalValue, receiptLines = Up(C.Show, "totalValue", 0), Up(C.Show, "receiptLines", 0)
+            local function shown()
+                return receiptLines[1].value:GetText() .. "|" .. receiptLines[2].value:GetText() .. "|" .. totalValue:GetText()
+            end
+            local before = shown()
+            assert(before:find(A.Money(1), 1, true) and before:find(A.Money(12), 1, true), "unexpected question: " .. before)
+            ST.Typed(200)
+            ST.SetAmount("one")
+            ST.SetDuration(2)
+            now = now + 0.2
+            BY.Press("A")
+            assert(#posts == m and C.IsShown(), "the second tap posted or dropped the question")
+            assert(shown() == before, "the question changed with the entry: " .. shown() .. " vs " .. before)
+            now = now + 1
+            BY.Press("A")
+            assert(#posts == m + 1 and posts[#posts][1] == 1 and posts[#posts][2] == 12 and posts[#posts][3] == 1, "the accept didn't post the first press's values")
             -- (a press 0.2 s after an accepted question isn't taken: it would sell the next item)
             local m = #posts
             now = now + 0.2
