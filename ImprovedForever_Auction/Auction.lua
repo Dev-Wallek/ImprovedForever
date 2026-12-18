@@ -44,8 +44,6 @@ local DEFAULTS = {
     share = 25,            -- "sells better here": by this many percent over a vendor's pay
     minGain = 100,         -- and by at least this much (copper)
     bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under now or the usual price
-    bargainCut = 0,        -- Bargains' "now": listings this many percent or more under the rest's median
-                           -- left out of it (0: those A.Market's statistical cut leaves out)
     belowMin = 0,          -- Buy's Below vendor price: gaining this much copper or more (A.VendorGain)
     belowPct = 0,          -- and each listing returning this many percent of its price or more (A.UnderVendor)
     keepDays = 30,         -- days of prices kept
@@ -58,6 +56,7 @@ function A.Settings()
     db.buyLog = nil   -- (a buying probe's, since removed)
     db.auction = db.auction or {}
     local settings = db.auction
+    settings.bargainCut = nil
     for k, v in pairs(DEFAULTS) do
         if settings[k] == nil then settings[k] = v end
     end
@@ -451,22 +450,16 @@ local function Median(list, total)
 end
 
 -- now, the first listing the cut keeps (its index), the units, few.
--- cutShare: step 1 cuts units this share or more under the median instead
-function A.Market(list, cutShare)
+function A.Market(list)
     local total = 0
     for _, l in ipairs(list) do total = total + l[2] end
     if #list < FEW_LISTINGS or total < FEW_UNITS then return list[1][1], 1, total, true end
     -- 1.
     local median = Median(list, total)
-    local under
-    if cutShare then
-        under = median * (1 - cutShare)
-    else
-        local off = {}
-        for i, l in ipairs(list) do off[i] = { math.abs(l[1] - median), l[2] } end
-        table.sort(off, function(a, b) return a[1] < b[1] end)
-        under = median - CUT_MADS * math.max(Median(off, total), median * MAD_MIN)
-    end
+    local off = {}
+    for i, l in ipairs(list) do off[i] = { math.abs(l[1] - median), l[2] } end
+    table.sort(off, function(a, b) return a[1] < b[1] end)
+    local under = median - CUT_MADS * math.max(Median(off, total), median * MAD_MIN)
     local kept, cut = 1, 0
     while kept <= #list and list[kept][1] < under do
         cut, kept = cut + list[kept][2], kept + 1
@@ -925,9 +918,8 @@ local function Bargain(itemID, list)
     table.sort(list, function(a, b) return a[1] < b[1] end)
     local usual, days = A.MarketPrice(itemID)
     if usual and days < BARGAIN_DAYS then usual = nil end
-    local cut = A.Settings().bargainCut
-    local now, kept, _, few = A.Market(list, cut > 0 and cut / 100 or nil)
-    local today = not few and (cut > 0 and A.Market(list) or now) or nil
+    local now, kept, _, few = A.Market(list)
+    local today = not few and now or nil
     local b = { usual = usual, now = not few and kept > 1 and now or nil, today = today, kept = list[kept][1], listings = {} }
     for _, l in ipairs(list) do
         if Against(b, l[1], BARGAIN_KEEP) then b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2] } end
@@ -952,7 +944,7 @@ local function Bargained(itemID)
     return b ~= NOT_LISTED and b or nil, b ~= NOT_LISTED
 end
 
--- The setting "Bargains: now without": every item's Bargain made again
+-- Every item's Bargain made again (after its prices changed)
 function A.BargainsChanged()
     wipe(bargained)
 end

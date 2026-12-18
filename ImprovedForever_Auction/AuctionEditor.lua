@@ -186,17 +186,6 @@ ITEMS[#ITEMS + 1] = Item({
 }))
 
 ITEMS[#ITEMS + 1] = Item({
-    key = "bargainCut", group = "bargains", label = "Bargains: now without",
-    tip = "What an item sells for \"now\" leaves out the odd few listed far under all the rest: those are"
-        .. " the bargains against it. \"Statistical\": far under by the spread of all its prices; a share:"
-        .. " that much or more under the middle price of all its listings (at most a fifth of its units).",
-}, Choice("bargainCut", "Bargains: now without", {
-    { 0, "Statistical" }, { 20, "20% under the rest" }, { 30, "30% under the rest" },
-    { 50, "50% under the rest" }, { 70, "70% under the rest" }, { 90, "90% under the rest" },
-    { 95, "95% under the rest" },
-}, A.BargainsChanged))
-
-ITEMS[#ITEMS + 1] = Item({
     key = "belowMin", group = "bargains", label = "Below vendor: at least",
     tip = "Buy's Below vendor price list: only what gains this much or more, bought and sold to a vendor."
         .. " Stackable items count every unit listed under a vendor's pay (with Affordable only, what your"

@@ -1541,10 +1541,6 @@ local CHECKS = {
         -- (close prices: 309 at 3 s are only 19% under the median, the market, not cut)
         now, kept = Now({ 300, 162 }, { 301, 147 }, { 339, 36 }, { 340, 81 }, { 369, 3190 })
         assert(kept == 1, "19% under the median cut: " .. kept)
-        -- (the cut as a share under the median: 600 is 40% under 1000, 900 only 10%)
-        local cheap = { { 600, 1 }, { 900, 1 }, { 1000, 4 }, { 1000, 4 }, { 1000, 4 } }
-        assert(select(2, A.Market(cheap, 0.3)) == 2, "40% under: not cut at a 30% share")
-        assert(select(2, A.Market(cheap, 0.5)) == 1, "40% under: cut at a 50% share")
         local few
         now, kept, _, few = Now({ 700, 5 }, { 900, 20 })
         assert(now == 700 and few, "few listed: the lowest")
@@ -1563,10 +1559,12 @@ local CHECKS = {
         -- (the usual price counts days with a price, not calendar days; a bargain is against the lowest
         -- of usual, now and today's now)
         local s = A.Settings()
-        local share, cutSetting, chart, market = s.bargainShare, s.bargainCut, s.chartDays, A.MarketPrice
+        s.bargainCut = 90
+        assert(A.Settings().bargainCut == nil, "an old save's bargainCut is dropped")
+        local share, chart, market =s.bargainShare, s.chartDays, A.MarketPrice
         local today, realMarket = A.Today(), A.Market
         local ok, err = pcall(function()
-            s.bargainShare, s.bargainCut, s.chartDays = 50, 90, 7
+            s.bargainShare, s.chartDays = 50, 7
             prices.items[-9] = { [today - 10] = "100:100:1", [today - 5] = "200:200:1", [today] = "300:300:1" }
             local usual, days = A.MarketPrice(-9)
             assert(usual == 200 and days == 3, "3 scan days over 10 calendar days: " .. tostring(usual) .. ", " .. tostring(days))
@@ -1587,10 +1585,7 @@ local CHECKS = {
             -- (today's now under the cut one: the limit follows it)
             A.BargainsChanged()
             A.MarketPrice = function() return nil end
-            A.Market = function(_, cutShare)
-                if cutShare then return 1000, 2, 100, false end
-                return 600, 1, 100, false
-            end
+            A.Market = function() return 600, 2, 100, false end
             s.bargainShare = 30
             prices.image = { at = 3, owners = {}, items = { [-12] = "0,1,0,100,3;0,99,0,99000,3" } }
             local limit = A.BargainLimit(-12)
@@ -1598,7 +1593,7 @@ local CHECKS = {
                 "the limit against today's now: " .. tostring(limit))
         end)
         A.Market = realMarket
-        s.bargainShare, s.bargainCut, s.chartDays, A.MarketPrice = share, cutSetting, chart, market
+        s.bargainShare, s.chartDays, A.MarketPrice = share, chart, market
         prices.items[-9], prices.image = nil, nil
         A.BargainsChanged()
         if not ok then error(err, 0) end
@@ -3964,7 +3959,7 @@ local CHECKS = {
                 seen = seen + #G:Fields()
                 page.Press("RB")
             end
-            assert(seen == 21, "settings not in a group: " .. seen .. " of 21 found")
+            assert(seen == 20, "settings not in a group: " .. seen .. " of 20 found")
             -- (Triangle: back to the default)
             s.undercut = "5%"
             page.Press("RB")
@@ -3983,7 +3978,7 @@ local CHECKS = {
             s.buy = true
             assert(#tab:Fields() == 2, "more than the switch and where the rest is")
             s.buy = false
-            assert(#tab:Fields() == 22, "with the window off not all of them: " .. #tab:Fields())
+            assert(#tab:Fields() == 21,"with the window off not all of them: " .. #tab:Fields())
         end)
         s.undercut, s.buy = undercut, buy
         page.Hide()
