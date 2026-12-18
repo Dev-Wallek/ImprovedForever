@@ -521,10 +521,12 @@ function A.History(itemID, days, house)
     return list
 end
 
--- Its usual price: the median of the days' "now" over the chart's days
+-- Its usual price: the median of "now" over its last `days` (default: the chart's) days with a price,
+-- however far back they lie within the kept days; and how many that were
 function A.MarketPrice(itemID, days, house)
     local values = {}
-    for _, d in ipairs(A.History(itemID, days, house)) do values[#values + 1] = d.now end
+    local history = A.History(itemID, A.Settings().keepDays, house)
+    for i = math.max(1, #history - (days or A.Settings().chartDays) + 1), #history do values[#values + 1] = history[i].now end
     if #values == 0 then return nil end
     table.sort(values)
     local mid = (#values + 1) / 2
@@ -896,7 +898,8 @@ end
 -- Bargains: listings well under what the item sells for. Against "now":
 -- the odd few A.Market leaves out, far under the rest (a first scan
 -- shows them); against its usual price: any, once that is known for
--- BARGAIN_DAYS days. Made from the image, the browse and searches, kept this session
+-- BARGAIN_DAYS scan days. Never against more than the lowest of usual, now and today's
+-- now (the standard cut), so a falling price is no bargain. Made from the image, the browse and searches, kept this session
 -- (Bargained): { usual, now, kept (the price the cut keeps from), listings
 -- BARGAIN_KEEP or more under either }, so A.Bargains can take any of the
 -- setting's shares. nil: none.
@@ -905,9 +908,16 @@ local BARGAIN_DAYS, BARGAIN_KEEP = 3, 0.2
 A.BARGAIN_DAYS = BARGAIN_DAYS
 
 -- What a price is a bargain against, share or more under it: ref, "now" / "usual"
+-- Against the lowest of usual, now and today's now (the standard cut): a falling price is no bargain.
+-- Without a usual price only a listing the cut left out counts.
+local function Ref(b)
+    local ref = math.min(b.usual or math.huge, b.now or math.huge, b.today or math.huge)
+    if ref < math.huge then return ref, ref == b.usual and "usual" or "now" end
+end
+
 local function Against(b, price, share)
-    if b.now and price < b.kept and price <= b.now * (1 - share) then return b.now, "now" end
-    if b.usual and price <= b.usual * (1 - share) then return b.usual, "usual" end
+    local ref, what = Ref(b)
+    if ref and (b.usual or (b.now and price < b.kept)) and price <= ref * (1 - share) then return ref, what end
 end
 
 local function Bargain(itemID, list)
@@ -916,7 +926,8 @@ local function Bargain(itemID, list)
     if usual and days < BARGAIN_DAYS then usual = nil end
     local cut = A.Settings().bargainCut
     local now, kept, _, few = A.Market(list, cut > 0 and cut / 100 or nil)
-    local b = { usual = usual, now = not few and kept > 1 and now or nil, kept = list[kept][1], listings = {} }
+    local today = not few and (cut > 0 and A.Market(list) or now) or nil
+    local b = { usual = usual, now = not few and kept > 1 and now or nil, today = today, kept = list[kept][1], listings = {} }
     for _, l in ipairs(list) do
         if Against(b, l[1], BARGAIN_KEEP) then b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2] } end
     end
@@ -935,6 +946,12 @@ local function Bargained(itemID)
         made[itemID] = list and #list > 0 and Bargain(itemID, list) or false
     end
     return made[itemID] or nil
+end
+
+-- Listed in the image, none of it a bargain: nothing is, whatever its usual price
+local function HasListings(itemID)
+    local list = Listings(itemID)
+    return list and #list > 0
 end
 
 -- The setting "Bargains: now without": every item's Bargain made again
@@ -990,6 +1007,7 @@ function A.BargainAgainst(itemID, price)
     local share = A.Settings().bargainShare / 100
     local b = Bargained(itemID)
     if b then return Against(b, price, share) end
+    if HasListings(itemID) then return end
     local usual, days = A.MarketPrice(itemID)
     if usual and days >= BARGAIN_DAYS then return Against({ usual = usual }, price, share) end
 end
@@ -998,13 +1016,14 @@ function A.BargainLimit(itemID)
     local keep = 1 - A.Settings().bargainShare / 100
     local b = Bargained(itemID)
     local usual = b and b.usual
-    if not b then
+    if not b and not HasListings(itemID) then
         local days
         usual, days = A.MarketPrice(itemID)
         if usual and days < BARGAIN_DAYS then usual = nil end
     end
-    local limit = math.max(usual and math.floor(usual * keep) or 0,
-        b and b.now and math.min(math.ceil(b.kept) - 1, math.floor(b.now * keep)) or 0)
+    local ref = Ref({ usual = usual, now = b and b.now, today = b and b.today })
+    local limit = ref and math.floor(ref * keep) or 0
+    if not usual then limit = b and b.now and math.min(math.ceil(b.kept) - 1, limit) or 0 end
     return limit > 0 and limit or nil
 end
 

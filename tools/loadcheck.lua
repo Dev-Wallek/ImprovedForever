@@ -1560,6 +1560,48 @@ local CHECKS = {
         local against = A.BargainAgainst(-8, 9000)
         prices.image = nil
         assert(against == nil, "one the cut keeps is no bargain against now")
+        -- (the usual price counts days with a price, not calendar days; a bargain is against the lowest
+        -- of usual, now and today's now)
+        local s = A.Settings()
+        local share, cutSetting, chart, market = s.bargainShare, s.bargainCut, s.chartDays, A.MarketPrice
+        local today, realMarket = A.Today(), A.Market
+        local ok, err = pcall(function()
+            s.bargainShare, s.bargainCut, s.chartDays = 50, 90, 7
+            prices.items[-9] = { [today - 10] = "100:100:1", [today - 5] = "200:200:1", [today] = "300:300:1" }
+            local usual, days = A.MarketPrice(-9)
+            assert(usual == 200 and days == 3, "3 scan days over 10 calendar days: " .. tostring(usual) .. ", " .. tostring(days))
+            prices.items[-9] = nil
+            -- (falling: the usual price 5207, all units cheap now)
+            A.MarketPrice = function() return 5207, 5 end
+            A.BargainsChanged()
+            prices.image = { at = 1, owners = {}, items = { [-10] = "0,123,0,24231,3;0,100,0,500000,3;0,100,0,530000,3" } }
+            assert(#A.Bargains() == 0, "a falling price is no bargain")
+            assert(A.BargainAgainst(-10, 197) == nil, "197 is not under 50% of the cheap units")
+            -- (a few cheap ones at a stable price)
+            A.BargainsChanged()
+            A.MarketPrice = function() return 223, 5 end
+            prices.image = { at = 2, owners = {}, items = { [-11] = "0,31,0,2635,3;0,3000,0,735000,3;0,300,0,75000,3" } }
+            local b = A.Bargains()
+            assert(#b == 1 and b[1].against == "usual" and b[1].ref == 223 and b[1].minPrice == 85,
+                "a few cheap against the usual price")
+            -- (today's now under the cut one: the limit follows it)
+            A.BargainsChanged()
+            A.MarketPrice = function() return nil end
+            A.Market = function(_, cutShare)
+                if cutShare then return 1000, 2, 100, false end
+                return 600, 1, 100, false
+            end
+            s.bargainShare = 30
+            prices.image = { at = 3, owners = {}, items = { [-12] = "0,1,0,100,3;0,99,0,99000,3" } }
+            local limit = A.BargainLimit(-12)
+            assert(limit == 420 and A.BargainAgainst(-12, 420) and not A.BargainAgainst(-12, 421),
+                "the limit against today's now: " .. tostring(limit))
+        end)
+        A.Market = realMarket
+        s.bargainShare, s.bargainCut, s.chartDays, A.MarketPrice = share, cutSetting, chart, market
+        prices.items[-9], prices.image = nil, nil
+        A.BargainsChanged()
+        if not ok then error(err, 0) end
     end },
     -- (prices kept under no realm name join the named realm's, house by house; a realm kept before
     -- the houses: into the player's faction's; a day is its last whole view)
@@ -1880,7 +1922,7 @@ local CHECKS = {
         GameTooltip.AddDoubleLine = function(_, left) lines[#lines + 1] = left end
         A.Store("H").items[999001] = { [A.Today()] = "150:150:5" }
         A.Store("A").items[999001] = { [A.Today()] = "300:300:5" }
-        A.Store("N").items[999001] = { [A.Today() - A.Settings().chartDays - 1] = "900:900:5" }
+        A.Store("N").items[999001] = { [A.Today() - A.Settings().keepDays - 1] = "900:900:5" }
         A.house = "H"
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
         local page = IF.Wiki and IF.Wiki.Page("item", 999001)

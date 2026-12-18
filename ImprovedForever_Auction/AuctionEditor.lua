@@ -129,7 +129,7 @@ local ITEMS = {
     })),
     Item({
         key = "chartDays", group = "sell", label = "Chart",
-        tip = "The days the price chart shows, and the usual price is taken over.",
+        tip = "The days the price chart shows; the usual price is taken over that many days with a price.",
     }, Choice("chartDays", "Chart", {
         { 7, "Last 7 days" }, { 14, "Last 14 days" }, { 30, "Last 30 days" },
     })),
@@ -138,7 +138,7 @@ local ITEMS = {
 ITEMS[#ITEMS + 1] = Item({
     key = "tooltip", group = "use", label = "Tooltips",
     tip = "Item tooltips show its auction prices; for a bag stack, the whole stack's, a single one's in brackets."
-        .. " Usually: its \"now\" over the chart's days, the middle one, in each auction house (Alliance, Horde,"
+        .. " Usually: its \"now\" over the chart's number of days with a price, the middle one, in each auction house (Alliance, Horde,"
         .. " Neutral), the one open or open last first; days old after it. Lately: how its price moved and how fast"
         .. " it sells there (from two full scans at most 8 hours apart: an auction gone before it could run out"
         .. " counts as bought, so cancels count too). None listed: no one offered it at the last look.",
@@ -178,7 +178,7 @@ ITEMS[#ITEMS + 1] = Item({
     key = "bargainShare", group = "bargains", label = "Bargains at",
     tip = "Buy's Bargains list, and the price badges in the other categories: what is listed this much or more"
         .. " under what the item sells for now (a few listed far under all the rest: \"now\") or usually"
-        .. " (known for " .. A.BARGAIN_DAYS .. " days at least: \"usual\"). A badge \"-40% now\" or"
+        .. " (known for " .. A.BARGAIN_DAYS .. " days with a price at least: \"usual\"); never against more than the lowest of these and today's. A badge \"-40% now\" or"
         .. " \"-40% usual\": that much under which of the two.",
 }, Choice("bargainShare", "Bargains at", {
     { 20, "20% under" }, { 30, "30% under" }, { 40, "40% under" }, { 50, "50% under" }, { 60, "60% under" },
