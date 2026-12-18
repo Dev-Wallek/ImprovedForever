@@ -1538,6 +1538,9 @@ local CHECKS = {
         now, kept = Now({ 1, 1 }, { 1, 2 }, { 10000, 9 })
         assert(now == 1 and kept == 1, "3 of 12 far under: the market")
         assert(Now({ 500, 4 }, { 500, 4 }, { 500, 4 }) == 500, "one price")
+        -- (close prices: 309 at 3 s are only 19% under the median, the market, not cut)
+        now, kept = Now({ 300, 162 }, { 301, 147 }, { 339, 36 }, { 340, 81 }, { 369, 3190 })
+        assert(kept == 1, "19% under the median cut: " .. kept)
         -- (the cut as a share under the median: 600 is 40% under 1000, 900 only 10%)
         local cheap = { { 600, 1 }, { 900, 1 }, { 1000, 4 }, { 1000, 4 }, { 1000, 4 } }
         assert(select(2, A.Market(cheap, 0.3)) == 2, "40% under: not cut at a 30% share")

@@ -425,7 +425,7 @@ end
 -- value with a robust cut ahead of it. The auction house shows only what
 -- is asked, so only the cheapest count:
 -- 1. Units far under the rest (under the median of all units less 3 MADs,
---    a MAD at least 5% of the median) go, while together under 20% of the
+--    a MAD at least 10% of the median: 30% under it at least) go, while together under 20% of the
 --    units; more of them, and they are the market.
 -- 2. Of the rest, the cheapest 30% of the units; once 15% are in, a step up
 --    of 20% or more ends it.
@@ -433,7 +433,7 @@ end
 --    rest's mean is it.
 -- Under 3 listings or 10 units: the lowest, "few".
 ---------------------------------------------------------------------------
-local CUT_MADS, CUT_SHARE, MAD_MIN = 3, 0.2, 0.05
+local CUT_MADS, CUT_SHARE, MAD_MIN = 3, 0.2, 0.1
 local WINDOW, WINDOW_FROM, STEP = 0.3, 0.15, 1.2
 local SPREAD = 1.5
 local FEW_LISTINGS, FEW_UNITS = 3, 10
