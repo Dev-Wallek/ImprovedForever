@@ -317,7 +317,7 @@ local function VendorBadge(result)
 end
 
 -- Well under what it sells for now or usually (the Bargains share or
--- more), as a badge: "-99% now" / "-45% usual"; nil: not
+-- more), as a badge: "-99% now" / "-45% usual" / "-30% trend"; nil: not
 local function BargainBadge(result)
     local price = result.minPrice
     if not (price and price > 0) then return nil end

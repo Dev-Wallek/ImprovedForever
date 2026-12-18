@@ -893,23 +893,60 @@ end
 -- Bargains: listings well under what the item sells for. Against "now":
 -- the odd few A.Market leaves out, far under the rest (a first scan
 -- shows them); against its usual price: any, once that is known for
--- BARGAIN_DAYS scan days. Never against more than the lowest of usual, now and today's
--- now (the standard cut), so a falling price is no bargain. Made from the image, the browse and searches, kept this session
--- (Bargained): { usual, now, today (now, the standard cut; nil when few), kept (the price the cut keeps from), listings
+-- BARGAIN_DAYS scan days. Never against more than the lowest of usual, now, today's
+-- now (the standard cut) and trend (the line through a falling price's scan days before today), so a falling price is no bargain. Made from the image, the browse and searches, kept this session
+-- (Bargained): { usual, trend (nil unless falling), now, today (now, the standard cut; nil when few), kept (the price the cut keeps from), listings
 -- BARGAIN_KEEP or more under either }, so A.Bargains can take any of the
 -- setting's shares. nil: none.
 -- (BARGAIN_KEEP: the smallest share Bargains at offers, AuctionEditor.lua)
 local BARGAIN_DAYS, BARGAIN_KEEP = 3, 0.2
 A.BARGAIN_DAYS = BARGAIN_DAYS
+local TREND_FIT_DAYS = 5
 
--- Against the lowest of usual, now and today's now (the standard cut): a falling price is no bargain.
--- Without a usual price only a listing the cut left out counts.
-local function Ref(b)
-    local ref = math.min(b.usual or math.huge, b.now or math.huge, b.today or math.huge)
-    if ref < math.huge then return ref, ref == b.usual and "usual" or "now" end
+-- The middle of a list of numbers (sorted in place)
+local function MedianOf(values)
+    table.sort(values)
+    local mid = (#values + 1) / 2
+    return (values[math.floor(mid)] + values[math.ceil(mid)]) / 2
 end
 
--- What a price is a bargain against, share or more under it: ref, "now" / "usual"
+-- Where a falling price lies at its last scan day before today: the robust line (Theil-Sen: the median
+-- slope of all pairs of days) through the chart's last such days' "now", in log space (a steady percent fall
+-- is one line). Today is left out, so a listing recorded as today's price cannot move it.
+-- nil: under TREND_FIT_DAYS such days, or not falling both by TREND_MIN percent along the line
+-- and by the last two days' median under the first two's.
+-- ponytail: all pairs, n <= chartDays (14 by default: 91); a single low day cannot pull the median slope
+local function Trend(itemID)
+    local today, days = Today(), {}
+    for _, h in ipairs(A.History(itemID, A.Settings().keepDays)) do
+        if h.day < today then days[#days + 1] = h end
+    end
+    local first = math.max(1, #days - A.Settings().chartDays + 1)
+    local n = #days - first + 1
+    if n < TREND_FIT_DAYS then return nil end
+    local xs, ys, slopes = {}, {}, {}
+    for i = first, #days do
+        xs[#xs + 1], ys[#ys + 1] = days[i].day, math.log(math.max(days[i].now, 1))
+    end
+    for i = 1, n do
+        for j = i + 1, n do slopes[#slopes + 1] = (ys[j] - ys[i]) / (xs[j] - xs[i]) end
+    end
+    local slope = MedianOf(slopes)
+    if 1 - math.exp(slope * (xs[n] - xs[1])) < TREND_MIN / 100 then return nil end
+    if MedianOf({ days[#days].now, days[#days - 1].now }) >= MedianOf({ days[first].now, days[first + 1].now }) then return nil end
+    local offsets = {}
+    for i = 1, n do offsets[i] = ys[i] - slope * xs[i] end
+    return math.floor(math.exp(MedianOf(offsets) + slope * xs[n]) + 0.5)
+end
+
+-- Against the lowest of usual, now, today's now (the standard cut) and trend (a falling price's line): a falling price is no bargain.
+-- Without a usual price only a listing the cut left out counts.
+local function Ref(b)
+    local ref = math.min(b.usual or math.huge, b.now or math.huge, b.today or math.huge, b.trend or math.huge)
+    if ref < math.huge then return ref, ref == b.trend and "trend" or ref == b.usual and "usual" or "now" end
+end
+
+-- What a price is a bargain against, share or more under it: ref, "now" / "usual" / "trend"
 local function Against(b, price, share)
     local ref, what = Ref(b)
     if ref and (b.usual or (b.now and price < b.kept)) and price <= ref * (1 - share) then return ref, what end
@@ -922,6 +959,8 @@ local function Bargain(itemID, list)
     local now, kept, _, few = A.Market(list)
     local today = not few and now or nil
     local b = { usual = usual, now = not few and kept > 1 and now or nil, today = today, kept = list[kept][1], listings = {} }
+    -- (the line only lowers the reference: asked only where the cheapest is a bargain without it)
+    if usual and list[1][1] <= Ref(b) * (1 - BARGAIN_KEEP) then b.trend = Trend(itemID) end
     for _, l in ipairs(list) do
         if Against(b, l[1], BARGAIN_KEEP) then b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2] } end
     end
@@ -993,14 +1032,14 @@ function A.BrowseHouse(results, all)
 end
 
 -- A price of the item against the last scan's bargains (else its usual
--- price): ref, "now" / "usual"; nil: no bargain at the setting's share
+-- price): ref, "now" / "usual" / "trend"; nil: no bargain at the setting's share
 function A.BargainAgainst(itemID, price)
     local share = A.Settings().bargainShare / 100
     local b, listed = Bargained(itemID)
     if b then return Against(b, price, share) end
     if listed then return end
     local usual, days = A.MarketPrice(itemID)
-    if usual and days >= BARGAIN_DAYS then return Against({ usual = usual }, price, share) end
+    if usual and days >= BARGAIN_DAYS then return Against({ usual = usual, trend = Trend(itemID) }, price, share) end
 end
 
 function A.BargainLimit(itemID)
@@ -1012,7 +1051,7 @@ function A.BargainLimit(itemID)
         usual, days = A.MarketPrice(itemID)
         if usual and days < BARGAIN_DAYS then usual = nil end
     end
-    local ref = Ref({ usual = usual, now = b and b.now, today = b and b.today })
+    local ref = Ref({ usual = usual, now = b and b.now, today = b and b.today, trend = usual and Trend(itemID) or nil })
     local limit = ref and math.floor(ref * keep) or 0
     if not usual then limit = b and b.now and math.min(math.ceil(b.kept) - 1, limit) or 0 end
     return limit > 0 and limit or nil

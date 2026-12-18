@@ -1609,9 +1609,69 @@ local CHECKS = {
             local limit = A.BargainLimit(-12)
             assert(limit == 420 and A.BargainAgainst(-12, 420) and not A.BargainAgainst(-12, 421),
                 "the limit against today's now: " .. tostring(limit))
+            -- (a falling price counts against its line through the scan days before today; the real market and history again)
+            A.Market, A.MarketPrice = realMarket, market
+            s.bargainShare, s.chartDays = 50, 14
+            -- values[i] on the day lastDay - (#values - i)
+            local function Seed(id, values, lastDay, todayValue)
+                local item = {}
+                for i, v in ipairs(values) do item[lastDay - (#values - i)] = v .. ":" .. v .. ":1" end
+                if todayValue then item[today] = todayValue .. ":" .. todayValue .. ":1" end
+                prices.items[id] = item
+            end
+            local function Bargains(id, price)
+                A.BargainsChanged()
+                prices.image = { at = id, owners = {}, items = { [id] = "0,1,0," .. price .. ",3" } }
+                return A.Bargains()
+            end
+            local fall = { 512, 384, 288, 216, 162, 122 }
+            -- falling evenly, the one listing on the line: no bargain (against usual it would be one)
+            Seed(-13, fall, today - 1)
+            assert(#Bargains(-13, 122) == 0 and A.BargainAgainst(-13, 122) == nil, "on the falling line: no bargain")
+            -- far under the line
+            local b = Bargains(-13, 50)
+            assert(#b == 1 and b[1].against == "trend" and b[1].ref == 121, "under the line: a bargain against trend, ref " .. tostring(b[1] and b[1].ref))
+            local lim = A.BargainLimit(-13)
+            assert(lim == 60 and A.BargainAgainst(-13, 60) and not A.BargainAgainst(-13, 61), "limit at the line: " .. tostring(lim))
+            -- stable price, one cheap listing
+            Seed(-14, { 300, 300, 300, 300, 300, 300 }, today - 1)
+            b = Bargains(-14, 100)
+            assert(#b == 1 and b[1].against == "usual" and b[1].ref == 300, "stable: against usual")
+            -- 3 and 4 days, the low on the last: no line
+            for _, vals in ipairs({ { 300, 300, 100 }, { 300, 300, 300, 100 } }) do
+                Seed(-15, vals, today - 1)
+                b = Bargains(-15, 40)
+                assert(#b == 1 and b[1].against ~= "trend", "under 5 days: no line")
+            end
+            -- 4 days before today and a low today: no line, usual
+            Seed(-16, { 300, 300, 290, 300 }, today - 1, 100)
+            b = Bargains(-16, 100)
+            local usual = A.MarketPrice(-16)
+            assert(#b == 1 and b[1].against == "usual" and b[1].ref == usual, "a low today: usual")
+            -- the offer itself recorded as today's price leaves the line unchanged
+            Seed(-17, fall, today - 1)
+            local without = Bargains(-17, 50)[1].ref
+            Seed(-17, fall, today - 1, 50)
+            b = Bargains(-17, 50)
+            assert(#b == 1 and b[1].against == "trend" and b[1].ref == without, "today's price leaves the line: " .. tostring(b[1] and b[1].ref))
+            -- flat with noise: no line
+            Seed(-18, { 300, 310, 295, 305, 300, 298 }, today - 1)
+            b = Bargains(-18, 100)
+            assert(#b == 1 and b[1].against == "usual", "noise: no line")
+            -- falling by the line but the last two days back up over the first two: no line
+            Seed(-20, { 300, 300, 250, 200, 150, 100, 100, 300, 300 }, today - 1)
+            b = Bargains(-20, 40)
+            assert(#b == 1 and b[1].against == "usual", "rising at the end: no line")
+            -- a slight steady fall (2% a day): a line, the cheapest on it is no bargain
+            local slight = {}
+            for i = 1, 6 do slight[i] = math.floor(400 * 0.98 ^ (i - 1) + 0.5) end
+            Seed(-19, slight, today - 1)
+            assert(#Bargains(-19, slight[6]) == 0, "a slight fall: on the line is no bargain")
+            for id = -20, -13 do prices.items[id] = nil end
         end)
         A.Market = realMarket
         s.bargainShare, s.chartDays, A.MarketPrice = share, chart, market
+        for id = -20, -13 do prices.items[id] = nil end
         prices.items[-9], prices.image = nil, nil
         A.BargainsChanged()
         if not ok then error(err, 0) end
