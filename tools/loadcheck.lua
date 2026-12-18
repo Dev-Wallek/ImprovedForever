@@ -1614,7 +1614,10 @@ local CHECKS = {
             assert(#b == 1 and b[1].against == "usual" and b[1].ref == 223, "stable: a bargain")
             Listed(-16, { 1000, 800 }, 100, 500)
             assert(A.BargainLimit(-16) == nil, "two days: no usual price, no trend")
-            prices.items[-13], prices.items[-14], prices.items[-15], prices.items[-16] = nil, nil, nil, nil
+            Listed(-17, { 300, 100, 290 }, 190, 300)
+            b = A.Bargains()
+            assert(#b == 1 and b[1].ref == 290, "stable with one bad day: the usual price stays the ref")
+            prices.items[-13], prices.items[-14], prices.items[-15], prices.items[-16], prices.items[-17] = nil, nil, nil, nil, nil
         end)
         A.Market = realMarket
         s.bargainShare, s.chartDays, A.MarketPrice = share, chart, market

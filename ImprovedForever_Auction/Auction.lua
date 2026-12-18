@@ -909,13 +909,15 @@ A.BARGAIN_DAYS = BARGAIN_DAYS
 local function Trend(itemID)
     local history = A.History(itemID, A.Settings().keepDays)
     local n, sx, sy, sxx, sxy = 0, 0, 0, 0, 0
-    for i = math.max(1, #history - A.Settings().chartDays + 1), #history do
+    local first = math.max(1, #history - A.Settings().chartDays + 1)
+    for i = first, #history do
         local x, y = history[i].day, math.log(math.max(history[i].now, 1))
         n, sx, sy, sxx, sxy = n + 1, sx + x, sy + y, sxx + x * x, sxy + x * y
     end
     if n < BARGAIN_DAYS then return nil end
     local slope = (n * sxy - sx * sy) / (n * sxx - sx * sx)
-    if slope >= 0 then return nil end
+    -- A noisy stable item has a near-flat negative slope: only a fall of TREND_MIN % or more from the window's start to today counts
+    if 1 - math.exp(slope * (Today() - history[first].day)) < TREND_MIN / 100 then return nil end
     return math.floor(math.exp((sy - slope * sx) / n + slope * Today()) + 0.5)
 end
 
