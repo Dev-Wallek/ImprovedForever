@@ -3,7 +3,6 @@ window of ours put on a press), in the module icons' style
 (make_module_icons.py: line_icon's render_solid, cream shapes, green
 accents, holes cut). A function that opens a module's panel keeps that
 module's icon (Journal, the Improved Forever panel, Destroy's bin).
-  ic_fn_bagsort   a backpack, green sort arrows (up / down) beside it
   ic_fn_junkmark  a bag slot, a green junk coin stamped on its corner
   ic_fn_peekmap   a folded map, a green eye over it (see-through)
   ic_fn_reload    two arrows chasing round a circle, one green
@@ -54,25 +53,6 @@ def arrow_arc(d, cx, cy, r, a0, a1, width, head):
 
 
 def make():
-    # Bag clean-up: a backpack (a flap and a pocket cut), sort arrows
-    # (green) up and down beside it
-    bag, db = new()
-    rounded(db, 14, 30, 82, 112, 16)
-    icon.arc(db, 48, 32, 14, 180, 360, 6)
-    cuts, dc = new()
-    icon.stroke(dc, [(18, 58), (78, 58)], 5)
-    rounded(dc, 30, 74, 66, 98, 6)
-    pocket, dp = new()
-    rounded(dp, 35, 79, 61, 93, 3)
-    cuts = icon.cut(cuts, pocket)
-    bag = icon.cut(bag, cuts)
-    arrows, da = new()
-    icon.stroke(da, [(100, 34), (100, 70)], 7)
-    icon.polygon(da, [(88, 44), (100, 24), (112, 44)])
-    icon.stroke(da, [(100, 76), (100, 104)], 7)
-    icon.polygon(da, [(88, 96), (100, 116), (112, 96)])
-    save("ic_fn_bagsort", [(bag, GOLD), (arrows, GREEN)])
-
     # Mark Junk: a bag slot (its middle cut), a junk coin (green, a ring
     # cut in it) stamped on its lower right corner
     slot, ds = new()

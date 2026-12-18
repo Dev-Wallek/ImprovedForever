@@ -4,9 +4,9 @@ the controller button glyphs used when the client has no atlas for one.
 
   ic_box3 / ic_box4            rounded fills (32 px, corners of 6 / 8 texels)
   ic_box3_line2 / ic_box4_line1 / ic_box4_line2   their edges
-  ic_btn_normal / hover / active, ic_select        128 x 32 nine-slices
-  ic_diamond, ic_tri, ic_dot, ic_chip              marks
-  ic_slot, ic_disc, ic_hatch, ic_ring_dash, ic_slot_glow   the round slot
+  ic_select                    the selection, a 128 x 32 nine-slice
+  ic_tri, ic_dot, ic_chip      marks
+  ic_disc, ic_ring_dash, ic_slot_glow   the round slot's parts
   ic_g_<a|b|x|y|lb|rb|lt|rt|ls|rs|dpad|dpad_lr|dpad_up>    button glyphs
   ic_area                      a map area (the Wiki's): a soft fill, a lit rim
   ic_frame_glow, ic_round_glow a glow outside a frame's edge (a 64 x 64
@@ -50,20 +50,8 @@ def boxes():
         done(img, 32, 32, name)
 
 
-# Buttons and the selection: 128 x 32 ---------------------------------------
-def buttons():
-    looks = {
-        "ic_btn_normal": ((22, 17, 12, 235), (96, 74, 46, 255)),
-        "ic_btn_hover": ((40, 31, 20, 240), (150, 116, 64, 255)),
-        "ic_btn_active": ((58, 42, 16, 245), (242, 196, 60, 255)),
-    }
-    for name, (fill, edge) in looks.items():
-        img = big(128, 32)
-        d = ImageDraw.Draw(img)
-        rr(d, (1, 1, 127, 31), 6, fill=fill, outline=edge, width=2 * SS)
-        # a faint light along the top
-        rr(d, (3, 3, 125, 12), 4, fill=(255, 255, 255, 14))
-        done(img, 128, 32, name)
+# The selection: 128 x 32 ---------------------------------------------------
+def selection():
     img = big(128, 32)
     d = ImageDraw.Draw(img)
     rr(d, (1, 1, 127, 31), 9, fill=(242, 196, 60, 40), outline=(255, 210, 74, 255), width=2 * SS)
@@ -73,10 +61,6 @@ def buttons():
 
 # Marks ---------------------------------------------------------------------
 def marks():
-    img = big(16, 16)
-    ImageDraw.Draw(img).polygon([(8 * SS, 0), (16 * SS, 8 * SS), (8 * SS, 16 * SS), (0, 8 * SS)],
-                                fill=(255, 255, 255, 255))
-    done(img, 16, 16, "ic_diamond")
     img = big(16, 16)
     ImageDraw.Draw(img).polygon([(1 * SS, 4 * SS), (15 * SS, 4 * SS), (8 * SS, 13 * SS)], fill=(255, 255, 255, 255))
     done(img, 16, 16, "ic_tri")
@@ -88,26 +72,12 @@ def marks():
     done(img, 64, 64, "ic_chip")
 
 
-# The round slot --------------------------------------------------------------
+# The round slot's parts ------------------------------------------------------
 def slot():
-    img = big(64, 64)
-    d = ImageDraw.Draw(img)
-    d.ellipse((2 * SS, 2 * SS, 62 * SS, 62 * SS), fill=(14, 10, 7, 230), outline=(122, 93, 54, 255), width=3 * SS)
-    d.ellipse((7 * SS, 7 * SS, 57 * SS, 57 * SS), outline=(44, 32, 20, 255), width=1 * SS)
-    done(img, 64, 64, "ic_slot")
     img = big(128, 128)
     d = ImageDraw.Draw(img)
     d.ellipse((2 * SS, 2 * SS, 126 * SS, 126 * SS), fill=(30, 20, 12, 200), outline=(90, 70, 45, 255), width=4 * SS)
     done(img, 128, 128, "ic_disc")
-    # Stripes inside a circle (a slot turned off)
-    img = big(64, 64)
-    d = ImageDraw.Draw(img)
-    for k in range(-64, 128, 10):
-        d.line([(k * SS, 64 * SS), ((k + 64) * SS, 0)], fill=(255, 255, 255, 120), width=3 * SS)
-    mask = big(64, 64)
-    ImageDraw.Draw(mask).ellipse((2 * SS, 2 * SS, 62 * SS, 62 * SS), fill=(255, 255, 255, 255))
-    img.putalpha(Image.composite(img.split()[3], Image.new("L", img.size, 0), mask.split()[3]))
-    done(img, 64, 64, "ic_hatch")
     # A dashed ring
     img = big(64, 64)
     d = ImageDraw.Draw(img)
@@ -220,7 +190,7 @@ def area():
 if __name__ == "__main__":
     area()
     boxes()
-    buttons()
+    selection()
     marks()
     slot()
     frame_glow()
