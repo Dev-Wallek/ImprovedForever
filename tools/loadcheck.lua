@@ -1648,6 +1648,10 @@ local CHECKS = {
             b = Bargains(-16, 100)
             local usual = A.MarketPrice(-16)
             assert(#b == 1 and b[1].against == "usual" and b[1].ref == usual, "a low today: usual")
+            -- 5 days before today, the last one low: one low day is no fall, usual
+            Seed(-21, { 300, 300, 290, 300, 100 }, today - 1)
+            b = Bargains(-21, 100)
+            assert(#b == 1 and b[1].against == "usual", "a low yesterday: usual, " .. tostring(b[1] and b[1].against))
             -- the offer itself recorded as today's price leaves the line unchanged
             Seed(-17, fall, today - 1)
             local without = Bargains(-17, 50)[1].ref

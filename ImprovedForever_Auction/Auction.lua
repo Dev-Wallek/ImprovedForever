@@ -934,7 +934,8 @@ local function Trend(itemID)
     end
     local slope = MedianOf(slopes)
     if 1 - math.exp(slope * (xs[n] - xs[1])) < TREND_MIN / 100 then return nil end
-    if MedianOf({ days[#days].now, days[#days - 1].now }) >= MedianOf({ days[first].now, days[first + 1].now }) then return nil end
+    -- (falling only when both last days are under the first two: one low day is no fall)
+    if math.max(days[#days].now, days[#days - 1].now) >= MedianOf({ days[first].now, days[first + 1].now }) then return nil end
     local offsets = {}
     for i = 1, n do offsets[i] = ys[i] - slope * xs[i] end
     return math.floor(math.exp(MedianOf(offsets) + slope * xs[n]) + 0.5)

@@ -178,8 +178,8 @@ ITEMS[#ITEMS + 1] = Item({
     key = "bargainShare", group = "bargains", label = "Bargains at",
     tip = "Buy's Bargains list, and the price badges in the other categories: what is listed this much or more"
         .. " under what the item sells for now (a few listed far under all the rest: \"now\") or usually"
-        .. " (known for " .. A.BARGAIN_DAYS .. " days with a price at least: \"usual\"); never against more than the lowest of these and today's; a price falling over the scan days before today (5 at least) counts against its line through them (\"trend\"). A badge \"-40% now\" or"
-        .. " \"-40% usual\": that much under which of the two.",
+        .. " (known for " .. A.BARGAIN_DAYS .. " days with a price at least: \"usual\"); never against more than the lowest of these and today's; a price falling over the scan days before today (5 at least) counts against its line through them (\"trend\"). A badge \"-40% now\","
+        .. " \"-40% usual\" or \"-40% trend\": that much under which of the three.",
 }, Choice("bargainShare", "Bargains at", {
     { 20, "20% under" }, { 30, "30% under" }, { 40, "40% under" }, { 50, "50% under" }, { 60, "60% under" },
     { 70, "70% under" }, { 80, "80% under" }, { 90, "90% under" }, { 95, "95% under" },
