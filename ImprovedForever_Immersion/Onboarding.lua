@@ -54,8 +54,7 @@ local PAGES = {
     },
     {
         name = "Action bar", icon = SPELLS[1], example = "diamonds",
-        lines = { "Your gamepad bar, bottom right: its spells as diamonds, with their cooldowns.",
-            "Tiles can be squares or circles instead." },
+        lines = { "Your gamepad bar, bottom right: its spells as diamonds, with their cooldowns." },
     },
     {
         name = "Cast bar", icon = "Interface\\Icons\\Spell_Fire_FlameBolt", example = "cast",
@@ -283,8 +282,6 @@ Example("diamonds", function(f)
         b:EnableMouse(false)
         GB.Mirror(b, GB.StandIn(SPELLS[i], nil, nil, nil))
     end
-    local t = Label(f, "Tiles: diamonds, squares or circles (Immersion settings)", 11, 0.7, 0.7, 0.7)
-    t:SetPoint("BOTTOM", 0, 10)
 end)
 
 -- Pet and party cards, real ones

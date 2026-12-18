@@ -123,7 +123,6 @@ local DEFAULTS = {
     dialogStopVoice = true, -- closing an NPC dialog stops the voice still speaking (off: it finishes)
     xp = true,          -- the experience as a ring round the player frame
     pad = true,         -- the gamepad bar as Hogwarts Legacy's spell diamonds, bottom right
-    padStyle = "diamond", -- its tiles: "diamond", "square" (rows and columns) or "circle" (GamepadBar.lua)
     padX = 0, padY = 0, padScale = 100, -- the action bar's place (px right, px up) and size (%)
     hideAuraTip = true, -- on the pad, the game's own buff tooltip (shown by itself) drawn at 0 (Tooltip.lua)
     auraNotice = true,  -- a buff or debuff you gain announced as a card left of your character (AuraNotice.lua)
@@ -222,6 +221,7 @@ function IN.Settings()
     settings.chat, settings.auras, settings.camp = nil, nil, nil
     settings.auctionScene = nil      -- (the auction house scene is gone: its classic window only)
     db.timelineBar = nil
+    settings.padStyle = nil          -- (the square and circle tiles are gone: diamonds only)
     db.hudLog = nil
     -- (the breath probes' logs)
     db.breathLog, db.waterLog = nil, nil

@@ -29,8 +29,6 @@ local function QuestChoices(list)
     return options
 end
 
-local STYLE_NAMES = { diamond = "Diamonds", square = "Squares", circle = "Circles" }
-
 local WIDTH_ORDER = { "off", "16:9", "21:9" }
 local WIDTH_NAMES = { off = "Full screen", ["16:9"] = "16:9", ["21:9"] = "21:9" }
 
@@ -421,22 +419,6 @@ local ITEMS = {
         key = "pad", group = "bottom", section = "Action bar", label = "Action bar",
         tip = "The gamepad bar as spell tiles bottom right. Off, the game's own gamepad bar shows.",
     }, Toggle("pad", "Action bar", ApplyBottom)),
-    Item({
-        key = "padStyle", group = "bottom", section = "Action bar", label = "Action bar style",
-        tip = "The shape of the action bar's tiles (and the party spells' and cast bar's): Diamonds, Squares or "
-            .. "Circles.",
-        value = function() return IN.Settings().padStyle end,
-        text = function() return STYLE_NAMES[IN.Settings().padStyle] or "" end,
-        options = function()
-            local list = {}
-            for _, key in ipairs(IN.GamepadBar.STYLE_ORDER) do list[#list + 1] = { action = key, name = STYLE_NAMES[key] } end
-            return list
-        end,
-        choose = function(action)
-            IN.Settings().padStyle = action
-            IN.GamepadBar.Apply()
-        end,
-    }),
     WithReset(Slide("padX", "bottom", "Action bar", "Action bar: right", "Moves the action bar to the right (left with a minus), "
         .. "in pixels. Out of combat only.", -900, 300, 10, nil, function() IN.GamepadBar.Reanchor() end)),
     Slide("padY", "bottom", "Action bar", "Action bar: up", "Moves the action bar up (down with a minus), in pixels. "

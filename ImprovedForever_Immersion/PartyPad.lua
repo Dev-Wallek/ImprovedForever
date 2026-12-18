@@ -259,7 +259,7 @@ local SIZE = (CARD_H / 2 - TILE_GAP / ROOT2) / (VISIBLE / ROOT2 + VISIBLE / 2 * 
 local GLYPH = 14
 local GB = IN.GamepadBar
 local D = GB.Dims(SIZE, GLYPH)
--- (its sizes the spell diamonds' style's: read as they are, GB.OnStyle)
+-- (its sizes are the spell diamonds')
 local function Width() return D.width end
 local function Spread() return D.spread end
 -- (each tile's glyph hangs MARGIN past its point: counted in its width)
@@ -486,7 +486,7 @@ end
 local MIRROR_EVERY = 0.05      -- (as the gamepad bar's)
 local grow, open, placed, since = 0, nil, nil, 0
 
--- (sized for the style, now and as it changes: the cluster, its middle,
+-- (sized: the cluster, its middle,
 -- the label, the picked tile's light; its tiles placed again)
 local function Resize()
     local extent = Extent()
@@ -498,7 +498,6 @@ local function Resize()
     placed = nil
 end
 Resize()
-if GB.OnStyle then GB.OnStyle(Resize) end
 IN.Script(cluster, "OnUpdate", "PartyPad cluster", function(_, elapsed)
     since = since + elapsed
     if since >= MIRROR_EVERY then
@@ -516,13 +515,10 @@ IN.Script(cluster, "OnUpdate", "PartyPad cluster", function(_, elapsed)
     if open == want and placed == picked then return end
     open, placed = Toward(open or want, want, step), picked
     local e = Ease(open)
-    -- (each direction's place: the spell diamonds', GamepadBar.lua: a cross
-    -- of diamonds, or a grid of squares)
-    local Place = GB.Place or function(dir) return dir[1], dir[2] end
-    local rx, ry = Place(DIRS[1])
+    local rx, ry = DIRS[1][1], DIRS[1][2]
     label:SetAlpha(1 - e)
     for i, b in ipairs(tiles) do
-        local dx, dy = Place(DIRS[i])
+        local dx, dy = DIRS[i][1], DIRS[i][2]
         local mine = i == picked
         local f = mine and e or 1
         b:ClearAllPoints()

@@ -47,39 +47,21 @@ local DIRS = { { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }
 local FACE_KEYS = { "PAD3", "PAD4", "PAD2", "PAD1" }
 local DPAD_KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN" }
 
--- The tiles' style (the setting padStyle, GB.SetStyle):
--- * diamond, as Hogwarts Legacy's: the game's square slot turned a quarter
---   of a right angle, cut by the game's diamond mask; the four edge to edge
---   as one big diamond;
--- * square: the game's square slot as it is (its own square mask), the
---   four in two rows and two columns, each where the diamond's had it
---   (turned an eighth back: left top left, up top right, right bottom
---   right, down bottom left);
--- * circle: the game's circle slot (its own circle mask), the four in a
---   cross as the game's own bar has them.
+-- The tiles are diamonds, as Hogwarts Legacy's: the game's square slot turned
+-- a quarter of a right angle, cut by the game's diamond mask; the four edge to
+-- edge as one big diamond.
 -- A tile's visible side: VISIBLE times its size (the art's soft margin
 -- left out); its width across (a diamond's point to point: that times the
 -- root of 2); TILE_GAP between two. `spread`: each tile's middle out from
--- the group's (a grid's: on each axis).
+-- the group's.
 local ROOT2 = math.sqrt(2)
 local VISIBLE, TILE_GAP = 1.2, 3
 local CLASS_GAP = 10    -- (the class actions' tiles off their group's)
-local STYLES = {
-    diamond = { slot = "squareslot", mask = "progress-bar-diamond-pip-mask", turn = math.pi / 4, pointed = true,
-        upright = 0.5 },
-    square = { slot = "squareslot", mask = "SquareMask", turn = 0, grid = true, upright = 0.72 },
-    circle = { slot = "circleslot", mask = "CircleMask", turn = 0, round = true, upright = 0.7 },
-}
-GB.STYLE_ORDER = { "diamond", "square", "circle" }
-local style, styleName = STYLES.diamond, "diamond"
 
--- (every size table made, so a new style reshapes them all)
-local dims = setmetatable({}, { __mode = "k" })
 local function Shape(d)
-    dims[d] = true
     d.side = d.size * VISIBLE
-    d.width = style.pointed and d.side * ROOT2 or d.side
-    d.spread = style.grid and (d.side + TILE_GAP) / 2 or (d.side + TILE_GAP) / ROOT2
+    d.width = d.side * ROOT2
+    d.spread = (d.side + TILE_GAP) / ROOT2
     return d
 end
 -- (the D-pad's tiles as big as the face buttons': the setting "padSame", read as the file loads)
@@ -88,27 +70,11 @@ local FACE = Shape({ size = 44, glyph = 22 })
 local DPAD = Shape({ size = SAME and 44 or 36, glyph = SAME and 22 or 18 })
 local CLASS = Shape({ size = 36, glyph = 18 })
 
--- (a press's direction to its tile's place, times its spread: the
--- cross's, or a grid's corner)
-local function Place(dir)
-    if style.grid then return dir[1] + dir[2], dir[2] - dir[1] end
-    return dir[1], dir[2]
-end
-
--- (how far a tile's glyph reaches past its corner, and a little more: a
--- grid's tiles' glyphs are at their outer corners, Button)
-local function GlyphOut(d)
-    return d.glyph * 0.7 + 3
-end
-
 -- Where a class action's tile sits by a group: CLASS_GAP off the upper
--- outer edge of its top tile (in a diamond's turned frame: one tile further
--- along; a grid's: beside its top row's outer tile), as (x, y) from the
--- group's middle, x away from the screen's middle line of the group
+-- outer edge of its top tile (in the turned frame: one tile further
+-- along), as (x, y) from the group's middle, x away from the screen's middle
+-- line of the group
 local function ClassSpot(d)
-    -- (a grid: a row of its own over the group, over its outer column,
-    -- clear of that column's corner glyph: GlyphOut)
-    if style.grid then return d.spread, d.spread + d.side / 2 + GlyphOut(d) + CLASS.side / 2 end
     local a = d.spread / ROOT2
     local rx, ry = a + d.side / 2 + CLASS_GAP + CLASS.side / 2, a
     return (rx - ry) / ROOT2, (rx + ry) / ROOT2
@@ -135,7 +101,7 @@ local faceCenter = CreateFrame("Frame", nil, holder)
 faceCenter:SetSize(1, 1)
 local dpadCenter = CreateFrame("Frame", nil, holder)
 dpadCenter:SetSize(1, 1)
--- (the groups placed for the style: the D-pad's raised so its class
+-- (the groups placed: the D-pad's raised so its class
 -- action sits on one row with the face buttons')
 local function PlaceGroups()
     -- (the face group's lowest and rightmost tile edges (its class
@@ -144,11 +110,9 @@ local function PlaceGroups()
     local classX = ClassSpot(FACE)
     faceCenter:ClearAllPoints()
     faceCenter:SetPoint("CENTER", holder, "BOTTOMRIGHT", -math.max(edge, classX + CLASS.width / 2), edge)
-    -- (a grid: both groups' bottoms on one line)
     local _, faceClassY = ClassSpot(FACE)
     local _, dpadClassY = ClassSpot(DPAD)
     local dy = faceClassY - dpadClassY
-    if style.grid then dy = (DPAD.spread + DPAD.width / 2) - (FACE.spread + FACE.width / 2) end
     dpadCenter:ClearAllPoints()
     dpadCenter:SetPoint("CENTER", faceCenter, "CENTER", -(Extent(FACE) + GAP + Extent(DPAD)), dy)
 end
@@ -163,19 +127,15 @@ local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"   -- (the set 
 -- The game's square slot (its D-pad buttons' look), turned into a
 -- diamond: background, border, pressed and selected borders; the icon
 -- upright, cut to a diamond (the game's diamond mask)
--- (the style's slot art, its mask; filled in place by SetSlot)
-local SLOT = {}
-local TURN
-local function SetSlot()
-    local slot = "gamepad-actionbar-" .. style.slot
-    SLOT.bg = slot .. "-bg"
-    SLOT.normal = slot .. "-border-normal"
-    SLOT.pressed = slot .. "-border-pressed"
-    SLOT.selected = slot .. "-border-selected"
-    SLOT.mask = style.mask
-    TURN = style.turn
-end
-SetSlot()
+local SLOT_ART = "gamepad-actionbar-squareslot"
+local SLOT = {
+    bg = SLOT_ART .. "-bg",
+    normal = SLOT_ART .. "-border-normal",
+    pressed = SLOT_ART .. "-border-pressed",
+    selected = SLOT_ART .. "-border-selected",
+    mask = "progress-bar-diamond-pip-mask",
+}
+local TURN = math.pi / 4
 -- (toggled on, a proc: the diamond lit, at these colours and strengths)
 local CHECKED_FILL, CHECKED_ALPHA = { 1, 0.75, 0.25 }, 0.35
 local PROC_FILL, PROC_ALPHA = { 1, 0.95, 0.6 }, 0.3
@@ -192,7 +152,7 @@ local COUNT_LIFT = 3
 -- (an icon's share of its tile: a turned one's side, the diamond mask's
 -- width; an upright one fits inside at half the diamond's width)
 local ICON_FILL = 0.94
-local function UprightFill() return style.upright end
+local UPRIGHT_FILL = 0.5
 
 -- A turned texture's atlas changed, its turn kept (only when it changes)
 local function SetBorder(b, atlas)
@@ -227,15 +187,14 @@ local function DragOff(b)
     PickupAction(slot)
 end
 
-local tiles = setmetatable({}, { __mode = "k" })    -- (every tile made: reshaped with the style)
+local tiles = setmetatable({}, { __mode = "k" })    -- (every tile made)
 
 local function Button(center, d, dir, key, parent)
     local b = CreateFrame("Frame", nil, parent or holder)
     tiles[b] = true
     b.center, b.dir = center, dir
     b:SetSize(d.size, d.size)
-    local px, py = Place(dir)
-    b:SetPoint("CENTER", center, "CENTER", px * d.spread, py * d.spread)
+    b:SetPoint("CENTER", center, "CENTER", dir[1] * d.spread, dir[2] * d.spread)
     b:EnableMouse(true)
 
     b.bg = b:CreateTexture(nil, "BACKGROUND")
@@ -340,9 +299,9 @@ local function Button(center, d, dir, key, parent)
     b.key = over:CreateTexture(nil, "OVERLAY", nil, 2)
     b.key:SetSize(d.glyph, d.glyph)
     b.key.size = d.glyph
-    -- (outside it: past its point, or square, its outer corner)
-    b.key:SetPoint("CENTER", b, "CENTER", px * (d.width / 2 + d.glyph * 0.2),
-        py * (d.width / 2 + d.glyph * 0.2))
+    -- (outside it: past its point)
+    b.key:SetPoint("CENTER", b, "CENTER", dir[1] * (d.width / 2 + d.glyph * 0.2),
+        dir[2] * (d.width / 2 + d.glyph * 0.2))
     b.keyName = key
 
     b:SetScript("OnEnter", function(self)
@@ -370,38 +329,7 @@ end
 local function PlaceHotkey(b)
     local d = b.d
     b.hotkey:ClearAllPoints()
-    b.hotkey:SetPoint("TOP", b, "CENTER", 0, style.pointed and d.width / 4 + 2 or d.side / 2 - 3)
-end
-
--- A tile reshaped for the style: its place (unless placed by its owner:
--- b.placed), slot art, mask, fills, cooldown, border, ring, count, glyph
-local function Reshape(b)
-    local d = b.d
-    b:SetSize(d.size, d.size)
-    if not b.placed then
-        local px, py = Place(b.dir)
-        b:ClearAllPoints()
-        b:SetPoint("CENTER", b.center, "CENTER", px * d.spread, py * d.spread)
-    end
-    b.bg:SetAtlas(SLOT.bg)
-    b.bg:SetSize(d.side, d.side)
-    b.bg:SetRotation(TURN)
-    b.mask:SetAtlas(SLOT.mask)
-    b.mask:SetSize(d.width * ICON_FILL, d.width * ICON_FILL)
-    for _, t in ipairs(b.fills) do t:SetSize(d.width * ICON_FILL, d.width * ICON_FILL) end
-    b.cooldown:SetSize(d.side, d.side)
-    b.borderAtlas = nil
-    SetBorder(b, SLOT.normal)
-    b.ring.r = d.width / 2 * RING_AT
-    b.countBg:ClearAllPoints()
-    b.countBg:SetPoint("BOTTOM", b, "CENTER", 0, -d.width / 2 + (b.countLift or COUNT_LIFT))
-    if not b.placed then
-        local px, py = Place(b.dir)
-        b.key:ClearAllPoints()
-        b.key:SetPoint("CENTER", b, "CENTER", px * (d.width / 2 + d.glyph * 0.2), py * (d.width / 2 + d.glyph * 0.2))
-    end
-    if b.hotkey then PlaceHotkey(b) end
-    if b.onReshape then b.onReshape(b) end
+    b.hotkey:SetPoint("TOP", b, "CENTER", 0, d.width / 4 + 2)
 end
 
 local buttons = {}
@@ -734,8 +662,7 @@ end
 local CHANNEL_COLOR = { 0.4, 1, 0.5 }
 -- (the corners, clockwise from the top: unit steps of the ring's radius)
 -- (its path round the tile, clockwise, in units of its half width: a
--- diamond's from its top point, a square's from its top left corner, a
--- circle's from its top)
+-- diamond's from its top point)
 local CIRCLE_STEPS = 32
 local CIRCLE_PATH = {}
 for i = 0, CIRCLE_STEPS do
@@ -743,8 +670,6 @@ for i = 0, CIRCLE_STEPS do
     CIRCLE_PATH[#CIRCLE_PATH + 1] = { math.sin(a), math.cos(a) }
 end
 local function RingPath()
-    if style.grid then return { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 }, { -1, 1 } } end
-    if style.round then return CIRCLE_PATH end
     return { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 }, { 0, 1 } }
 end
 GB.RingPath = RingPath
@@ -812,7 +737,7 @@ end
 
 -- The ring for other tiles (the timeline's icons, BuffTimeline.lua): GB.Ring.New(parent, half) a
 -- ring frame over `parent`, `half` its half width; GB.Ring.Draw(ring, f, color, pulse, path) as the
--- tiles' (path: GB.Ring.CIRCLE or GB.Ring.SQUARE, else the style's); the beat, the flash and the
+-- tiles' (path: GB.Ring.CIRCLE or GB.Ring.SQUARE, else the diamond's); the beat, the flash and the
 -- colours by the share left are the tiles' too.
 GB.Ring = {
     CIRCLE = CIRCLE_PATH,
@@ -1148,11 +1073,11 @@ local function Mirror(b, native)
     local d = b.d
     if cursor then
         -- (the cursor drawn above, its own coords: upright)
-        b.icon:SetSize(d.width * UprightFill(), d.width * UprightFill())
+        b.icon:SetSize(d.width * UPRIGHT_FILL, d.width * UPRIGHT_FILL)
         b.icon:SetRotation(0)
     elseif Has(atlas) then
         b.icon:SetAtlas(atlas)
-        b.icon:SetSize(d.width * UprightFill(), d.width * UprightFill())
+        b.icon:SetSize(d.width * UPRIGHT_FILL, d.width * UPRIGHT_FILL)
         b.icon:SetRotation(0)
     else
         if portrait then
@@ -1170,7 +1095,7 @@ local function Mirror(b, native)
         end
         if coords then
             -- (the game's own picture, a cursor or a raid marker: upright)
-            b.icon:SetSize(d.width * UprightFill(), d.width * UprightFill())
+            b.icon:SetSize(d.width * UPRIGHT_FILL, d.width * UPRIGHT_FILL)
             b.icon:SetRotation(0)
         else
             b.icon:SetSize(d.side * ICON_FILL, d.side * ICON_FILL)
@@ -1312,7 +1237,7 @@ local function OursTile(b, texture, atlas)
     GB.ClearCooldown(b)
     if atlas then
         b.icon:SetAtlas(atlas)
-        b.icon:SetSize(d.width * UprightFill(), d.width * UprightFill())
+        b.icon:SetSize(d.width * UPRIGHT_FILL, d.width * UPRIGHT_FILL)
         b.icon:SetRotation(0)
     else
         b.icon:SetTexture(texture)
@@ -1637,7 +1562,7 @@ local function PlaceCatchers(on)
             if shownTile and x and y then
                 local d = b.d
                 local k = b:GetEffectiveScale() / UIParent:GetEffectiveScale()
-                local size = (style.pointed and d.width or d.side) * k
+                local size = d.width * k
                 if c.x ~= x or c.y ~= y or c.size ~= size then
                     c.x, c.y, c.size = x, y, size
                     c:ClearAllPoints()
@@ -1939,7 +1864,6 @@ local function Watch()
         placedKey = key
         GB.Reanchor()
     end
-    GB.SetStyle(IN.Settings().padStyle)
     local pu = PageUnit()
     local main = GamepadMainActionBarFrame
     local wanted = IN.Settings().pad and not UF.EditMode()
@@ -2236,9 +2160,6 @@ function GB.Dims(size, glyph)
     return Shape({ size = size, glyph = glyph })
 end
 
--- A press's direction to its tile's place (x, y, times a Dims' spread)
-GB.Place = Place
-
 -- A tile (parent: its frame; the mouse's scripts the caller's)
 function GB.Tile(parent, center, d, dir)
     return Button(center, d, dir, nil, parent)
@@ -2317,8 +2238,7 @@ end)
 
 -- Another addon's tile beside these (the Wheel module's recent slot,
 -- ImprovedForever_Wheel/RecentSlot.lua): left of the D-pad's group, the
--- D-pad's tile size; level with its middle, or (a grid) beside its bottom
--- row. While these show: the
+-- D-pad's tile size; level with its middle. While these show: the
 -- frame to anchor its middle to, x, y from it, the tile's sizes (GB.Dims);
 -- else nil.
 local SIDE_GAP = 14
@@ -2326,38 +2246,7 @@ local sideDims = GB.Dims(DPAD.size, DPAD.glyph)
 function GB.SideSpot()
     -- (none with the keyboard bar: that slot is the pad's)
     if not holder:IsShown() or keyMode then return nil end
-    -- (a grid: beside its bottom row, clear of that row's outer glyph)
-    if style.grid then
-        return dpadCenter, -(DPAD.spread + DPAD.side / 2 + GlyphOut(DPAD) + sideDims.width / 2), -DPAD.spread, sideDims
-    end
     return dpadCenter, -(Extent(DPAD) + SIDE_GAP + sideDims.width / 2), 0, sideDims
-end
-
----------------------------------------------------------------------------
--- The style: every size, tile and place again; others told (GB.OnStyle)
----------------------------------------------------------------------------
-local styleListeners = {}
-function GB.OnStyle(fn)
-    styleListeners[#styleListeners + 1] = fn
-end
-
-function GB.Style()
-    return styleName
-end
-
-function GB.SetStyle(name)
-    if not STYLES[name] or name == styleName then return end
-    style, styleName = STYLES[name], name
-    SetSlot()
-    for d in pairs(dims) do Shape(d) end
-    PlaceGroups()
-    for b in pairs(tiles) do Reshape(b) end
-    PlaceClass(classLeft)
-    PlaceClass(classRight)
-    PlacePips()
-    PlaceKeys()
-    PlaceSupplies()
-    for _, fn in ipairs(styleListeners) do pcall(fn, name) end
 end
 
 function GB.Apply()
