@@ -3485,7 +3485,6 @@ local CHECKS = {
         local IF = rawget(_G, "ImprovedForever")
         local WL = IF and IF.AuctionWatchlist
         if not WL then return end
-        do
         local AH = C_AuctionHouse
         local rig = AuctionRig(true)
         local DT, BY, A = rig.DT, rig.BY, rig.A
@@ -3587,21 +3586,18 @@ local CHECKS = {
         ImprovedForeverAuctionDB.watchlist = kept
         rawset(_G, "ImprovedForeverAuctionDB", db)
         if not ok then error(err, 0) end
-        end
         -- (an item's screen: X puts it on the watchlist and off again, no search sent)
-        do
-        local rig = AuctionRig(true)
-        rig.rows = { { 1, 100, 5 } }
-        local ok, err = pcall(function()
-            rig.open()
-            rig.DT.Press("X")
-            assert(WL.Has(-41) and rig.DT.Hints():find("Unwatch", 1, true), "not on the watchlist")
-            rig.DT.Press("X")
-            assert(not WL.Has(-41) and rig.sent() == "", "not off again, or searched")
+        local rig2 = AuctionRig(true)
+        rig2.rows = { { 1, 100, 5 } }
+        local ok2, err2 = pcall(function()
+            rig2.open()
+            rig2.DT.Press("X")
+            assert(WL.Has(-41) and rig2.DT.Hints():find("Unwatch", 1, true), "not on the watchlist")
+            rig2.DT.Press("X")
+            assert(not WL.Has(-41) and rig2.sent() == "", "not off again, or searched")
         end)
-        rig.restore()
-        if not ok then error(err, 0) end
-        end
+        rig2.restore()
+        if not ok2 then error(err2, 0) end
     end },
     -- (what a deal list buys at: what A.UnderVendor and the Bargains share take, no copper more)
     { name = "auction deal limits", fn = function()
@@ -4583,7 +4579,7 @@ local CHECKS = {
         end) end
         IF.InCombat, P.Confirm = combat, confirm
         keys[k1], keys[k2] = nil, nil
-        if ok == false then error(e, 0) end
+        if not ok then error(e, 0) end
         -- (a key holding the plain form of an older rank of the card's spell is moved)
         ok, e = pcall(function()
             IF.InCombat = function() return false end

@@ -525,6 +525,7 @@ end
 -- however far back they lie within the kept days; and how many that were
 function A.MarketPrice(itemID, days, house)
     local values = {}
+    -- ponytail: unpacks all kept days, uses the last few; if Bargains is slow on a full image, collect day -> packed, sort, unpack only the last N
     local history = A.History(itemID, A.Settings().keepDays, house)
     for i = math.max(1, #history - (days or A.Settings().chartDays) + 1), #history do values[#values + 1] = history[i].now end
     if #values == 0 then return nil end
@@ -900,14 +901,13 @@ end
 -- shows them); against its usual price: any, once that is known for
 -- BARGAIN_DAYS scan days. Never against more than the lowest of usual, now and today's
 -- now (the standard cut), so a falling price is no bargain. Made from the image, the browse and searches, kept this session
--- (Bargained): { usual, now, kept (the price the cut keeps from), listings
+-- (Bargained): { usual, now, today (now, the standard cut; nil when few), kept (the price the cut keeps from), listings
 -- BARGAIN_KEEP or more under either }, so A.Bargains can take any of the
 -- setting's shares. nil: none.
 -- (BARGAIN_KEEP: the smallest share Bargains at offers, AuctionEditor.lua)
 local BARGAIN_DAYS, BARGAIN_KEEP = 3, 0.2
 A.BARGAIN_DAYS = BARGAIN_DAYS
 
--- What a price is a bargain against, share or more under it: ref, "now" / "usual"
 -- Against the lowest of usual, now and today's now (the standard cut): a falling price is no bargain.
 -- Without a usual price only a listing the cut left out counts.
 local function Ref(b)
@@ -915,6 +915,7 @@ local function Ref(b)
     if ref < math.huge then return ref, ref == b.usual and "usual" or "now" end
 end
 
+-- What a price is a bargain against, share or more under it: ref, "now" / "usual"
 local function Against(b, price, share)
     local ref, what = Ref(b)
     if ref and (b.usual or (b.now and price < b.kept)) and price <= ref * (1 - share) then return ref, what end
@@ -935,7 +936,8 @@ local function Bargain(itemID, list)
 end
 
 -- The item's Bargain, made once per image and search ([image][itemID] =
--- bargain or false; weak: a replaced image's go)
+-- bargain, false (listed, none a bargain) or NOT_LISTED; weak: a replaced image's go)
+local NOT_LISTED = {}
 local bargained = setmetatable({}, { __mode = "k" })
 local function Bargained(itemID)
     local image = Store().image or NO_IMAGE
@@ -943,15 +945,11 @@ local function Bargained(itemID)
     local made = bargained[image]
     if made[itemID] == nil then
         local list = Listings(itemID)
-        made[itemID] = list and #list > 0 and Bargain(itemID, list) or false
+        if list and #list > 0 then made[itemID] = Bargain(itemID, list) or false else made[itemID] = NOT_LISTED end
     end
-    return made[itemID] or nil
-end
-
--- Listed in the image, none of it a bargain: nothing is, whatever its usual price
-local function HasListings(itemID)
-    local list = Listings(itemID)
-    return list and #list > 0
+    -- (2nd result: listed; listed with no bargain, nothing is one, whatever its usual price)
+    local b = made[itemID]
+    return b or nil, b ~= NOT_LISTED
 end
 
 -- The setting "Bargains: now without": every item's Bargain made again
@@ -1005,18 +1003,18 @@ end
 -- price): ref, "now" / "usual"; nil: no bargain at the setting's share
 function A.BargainAgainst(itemID, price)
     local share = A.Settings().bargainShare / 100
-    local b = Bargained(itemID)
+    local b, listed = Bargained(itemID)
     if b then return Against(b, price, share) end
-    if HasListings(itemID) then return end
+    if listed then return end
     local usual, days = A.MarketPrice(itemID)
     if usual and days >= BARGAIN_DAYS then return Against({ usual = usual }, price, share) end
 end
 
 function A.BargainLimit(itemID)
     local keep = 1 - A.Settings().bargainShare / 100
-    local b = Bargained(itemID)
+    local b, listed = Bargained(itemID)
     local usual = b and b.usual
-    if not b and not HasListings(itemID) then
+    if not b and not listed then
         local days
         usual, days = A.MarketPrice(itemID)
         if usual and days < BARGAIN_DAYS then usual = nil end
