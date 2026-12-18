@@ -99,8 +99,8 @@ local ITEMS = {
     Item({
         key = "chat", group = "view", label = "Fishing chat",
         tip = "With the fishing view: the chat by the session panel, bottom right, every line faint and a "
-            .. "new one bright for a while. Typing in the chat, or the mouse on it, brings the game's back.",
-    }, Toggle("chat", "Fishing chat", function() F.ApplyChat() end)),
+            .. "new one bright for a while. Typing in the chat, or the mouse on it, brings the game's back. Needs the Immersion module.",
+    }, Toggle("chat", "Fishing chat", function() end)),
     Item({
         key = "skillLine", group = "view", label = "Skill line",
         tip = "With the fishing view: your fishing skill as a line along the screen's bottom edge, as the "

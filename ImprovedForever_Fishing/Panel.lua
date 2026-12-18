@@ -422,7 +422,7 @@ end)
 
 -- Where an item hangs (or will), in the screen's units (UIParent's), or
 -- nil: not on the cord
--- The stringer's tally at its foot, while it shows (Chat.lua sits over it)
+-- The stringer's tally at its foot, while it shows (the chat view sits over it, View.lua)
 function F.RackTally()
     return panel:IsVisible() and stats:IsShown() and stats or nil
 end

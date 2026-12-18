@@ -109,8 +109,10 @@ local function Fade(on)
     for _, name in ipairs(FADED) do
         local f = rawget(_G, name)
         if f then
-            IF.Focus.Fade(f, on)
-            Model(f, on)
+            -- (the chat's lines stay: they sit by the stringer)
+            local hide = on and not (name == "ImprovedForeverChatView" and F.Settings().chat)
+            IF.Focus.Fade(f, hide)
+            Model(f, hide)
         end
     end
     if _G.ObjectiveTrackerFrame then
@@ -207,6 +209,17 @@ end
 function F.ViewActive()
     return active
 end
+
+-- The chat while fishing: the Immersion module's ChatView draws its lines
+-- by the stringer's tally (nothing without that module)
+IF.OnLogin(function()
+    local CV = IF.Interface and IF.Interface.ChatView
+    if not CV then return end
+    CV.Spot(function()
+        if not (F.Settings().chat and active) then return nil end
+        return F.RackTally() or true
+    end)
+end)
 
 local function Wanted()
     return F.Settings().view and F.InMode and F.InMode() and not IF.InCombat()

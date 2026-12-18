@@ -113,6 +113,13 @@ local function Rebuild(frame)
     end
 end
 
+local spot, spotAt, justified
+local function Justify(h)
+    if h == justified then return end
+    justified = h
+    for _, layer in ipairs(layers) do layer:SetJustifyH(h) end
+end
+
 -- Over the game's frame, by its rect (it's moved in Edit Mode, resized)
 local placed = {}
 local function Place(frame)
@@ -123,6 +130,8 @@ local function Place(frame)
         or issecretvalue(h) or issecretvalue(k)) then return false end
     k = k / UIParent:GetEffectiveScale()
     l, b, w, h = l * k, b * k, w * k, h * k
+    Justify("LEFT")
+    spotAt = nil
     if placed.l ~= l or placed.b ~= b or placed.w ~= w or placed.h ~= h then
         placed.l, placed.b, placed.w, placed.h = l, b, w, h
         view:ClearAllPoints()
@@ -130,6 +139,35 @@ local function Place(frame)
         view:SetSize(w, h)
     end
     return true
+end
+
+-- Over a spot instead (CV.Spot: the fishing view's stringer): a frame,
+-- its right edge on that frame's; true: the screen's bottom right
+local SPOT_W, SPOT_H, SPOT_LIFT = 380, 170, 8
+local function PlaceSpot(at)
+    Justify("RIGHT")
+    if at ~= spotAt then
+        spotAt = at
+        placed.l = nil
+        view:ClearAllPoints()
+        if at == true then
+            view:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 60)
+        else
+            view:SetPoint("BOTTOMRIGHT", at, "TOPRIGHT", 0, SPOT_LIFT)
+        end
+        view:SetSize(SPOT_W, SPOT_H)
+    end
+    return true
+end
+
+-- fn() says where the lines go while idle: nil (the game's chat's place),
+-- a frame, or true. nil clears it.
+function CV.Spot(fn)
+    spot = fn
+end
+
+function CV.Spotted()
+    return spot ~= nil and spot() and true or false
 end
 
 ---------------------------------------------------------------------------
@@ -141,7 +179,9 @@ local shownState
 function CV.Update(state)
     local frame = Selected()
     if frame ~= current then Rebuild(frame) end
-    local on = (state == "idle" or state == "typing") and frame ~= nil and frame:IsVisible() and Place(frame)
+    local at = state == "idle" and spot and spot() or nil
+    local on = (state == "idle" or state == "typing") and frame ~= nil
+        and (at and PlaceSpot(at) or frame:IsVisible() and Place(frame))
     view:SetShown(on and true or false)
     if on and state ~= shownState then
         shownState = state

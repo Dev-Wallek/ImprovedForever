@@ -19,7 +19,6 @@ AutoLoot.lua
 View.lua
 CameraEdit.lua
 Panel.lua
-Chat.lua
 SkillLine.lua
 CastBar.lua
 FirstCatch.lua

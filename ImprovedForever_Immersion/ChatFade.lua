@@ -152,7 +152,7 @@ local function Watch()
     end
     local wanted
     local why
-    if IN.Settings().chatDim then
+    if IN.Settings().chatDim or IN.ChatView.Spotted() then
         local use
         use, why = Use(parts, now)
         if use then last[use] = now end
