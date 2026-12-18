@@ -949,7 +949,7 @@ local function Bargained(itemID)
     end
     -- (2nd result: listed; listed with no bargain, nothing is one, whatever its usual price)
     local b = made[itemID]
-    return b or nil, b ~= NOT_LISTED
+    return b ~= NOT_LISTED and b or nil, b ~= NOT_LISTED
 end
 
 -- The setting "Bargains: now without": every item's Bargain made again
