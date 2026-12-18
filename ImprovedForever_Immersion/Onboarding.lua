@@ -562,6 +562,12 @@ end
 ---------------------------------------------------------------------------
 local presence = 0
 
+-- Runs only while the tour is open (OB.Start shows it, Step hides it once
+-- the tour is closed and its frames are gone)
+local driver = CreateFrame("Frame")
+OB.driver = driver
+driver:Hide()
+
 local function Step(elapsed)
     local want = goal == 1 and not IF.InCombat()
     -- (closed or done: gone at once; a fight only fades it)
@@ -575,6 +581,8 @@ local function Step(elapsed)
             if head:IsShown() then head:Hide() end
         end
         OB.StopDemos()
+        -- (a fight only fades it: goal 1 keeps it running; a hide blocked in a fight is tried again)
+        if goal == 0 and not root:IsShown() then driver:Hide() end
         return
     end
     head:Show()
@@ -614,12 +622,12 @@ local function Step(elapsed)
     end
 end
 
-local driver = CreateFrame("Frame")
-IN.Script(driver, "OnUpdate", "Onboarding driver", function(_, elapsed)
+IN.Script(driver, "OnUpdate", "Onboarding driver", function(self, elapsed)
     if broken then return end
     local ok, err = pcall(Step, elapsed)
     if not ok then
         broken, goal = true, 0
+        self:Hide()
         if not IF.InCombat() then
             root:Hide()
             head:Hide()
@@ -636,6 +644,7 @@ end)
 function OB.Start()
     broken = nil
     goal = 1
+    driver:Show()
     shownAt = nil
     reached = 1
     local ok, err = pcall(Go, 1)

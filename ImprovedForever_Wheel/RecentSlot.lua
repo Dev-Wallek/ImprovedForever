@@ -137,6 +137,9 @@ local function LayoutKey()
 end
 
 local working
+-- (the Save buttons' watch: shown only while there is a working copy, i.e. in Edit Mode)
+local dirtyWatch = CreateFrame("Frame")
+dirtyWatch:Hide()
 local function Saved()
     IF.db.recentSlotLayouts = IF.db.recentSlotLayouts or {}
     local key = LayoutKey()
@@ -634,6 +637,7 @@ if EventRegistry and EventRegistry.RegisterCallback then
     EventRegistry:RegisterCallback("EditMode.Enter", function()
         if not IF.db then return end
         working = Copy(Saved())
+        dirtyWatch:Show()
         RS.Edit(true)
     end, RS)
     EventRegistry:RegisterCallback("EditMode.Exit", function()
@@ -894,12 +898,12 @@ if manager and manager.SetHasActiveChanges then
     -- (the game turns them off when its own frames have no changes)
     hooksecurefunc(manager, "SetHasActiveChanges", UpdateSaveButtons)
 end
-local dirtyWatch = CreateFrame("Frame")
+RS.dirtyWatch = dirtyWatch
 local dirtyWait = 0
-dirtyWatch:SetScript("OnUpdate", function(_, dt)
+dirtyWatch:SetScript("OnUpdate", function(self, dt)
     dirtyWait = dirtyWait + dt
     if dirtyWait < 0.2 then return end
     dirtyWait = 0
-    if working then UpdateSaveButtons() end
+    if working then UpdateSaveButtons() else self:Hide() end
 end)
 

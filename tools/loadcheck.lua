@@ -621,6 +621,24 @@ end
 
 -- After loading: open each panel the modules give (what a player does first)
 local CHECKS = {
+    -- (no OnUpdate runs while idle: the tour's and the R3 slot's drivers are hidden after login;
+    -- the breath's is shown by its login event, then hides itself on its first tick)
+    { name = "idle drivers are hidden", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local IN = IF and IF.Interface
+        if IN and IN.Onboarding and IN.Onboarding.driver:IsShown() then error("the tour's driver runs idle") end
+        if IF and IF.RecentSlot and IF.RecentSlot.dirtyWatch:IsShown() then error("the R3 slot's watch runs idle") end
+        local driver = IN and IN.Breath and IN.Breath.driver
+        if not driver then return end
+        local saved = {}
+        local stubs = { IsSwimming = function() return false end, IsSubmerged = function() return false end,
+            GetMirrorTimerInfo = function() end }
+        for k, v in pairs(stubs) do saved[k] = rawget(_G, k) rawset(_G, k, v) end
+        local ok, err = pcall(driver.__scripts.OnUpdate, driver, 1)
+        for k, v in pairs(saved) do rawset(_G, k, v) end
+        if not ok then error(err, 0) end
+        if driver:IsShown() then error("the breath's driver runs with no breath") end
+    end },
     -- (a stand-in of Spoken's queue: an option picked in the gossip window
     -- stops the last page's line, closing it every line of the NPC's)
     { name = "npc dialog: gossip stops Spoken's lines", fn = function()

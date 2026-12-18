@@ -194,7 +194,7 @@ local function Update()
     if not breath then
         if IN.XPBar then IN.XPBar.Air(nil) end
         for _, f in ipairs(Natives()) do IF.Focus.Fade(f, false) end
-        return
+        return pose ~= nil and pose ~= STAND
     end
     local XP = IN.XPBar
     if XP then
@@ -207,9 +207,16 @@ local function Update()
     end
     -- (the game's bar only while it's the one to show)
     for _, f in ipairs(Natives()) do IF.Focus.Fade(f, count == 1) end
+    return true
 end
 
+-- Runs only while there is something to draw or undo: shown by the
+-- mirror timer's events (the game's own timer listens to the same) and
+-- by Apply, hidden once the breath, the water, the pose and the faded
+-- game bar are all back to rest (an OnUpdate fires only while shown).
 local driver = CreateFrame("Frame")
+Breath.driver = driver
+driver:Hide()
 local since = 0
 IN.Script(driver, "OnUpdate", "Breath driver", function(self, elapsed)
     if not IF.db then return end
@@ -218,8 +225,9 @@ IN.Script(driver, "OnUpdate", "Breath driver", function(self, elapsed)
     local dt = since
     since = 0
     local ok, err = pcall(function()
-        Update()
+        local busy = Update()
         if level > 0 or rise > 0 then Animate(GetTime(), dt) end
+        if not (busy or level > 0 or rise > 0) then self:Hide() end
     end)
     if not ok then
         self:SetScript("OnUpdate", nil)
@@ -227,4 +235,9 @@ IN.Script(driver, "OnUpdate", "Breath driver", function(self, elapsed)
     end
 end)
 
-Breath.Apply = Update
+for _, event in ipairs({ "MIRROR_TIMER_START", "MIRROR_TIMER_STOP", "MIRROR_TIMER_PAUSE", "PLAYER_ENTERING_WORLD" }) do
+    driver:RegisterEvent(event)
+end
+driver:SetScript("OnEvent", function(self) self:Show() end)
+
+function Breath.Apply() driver:Show() end
