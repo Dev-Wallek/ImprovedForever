@@ -89,12 +89,10 @@ local DEFAULTS = {
     nameplateFont = "morpheus", -- the nameplates' name font (Nameplates.lua: N.FONTS)
     nameplateNameSize = 17, -- and its size
     nameplateHideBar = true, -- the friendly NPCs' nameplate health line and level badge hidden: the name alone
-    nameplateClassColors = true, -- other players' name and health line in their class colour
     nameplateGroupColors = true, -- your party / raid's nameplates in a green of their own (Nameplates.lua: TEAM)
     nameplateHideBarPlayers = false, -- the same for other players' nameplates
     nameplateQuestMark = true, -- a "!" before the name of a mob that is part of a quest of yours
     nameplateHideFarNames = true, -- the game's own tiny names over units too far for a plate hidden (so no mix of its and our look)
-    nameplateFriendlyNPCs = true, -- friendly NPCs get a plate too (turns the game's nameplateShowFriendlyNPCs on)
     dialogX = 0, dialogY = 0, -- the NPC subtitle's place (px right, px up)
     targetAuras = true, -- the target's debuffs (yours) and buffs as small icons under its header (TargetAuras.lua)
     castX = 0, castY = 0, -- the cast bar's place (px right, px up)
@@ -102,9 +100,6 @@ local DEFAULTS = {
     playerX = 0, playerY = 0, playerScale = 100, -- the player frame's place (px right, px up) and size (%)
     sidebarX = 0,       -- the sidebar's cards (top left): px right of the screen's edge (an ultrawide)
     headerX = 0, headerY = 0, -- the header's (target, banners, quest arrow) place, px right / up
-    nameplateCast = true, -- the unit's cast under its nameplate's line (its spell's name and icon)
-    nameplateDebuffs = true, -- your debuffs on the mob, under its nameplate (the game fills them, in a fight too)
-    nameplateThreat = true, -- in a fight, a thin line under a mob's plate in the colour of your threat on it
     nameplateThreatHolder = false, -- and a dot in the class colour of whoever of yours it's on
     meleeWarn = false,  -- the target header's health line turns red while the target is within melee range (TargetHeader.lua)
     castRange = true,   -- the target header greyed while an enemy is out of your reach
@@ -222,6 +217,10 @@ function IN.Settings()
     settings.auctionScene = nil      -- (the auction house scene is gone: its classic window only)
     db.timelineBar = nil
     settings.padStyle = nil          -- (the square and circle tiles are gone: diamonds only)
+    -- (the nameplate parts follow the game's options now)
+    settings.nameplateClassColors, settings.nameplateFriendlyNPCs, settings.nameplateCast = nil, nil, nil
+    settings.nameplateDebuffs, settings.nameplateThreat = nil, nil
+    if type(settings.cvarWas) == "table" then settings.cvarWas.nameplateShowFriendlyNPCs = nil end
     db.hudLog = nil
     -- (the breath probes' logs)
     db.breathLog, db.waterLog = nil, nil

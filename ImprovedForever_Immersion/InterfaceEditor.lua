@@ -179,11 +179,6 @@ local ITEMS = {
             .. "your target's, and only where the line shows. Needs the nameplates on.",
     }, Toggle("nameplateNumbers", "Nameplate health numbers", function() IN.Nameplates.Apply() end)),
     Item({
-        key = "nameplateClassColors", group = "top", section = "Nameplates", label = "Class colours on player nameplates",
-        tip = "Other players' name and health line in their class colour. Off, the name is gold like an NPC's "
-            .. "and the line in the game's friend or foe colour. Needs the nameplates on.",
-    }, Toggle("nameplateClassColors", "Class colours on player nameplates", function() IN.Nameplates.Apply() end)),
-    Item({
         key = "nameplateGroupColors", group = "top", section = "Nameplates", label = "Team colours on player nameplates",
         tip = "Your party and raid's name and health line in a bright green of their own, so you can tell "
             .. "who's with you. Other players keep their class colour. Needs the nameplates on.",
@@ -204,38 +199,16 @@ local ITEMS = {
         tip = "A gold \"!\" before the name of a mob that is part of a quest in your log. Needs the nameplates on.",
     }, Toggle("nameplateQuestMark", "Quest mark", function() IN.Nameplates.Apply() end)),
     Item({
-        key = "nameplateFriendlyNPCs", group = "top", section = "Nameplates", label = "Friendly NPC nameplates",
-        tip = "Plates over friendly NPCs (vendors, quest givers, guards) in the same look, instead of the "
-            .. "game's plain green name. Turns the game's friendly NPC nameplates on; off puts your own "
-            .. "choice back. Needs the nameplates on.",
-    }, Toggle("nameplateFriendlyNPCs", "Friendly NPC nameplates", function() IN.Nameplates.Apply() end)),
-    Item({
         key = "nameplateHideFarNames", group = "top", section = "Nameplates", label = "Hide the game's far names",
         tip = "Over units too far away for a nameplate the game draws their names itself, tiny, in its own "
             .. "colours. This hides them, so only our nameplates are left. Turns the game's unit name options "
             .. "off; off puts yours back. Needs the nameplates on.",
     }, Toggle("nameplateHideFarNames", "Hide the game's far names", function() IN.Nameplates.Apply() end)),
     Item({
-        key = "nameplateDebuffs", group = "top", section = "Nameplates", label = "Nameplate debuffs",
-        tip = "Your debuffs on a mob as small icons under its nameplate, with their time left and stacks. "
-            .. "Needs the nameplates on.",
-    }, Toggle("nameplateDebuffs", "Nameplate debuffs", function() IN.Nameplates.Apply() end)),
-    Item({
-        key = "nameplateCast", group = "top", section = "Nameplates", label = "Nameplate cast bars",
-        tip = "What a mob or player casts as a thin bar under its nameplate, with the spell's name and icon: "
-            .. "gold for a cast, green draining for a channel, grey when it can't be interrupted, red when it "
-            .. "is. Needs the nameplates on.",
-    }, Toggle("nameplateCast", "Nameplate cast bars", function() IN.Nameplates.Apply() end)),
-    Item({
-        key = "nameplateThreat", group = "top", section = "Nameplates", label = "Nameplate threat",
-        tip = "In a fight, a thin line under a mob's nameplate in the colour of your threat on it: yellow "
-            .. "close to pulling it, orange and red once it's on you. None while you're low on its list. "
-            .. "Needs the nameplates on.",
-    }, Toggle("nameplateThreat", "Nameplate threat", function() IN.Nameplates.Apply() end)),
-    Item({
         key = "nameplateThreatHolder", group = "top", section = "Nameplates", label = "Nameplate threat: who has it",
         tip = "A dot beside the threat line in the class colour of whoever in your party (a pet: its owner) "
-            .. "the mob is on, also while your own threat line is hidden. Needs the nameplates on.",
+            .. "the mob is on, also while your own threat line is hidden. Needs the nameplates on and the game's "
+            .. "nameplate threat option on.",
     }, Toggle("nameplateThreatHolder", "Nameplate threat: who has it", function() IN.Nameplates.Apply() end)),
     Item({
         key = "nameplateFont", group = "top", section = "Nameplates", label = "Nameplate name font",

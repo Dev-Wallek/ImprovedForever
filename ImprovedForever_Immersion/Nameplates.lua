@@ -234,9 +234,44 @@ local function AuraList(p)
     return c
 end
 
--- (shown for the unit, or hidden: the setting off, or none)
+-- The game's own nameplate options (Blizzard_NamePlateConstants.lua), which our
+-- plates follow. A bit of a bitfield CVar, or a plain one; one the client
+-- doesn't have reads as on.
+local function GameOn(cvar, enum, ...)
+    local reg = CVarCallbackRegistry
+    if enum and reg and reg.GetCVarBitfieldIndex then
+        for _, name in ipairs({ ... }) do
+            local ok, bit = pcall(function() return reg:GetCVarBitfieldIndex(cvar, enum[name]) end)
+            if not ok or bit then return true end
+        end
+        return false
+    end
+    local get = C_CVar and C_CVar.GetCVarBool or GetCVarBool
+    local ok, v = pcall(get, cvar)
+    return not ok or v == nil or v
+end
+
+-- Class colours on a player's plate: hostile ones by nameplateShowClassColor,
+-- friendly ones by the name's or the line's own option
+local function ClassColors(unit, line)
+    if not Flag(UnitCanAttack, "player", unit) then
+        return GameOn(line and "nameplateShowFriendlyClassColor" or "nameplateUseClassColorForFriendlyPlayerUnitNames")
+    end
+    return GameOn("nameplateShowClassColor")
+end
+
+-- Your debuffs on a unit: the option for its kind
+local function DebuffsOn(unit)
+    if not Flag(UnitCanAttack, "player", unit) then return GameOn("nameplateShowDebuffsOnFriendly") end
+    if Flag(UnitIsPlayer, unit) then
+        return GameOn("nameplateEnemyPlayerAuraDisplay", Enum.NamePlateEnemyPlayerAuraDisplay, "Debuffs")
+    end
+    return GameOn("nameplateEnemyNpcAuraDisplay", Enum.NamePlateEnemyNpcAuraDisplay, "Debuffs")
+end
+
+-- (shown for the unit, or hidden: the game's option off, or none)
 local function Auras(p, unit)
-    local on = unit and IN.Settings().nameplateDebuffs ~= false
+    local on = unit and DebuffsOn(unit)
     local c = (on or p.auras) and AuraList(p)
     if not c then return end
     if on then pcall(c.SetUnit, c, unit) end
@@ -404,11 +439,11 @@ local function Team(unit)
 end
 
 -- The name's colour: NPCs and mobs in the header's gold, other players in
--- their class colour (white when it can't be read; gold with the setting
--- off), your party and raid in the team green.
+-- their class colour (white when it can't be read; gold with the game's
+-- option off), your party and raid in the team green.
 local function NameColor(unit)
     if Team(unit) then return TEAM[1], TEAM[2], TEAM[3] end
-    if IN.Settings().nameplateClassColors == false or not Flag(UnitIsPlayer, unit) then return HS.GOLD[1], HS.GOLD[2], HS.GOLD[3] end
+    if not Flag(UnitIsPlayer, unit) or not ClassColors(unit) then return HS.GOLD[1], HS.GOLD[2], HS.GOLD[3] end
     local ok, r, g, b = pcall(function()
         local _, class = UnitClass(unit)
         if Secret(class) or not class then return nil end
@@ -439,9 +474,13 @@ end
 -- In a fight, your threat on a mob (IF.Threat: secret values left out):
 -- the line under its health line in the game's colour for it, none while
 -- you're low on its list or off it; whoever it's on: the dot (a setting)
+local function ThreatOn()
+    return GameOn("nameplateThreatDisplay", Enum.NamePlateThreatDisplay, "Progressive", "Flash", "HealthBarColor")
+end
+
 local function Threat(p, unit, showBar)
     local s = IN.Settings()
-    local status = showBar and s.nameplateThreat ~= false and Flag(UnitAffectingCombat, unit)
+    local status = showBar and ThreatOn() and Flag(UnitAffectingCombat, unit)
         and IF.Threat.Status("player", unit) or nil
     local on = status ~= nil and status > 0
     p.threat:SetShown(on)
@@ -521,7 +560,7 @@ local function Refresh(p)
         p.bar:SetValue(0)
     end
     p.numbers:SetShown(target and set.nameplateNumbers and UF.ValueText(p.numbers, value, max))
-    local r, g, b = TH.NameplateColor(unit, IN.Settings().nameplateClassColors == false)
+    local r, g, b = TH.NameplateColor(unit, Flag(UnitIsPlayer, unit) and not ClassColors(unit, true))
     local team = Team(unit)
     if team then r, g, b = TEAM[1], TEAM[2], TEAM[3] end
     if not (target or team) then r, g, b = Mute(r, g, b) end
@@ -552,7 +591,7 @@ end
 -- red a moment when it's interrupted. Its times go to the bar as they are.
 ---------------------------------------------------------------------------
 local function CastOn()
-    return IN.Settings().nameplateCast ~= false
+    return GameOn("nameplateCastBarDisplay", Enum.NamePlateCastBarDisplay, "SpellName", "SpellIcon")
 end
 
 
@@ -868,7 +907,7 @@ function N.Demo(kind)
     end
     EachPlate(CastStart)
     if not CastOn() then
-        IF.Print("Nameplate cast demo: the Nameplate cast bars setting is off (the Immersion tab).")
+        IF.Print("Nameplate cast demo: the game's nameplate cast bar option is off.")
     elseif n == 0 then
         IF.Print("Nameplate cast demo: " .. kind .. ", but no nameplates in sight: stand near some NPCs or mobs.")
     else
@@ -885,15 +924,14 @@ function N.Apply()
 end
 
 ---------------------------------------------------------------------------
--- Friendly NPC plates: the game draws none by itself (nameplateShowFriendlyNPCs
--- 0), only their name as plain text, so ours has nothing to dress. The setting
--- turns the CVar on (remembering yours, put back when it's off).
+-- The game's unit name options. Friendly NPC plates follow the game's
+-- nameplateShowFriendlyNpcs: with it off the game draws none, so ours has
+-- nothing to dress.
 ---------------------------------------------------------------------------
 -- Far away (no plate) the engine draws a unit's name itself, tiny and in the
 -- game's colours: green for NPCs, blue for players. Those can't be restyled,
 -- so the setting turns them off and only our plates are left.
 local CVARS = {
-    { "nameplateShowFriendlyNPCs", "1", function(s) return s.nameplateFriendlyNPCs ~= false end },
     { "UnitNameNPC", "0", function(s) return s.nameplateHideFarNames ~= false end },
     { "UnitNameFriendlyPlayerName", "0", function(s) return s.nameplateHideFarNames ~= false end },
     { "UnitNameNonCombatCreatureName", "0", function(s) return s.nameplateHideFarNames ~= false end },
@@ -934,10 +972,24 @@ function N.ApplyCVar()
     end
 end
 
+-- The game's options our plates follow (lower case)
+local FOLLOWED = {}
+for _, name in ipairs({
+    "nameplateCastBarDisplay", "nameplateThreatDisplay", "nameplateEnemyNpcAuraDisplay",
+    "nameplateEnemyPlayerAuraDisplay", "nameplateShowDebuffsOnFriendly", "nameplateShowFriendlyNpcs",
+    "nameplateShowClassColor", "nameplateShowFriendlyClassColor",
+    "nameplateUseClassColorForFriendlyPlayerUnitNames",
+}) do FOLLOWED[name:lower()] = true end
+
 local cvarEvents = CreateFrame("Frame")
 cvarEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+cvarEvents:RegisterEvent("CVAR_UPDATE")
 cvarEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-IN.Script(cvarEvents, "OnEvent", "Nameplates cvarEvents", function(_, event)
+IN.Script(cvarEvents, "OnEvent", "Nameplates cvarEvents", function(_, event, name)
+    if event == "CVAR_UPDATE" then
+        if type(name) == "string" and FOLLOWED[name:lower()] then N.Apply() end
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" and not N.cvarPending then return end
     pcall(N.ApplyCVar)
 end)
