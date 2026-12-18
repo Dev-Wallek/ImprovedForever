@@ -132,8 +132,9 @@ end
 -- items[itemID][day] = "lowest:now:quantity" (":f": few listed), the
 -- day's last whole view of it; scannedAt, myPrices, sold, watched (Sales);
 -- image: the last full scan, { at, owners = { name }, items = { [itemID] =
--- "owner,count,minBid,buyout,band;..." } } (owner: its index in owners, 0
--- none given; band: GetReplicateItemTimeLeft's, "" none).
+-- "owner,count,minBid,buyout,band[,age];..." } } (owner: its index in owners, 0
+-- none given; band: GetReplicateItemTimeLeft's, "" none; age: minutes the
+-- auction has been seen up, only when it was in the scan before, within 24 h).
 -- realms[realm].lastHouse: the house open last. The server's limit on full
 -- scans is the account's: replicateAt at the top.
 ---------------------------------------------------------------------------
@@ -725,13 +726,14 @@ function A.ScanText()
         .. " (" .. math.floor(scan.read * 100 / scan.total) .. "%)"
 end
 
--- An image's auctions of an item: { seller (false: none given), count, minBid, buyout, band }
+-- An image's auctions of an item: { seller (false: none given), count, minBid, buyout, band, age (minutes up
+-- before the scan; 0: new) }
 local function Auctions(image, itemID)
     local list = {}
     for entry in (image.items[itemID] or ""):gmatch("[^;]+") do
-        local o, count, minBid, buyout, band = strsplit(",", entry)
+        local o, count, minBid, buyout, band, age = strsplit(",", entry)
         list[#list + 1] = { o ~= "0" and image.owners[tonumber(o)] or false, tonumber(count), tonumber(minBid),
-            tonumber(buyout), tonumber(band) }
+            tonumber(buyout), tonumber(band), tonumber(age) or 0 }
     end
     return list
 end
@@ -1082,31 +1084,37 @@ local function Key(a, seller)
     return tostring(seller) .. "," .. a[2] .. "," .. a[3] .. "," .. a[4]
 end
 
--- Units of the item bought between the images, elapsed seconds apart
-local function SoldBetween(old, new, itemID, elapsed)
+-- The item's auctions in the new image, the old image's that are gone, how many of each new one's key
+-- are not matched to an old one (up), and the old auction each new one (by index) matches (nil: none)
+local function Match(old, new, itemID)
     -- (still up: by seller and the rest; whoever's, by the rest alone)
-    local up, any, keys = {}, {}, {}
+    local up, any, keys, slots, matched = {}, {}, {}, {}, {}
     local now = Auctions(new, itemID)
-    for _, a in ipairs(now) do
+    for i, a in ipairs(now) do
         local k, loose = Key(a, a[1]), Key(a, false)
         up[k], any[loose] = (up[k] or 0) + 1, (any[loose] or 0) + 1
         keys[loose] = keys[loose] or {}
         table.insert(keys[loose], k)
+        slots[k] = slots[k] or {}
+        table.insert(slots[k], i)
     end
     local gone = {}
     for _, a in ipairs(Auctions(old, itemID)) do
         local k, loose = Key(a, a[1]), Key(a, false)
         if (up[k] or 0) > 0 then
             up[k], any[loose] = up[k] - 1, any[loose] - 1
+            matched[table.remove(slots[k])] = a
         elseif a[1] and (up[loose] or 0) > 0 then
             -- (still up, its seller not given this time)
             up[loose], any[loose] = up[loose] - 1, any[loose] - 1
+            matched[table.remove(slots[loose])] = a
         elseif not a[1] and (any[loose] or 0) > 0 then
             -- (its seller not given last time: anyone's like it)
             any[loose] = any[loose] - 1
             for _, other in ipairs(keys[loose]) do
                 if up[other] > 0 then
                     up[other] = up[other] - 1
+                    matched[table.remove(slots[other])] = a
                     break
                 end
             end
@@ -1114,6 +1122,11 @@ local function SoldBetween(old, new, itemID, elapsed)
             gone[#gone + 1] = a
         end
     end
+    return now, gone, up, matched
+end
+
+-- Units of the item bought between the images, elapsed seconds apart (now, gone, up: Match's)
+local function SoldBetween(now, gone, up, elapsed)
     -- (listed since: by seller, to tell cancels and part buys)
     local fresh = {}
     for _, a in ipairs(now) do
@@ -1149,16 +1162,38 @@ local function SoldBetween(old, new, itemID, elapsed)
     return sold, math.floor(copper)
 end
 
--- Sales between the house's last image and this scan's, into its days
-local function RecordSales(prices, new)
+-- The new image's entries of an item with the age of each auction that was up in the old image:
+-- the old age plus the minutes between the scans, as a 6th field (none for a new one)
+-- ponytail: whole minutes, up to 30 s of drift per scan; seconds (5 digits) if exactness ever matters
+local function Aged(entries, matched, elapsed)
+    local minutes, i, list = math.floor(elapsed / 60 + 0.5), 0, {}
+    for entry in entries:gmatch("[^;]+") do
+        i = i + 1
+        local was = matched[i]
+        local age = was and was[6] + minutes or 0
+        list[i] = age > 0 and entry .. "," .. age or entry
+    end
+    return table.concat(list, ";")
+end
+
+-- Sales between the house's last image and this scan's, into its days;
+-- the age of the auctions still up, into the new image
+local AGE_MAX = 24 * 3600
+local function CompareScans(prices, new)
     local old = prices.image
     local elapsed = old and old.at and new.at - old.at
-    if not elapsed or elapsed <= 0 or elapsed > WATCH_MAX then return end
+    if not elapsed or elapsed <= 0 or elapsed > AGE_MAX then return end
+    local watch = elapsed <= WATCH_MAX
     local day = Today()
-    prices.watched = prices.watched or {}
-    prices.watched[day] = (prices.watched[day] or 0) + elapsed
+    if watch then
+        prices.watched = prices.watched or {}
+        prices.watched[day] = (prices.watched[day] or 0) + elapsed
+    end
     for itemID in pairs(old.items) do
-        local n, copper = SoldBetween(old, new, itemID, elapsed)
+        local now, gone, up, matched = Match(old, new, itemID)
+        local n, copper = 0, 0
+        if watch then n, copper = SoldBetween(now, gone, up, elapsed) end
+        if new.items[itemID] then new.items[itemID] = Aged(new.items[itemID], matched, elapsed) end
         if n > 0 then
             prices.sold = prices.sold or {}
             local days = prices.sold[itemID] or {}
@@ -1228,7 +1263,7 @@ local function FinishScan()
     if scan.read > 0 then
         local new = { at = scan.at, owners = scan.owners, items = image }
         -- ponytail: every item compared in this one frame, in chunks like the reading if it stutters
-        RecordSales(prices, new)
+        CompareScans(prices, new)
         prices.image = new
         wipe(searched[A.House()])
         prices.browsed, prices.browsedAll = nil, nil

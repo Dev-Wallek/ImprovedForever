@@ -1891,6 +1891,29 @@ local CHECKS = {
             prices.watched = { [A.Today()] = 24 * 3600 }
             prices.items[-3] = { [A.Today()] = "80:80:20" }
             assert(A.SaleText(-3):find("sells slowly", 1, true), "slowly: " .. tostring(A.SaleText(-3)))
+            -- (the age of an auction over scans: kept from the first scan, none for a new one,
+            -- a seller given or not given either time still the same, none after over 24 h)
+            local T2 = T + 12 * 3600
+            local function Aged(at)
+                Scan(at, {
+                    { 1, 100, 100, "Bob", -20, 3 }, { 1, 200, 200, "Ann", -20, 3 },
+                    { 1, 100, 100, "Bob", -21, 3 }, { 1, 100, 100, nil, -22, 3 },
+                })
+            end
+            Scan(T2, { { 1, 100, 100, "Bob", -20, 3 }, { 1, 100, 100, nil, -21, 3 }, { 1, 100, 100, "Bob", -22, 3 } })
+            local items = A.Store().image.items
+            assert(items[-20] == "1,1,100,100,3" and items[-21] == "0,1,100,100,3", "no age on a first scan: " .. items[-20])
+            Aged(T2 + 600)
+            items = A.Store().image.items
+            assert(items[-20] == "1,1,100,100,3,10;2,1,200,200,3", "10 minutes up, the new one none: " .. items[-20])
+            assert(items[-21] == "1,1,100,100,3,10", "its seller not given before: " .. items[-21])
+            assert(items[-22] == "0,1,100,100,3,10", "its seller not given now: " .. items[-22])
+            Aged(T2 + 1200)
+            items = A.Store().image.items
+            assert(items[-20] == "1,1,100,100,3,20;2,1,200,200,3,10", "20 minutes up, 10: " .. items[-20])
+            Aged(T2 + 1200 + 25 * 3600)
+            assert(A.Store().image.items[-20] == "1,1,100,100,3;2,1,200,200,3", "25 h later: no age")
+            for id = -22, -20 do prices.items[id] = nil end
         end)
         time = clock
         AH.GetNumReplicateItems, AH.GetReplicateItemInfo, AH.GetReplicateItemTimeLeft, S.scan,
