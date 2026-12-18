@@ -1,6 +1,6 @@
 ## Interface: 16001, 16002, 16003, 16100, 16101, 16200
 ## Title: Improved Forever: Minimap
-## Notes: Names beside the minimap's dots: herbs, ore, quests, NPCs.
+## Notes: A square minimap, all interact icons and gathering tracking.
 ## Author: markg
 ## Version: 0.7.1
 ## X-Website: https://github.com/markgravity/ImprovedForever
@@ -10,7 +10,6 @@
 ## Dependencies: ImprovedForever
 
 Module.lua
-NodeScan.lua
 Minimap.lua
 Highlight.lua
 MinimapEditor.lua

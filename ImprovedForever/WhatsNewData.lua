@@ -166,16 +166,6 @@ WN.Add("Fishing", "0.2.0", {
     },
 })
 
-WN.Add("Minimap", "0.7.0", {
-    pages = {
-        {
-            name = "Minimap labels", icon = ICON .. "INV_Misc_Map_01",
-            lines = { "Quest and objective labels in the minimap's own style, fixed to the map and kept apart.",
-                "Forever's herb variants and quest objects are named. Gather is now Minimap." },
-        },
-    },
-})
-
 WN.Add("Map", "0.7.0", {
     pages = {
         {

@@ -187,10 +187,6 @@ loader:SetScript("OnEvent", function()
             if db.minimap == nil then db.minimap = db.gather end
             db.gather = nil
         end
-        if db.gatherKey ~= nil then
-            if db.minimapKey == nil then db.minimapKey = db.gatherKey end
-            db.gatherKey = nil
-        end
     end
     if db.library ~= nil and db.wiki == nil then db.wiki, db.library = db.library, nil end
     local function Rename(t, seen)

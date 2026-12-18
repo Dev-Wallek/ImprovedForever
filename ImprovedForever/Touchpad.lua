@@ -120,15 +120,16 @@ function touch.GetSettings()
             settings.layers.LT.downleft = "professions"
         end
     end
-    -- (the removed Recent loot action: its corners are free again)
+    -- (the removed Recent loot and "nodes" actions: their corners are free again)
+    local REMOVED = { recentloot = true, nodes = true }
     for _, corners in pairs({ settings.regions, settings.doubles }) do
         for region, action in pairs(corners) do
-            if action == "recentloot" then corners[region] = nil end
+            if REMOVED[action] then corners[region] = nil end
         end
     end
     for _, corners in pairs(settings.layers) do
         for region, action in pairs(corners) do
-            if action == "recentloot" then corners[region] = nil end
+            if REMOVED[action] then corners[region] = nil end
         end
     end
     for layer, corners in pairs(touch.LAYER_DEFAULTS) do

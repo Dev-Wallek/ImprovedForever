@@ -9,7 +9,10 @@
 --   tracking list only has those), whatever their level.
 local IF = ImprovedForever
 local MM = IF.Minimap
-local N = IF.NodeScan
+
+-- Herbs and ore show on the minimap only while Find Herbs / Find Minerals
+-- is on (Forever's spells)
+local FIND_SPELLS = { [2383] = true, [8387] = true, [2580] = true, [8388] = true }
 
 local H = {}
 MM.Highlight = H
@@ -44,7 +47,7 @@ local function ApplyTracking()
     for i = 1, C_Minimap.GetNumTrackingTypes() do
         local info = C_Minimap.GetTrackingInfo(i)
         local spell = info and info.spellID
-        if spell and not IF.Secret(spell) and N.FIND_SPELLS[spell] and not info.active then
+        if spell and not IF.Secret(spell) and FIND_SPELLS[spell] and not info.active then
             C_Minimap.SetTracking(i, true)
         end
     end

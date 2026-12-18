@@ -135,8 +135,8 @@ def check_code():
         if found != expected:
             problems.append(f"Journal.lua {table}: spells name {sorted(n or '?' for n in found)}, not {sorted(expected)} ({build})")
 
-    # Minimap: herb and ore nodes Forever has that NodeScan doesn't know
-    src = (ROOT / "ImprovedForever_Minimap" / "NodeScan.lua").read_text()
+    # Wiki: herb and ore nodes Forever has that the Wiki's Kind doesn't know
+    src = (ROOT / "ImprovedForever_Wiki" / "Wiki.lua").read_text()
     known = set()
     for table in ("HERBS", "ORES"):
         m = re.search(r"local " + table + r" = \{(.*?)\n\}", src, re.S)
@@ -147,7 +147,7 @@ def check_code():
         for oid in data.as_list(row.get(3)):
             name = (objects.get(oid) or {}).get(1)
             if name and name not in known and not re.search(r"Chest|Strongbox|Crate|Granite", name):
-                problems.append(f"NodeScan.lua: Forever node {name!r} (drops {row.get(1)}) isn't in HERBS / ORES")
+                problems.append(f"Wiki.lua: Forever node {name!r} (drops {row.get(1)}) isn't in HERBS / ORES")
                 known.add(name)
     return problems
 

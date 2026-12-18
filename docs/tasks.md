@@ -8,7 +8,6 @@ Work planned from the launch threads' feature requests and bug reports. Review, 
 
 | # | Task | Module | Pri | Size | Status |
 |---|---|---|---|---|---|
-| 1 | Gather: spread the minimap scan, stop the FPS hiccups | Gather | P0 | M | test |
 | 3 | Crash from the "control panel" (Immolation_E) | Core | P0 | S | needs info |
 | 4 | Crash on load (Ninjatendo90) | All | P0 | S | needs info |
 | 5 | Quest item wheel | Wheel | P1 | M | test |
@@ -30,22 +29,6 @@ Work planned from the launch threads' feature requests and bug reports. Review, 
 ---
 
 ## P0: bugs
-
-### 1. Gather: spread the minimap scan, stop the FPS hiccups
-- **Report:** u/swjodokast: FPS hiccups every 1-2 s with many dots (hunter tracking humans in a
-  capital). They asked to ignore tracked dots that aren't gathering.
-- **Cause (likely):** `Gather.lua` `watcher` runs `Watch()` every `interval`, and `N.Scan`
-  (`NodeScan.lua`) reads the whole grid of points (`N.step = 6`) in one frame, each point a
-  `Minimap:UpdateMouseoverAtPoint` + `C_TooltipInfo.GetMinimapMouseover` call.
-- **Plan:**
-  1. Measure: time one scan (`debugprofilestop`) with many dots vs few; log to `IF.db` per the
-     CLAUDE.md probe rules.
-  2. Spread a scan over frames (a budget of points per frame), keep the last full result shown
-     until the new one finishes.
-  3. Skip the scan when no gathering tracking is on (Find Herbs / Find Minerals), and drop names
-     that aren't herbs or ore before grouping.
-- **Done when:** no visible hiccup in a capital with Track Humanoids on; labels and alerts still
-  appear as before.
 
 ### 3. Crash from the "control panel" (Immolation_E)
 - **Report:** "I went to the control panel to try to make adjustments but it just crashes the

@@ -1,5 +1,5 @@
 -- Every controller press the addon answers, in one place: the wheels' R3
--- combos, bag clean-up, the Destroy panel, the minimap labels' hotkey,
+-- combos, bag clean-up, the Destroy panel,
 -- the peek map, the touchpad click, the actions put on presses (Override.lua) and the
 -- menu's double press.
 -- Each feature keeps its own setting; this file reads and writes them
@@ -543,7 +543,7 @@ function B.ClashesOf(id)
     return list
 end
 
--- "the Buffs wheel and Minimap labels"
+-- "the Buffs wheel and Peek map"
 function B.Names(defs)
     local names = {}
     for _, def in ipairs(defs) do names[#names + 1] = def.label end

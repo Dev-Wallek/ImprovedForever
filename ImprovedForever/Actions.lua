@@ -120,8 +120,6 @@ local WINDOWS = {
         icon = "Interface\\Icons\\Ability_DualWield", buttons = { "PVPMicroButton", "HonorMicroButton" } },
     -- (ours; macroIcon: the game's icon nearest ours, for a crossbar slot's
     -- macro, which can't show a texture of an addon: Native.lua)
-    { key = "nodes", label = "Minimap labels", ours = true, desc = "Shows / hides names beside the minimap's dots", icon = IF.TEX .. "ic_fn_labels",
-        macroIcon = "Interface\\Icons\\INV_Misc_Flower_02", buttons = { "ImprovedForeverNodeScan" } },
     -- (the Map module's toggle: a press opens the peek map, the next closes
     -- it; on a press that an override binding takes, a touchpad corner or
     -- a key, held or tapped as its setting says, PeekMap.lua. Without the
@@ -383,7 +381,7 @@ function AC.Macro(key)
 end
 
 -- The windows a press or a corner can open, for the picker: the game's
--- (ours = false), or our own (ours = true: the minimap labels, the peek map,
+-- (ours = false), or our own (ours = true: the peek map,
 -- this panel); presses: with those that go on a press alone (Autorun)
 function AC.InterfaceEntries(ours, presses)
     local entries = {}

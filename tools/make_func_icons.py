@@ -5,7 +5,6 @@ accents, holes cut). A function that opens a module's panel keeps that
 module's icon (Journal, the Improved Forever panel, Destroy's bin).
   ic_fn_bagsort   a backpack, green sort arrows (up / down) beside it
   ic_fn_junkmark  a bag slot, a green junk coin stamped on its corner
-  ic_fn_labels    the minimap's ring, its dots, a green name tag by one
   ic_fn_peekmap   a folded map, a green eye over it (see-through)
   ic_fn_reload    two arrows chasing round a circle, one green
 
@@ -90,25 +89,6 @@ def make():
     ring = icon.cut(ring, inner)
     coin = icon.cut(coin, ring)
     save("ic_fn_junkmark", [(slot, GOLD), (coin, GREEN)])
-
-    # Minimap labels: the minimap's ring, three dots in it, a name tag
-    # (green, two lines cut) by the top one
-    ring, dr = new()
-    icon.circle(dr, 52, 70, 44)
-    inside, di = new()
-    icon.circle(di, 52, 70, 36)
-    ring = icon.cut(ring, inside)
-    dots, dd = new()
-    for x, y in ((42, 52), (68, 82), (34, 88)):
-        icon.circle(dd, x, y, 7)
-    tag, dt = new()
-    rounded(dt, 58, 18, 122, 50, 8)
-    icon.polygon(dt, [(56, 40), (46, 50), (66, 46)])
-    lines, dl = new()
-    icon.stroke(dl, [(68, 29), (110, 29)], 5)
-    icon.stroke(dl, [(68, 40), (96, 40)], 5)
-    tag = icon.cut(tag, lines)
-    save("ic_fn_labels", [(ring, GOLD), (dots, GOLD), (tag, GREEN)])
 
     # Peek map: a folded map, an eye (green, its pupil cut) over it
     m, d = new()

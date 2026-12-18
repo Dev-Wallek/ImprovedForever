@@ -276,7 +276,15 @@ C_QuestLog = { GetNumQuestWatches = function() return 0 end, GetNumQuestLogEntri
     GetInfo = function() return nil end, IsComplete = function() return false end }
 function GetNumQuestLeaderBoards() return 0 end
 function GetNumQuestWatches() return 0 end
-C_Texture = { GetAtlasInfo = function() return nil end }
+C_Minimap = { GetNumTrackingTypes = function() return 0 end, GetTrackingInfo = function() return nil end,
+    SetTracking = function() end }
+C_Texture = { GetAtlasInfo = function(name)
+    -- (the square minimap's frame reads its two atlases' sizes and texture coordinates)
+    if type(name) == "string" and name:find("^UI%-HUD%-Minimap%-Frame") then
+        return { file = "x", width = 506, height = 506, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0, bottomTexCoord = 1 }
+    end
+    return nil
+end }
 C_CVar = { GetCVar = function() return "1" end, GetCVarBool = function() return false end, SetCVar = function() end }
 C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
 C_AddOns = { IsAddOnLoaded = function() return false end, GetAddOnMetadata = function() return "0.3.0" end,
@@ -4322,8 +4330,7 @@ local CHECKS = {
                 wiki.Q = function() return lib end
                 assert(wiki.Gathered(400) == "fish", "a school of fish under a German name")
                 assert(wiki.Gathered(402) == nil, "a chest gathered")
-                local scan = ImprovedForever.NodeScan
-                if scan and scan.Kind("Peacebloom") == "herb" then assert(wiki.Gathered(401) == "herb", "Peacebloom under a German name") end
+                assert(wiki.Gathered(401) == "herb", "Peacebloom under a German name")
             end
             -- the library found through the old global alone
             rawset(_G, "GetLibQuestieDB", nil)
@@ -4961,23 +4968,6 @@ local CHECKS = {
             assert(temp.CameraKeepCharacterCentered == "removed", "the temp cvar wasn't removed without a pad")
         end)
         c.SetCVar, c.SetTempCVar, c.RemoveTempCVar, c.GetCVarBool, IF.charDB.campCamSaved = unpack(saved, 1, 5)
-        if not ok then error(e, 0) end
-    end },
-    -- (the alert's old choices "both" and "vibe" map to "sound" and "show")
-    { name = "minimap: old alert choices migrated", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        local MM = IF and IF.Minimap
-        if not (MM and MM.Settings and IF.db) then return end
-        local saved = IF.db.minimap
-        local ok, e = pcall(function()
-            for old, new in pairs({ both = "sound", vibe = "show", sound = "sound", show = "show" }) do
-                IF.db.minimap = { alertWith = old }
-                assert(MM.Settings().alertWith == new, old .. " must become " .. new .. ": " .. tostring(IF.db.minimap.alertWith))
-            end
-            IF.db.minimap = nil
-            assert(MM.Settings().alertWith == "sound", "the default is sound")
-        end)
-        IF.db.minimap = saved
         if not ok then error(e, 0) end
     end },
     -- (S-196: the quest cards' sort, from the player's saved setting, the watch list only read)

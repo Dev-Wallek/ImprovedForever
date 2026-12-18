@@ -375,7 +375,52 @@ function LB.Teaches(npcID)
     return lines
 end
 
--- What it's gathered from: an herb, a vein (NodeScan.lua's names), a fishing
+-- Herbs and ore as the minimap shows them in English (Classic and Burning Crusade), with
+-- the skill each needs; only whether a name is one of them is used here
+local HERBS = {
+    ["Peacebloom"] = 1, ["Silverleaf"] = 1, ["Bloodthistle"] = 1, ["Earthroot"] = 15, ["Mageroyal"] = 50,
+    ["Briarthorn"] = 70, ["Stranglekelp"] = 85, ["Bruiseweed"] = 100, ["Wild Steelbloom"] = 115,
+    ["Grave Moss"] = 120, ["Kingsblood"] = 125, ["Liferoot"] = 150, ["Fadeleaf"] = 160, ["Goldthorn"] = 170,
+    ["Khadgar's Whisker"] = 185, ["Wintersbite"] = 195, ["Firebloom"] = 205, ["Purple Lotus"] = 210,
+    ["Arthas' Tears"] = 220, ["Sungrass"] = 230, ["Blindweed"] = 235, ["Ghost Mushroom"] = 245,
+    ["Gromsblood"] = 250, ["Golden Sansam"] = 260, ["Dreamfoil"] = 270, ["Mountain Silversage"] = 280,
+    ["Plaguebloom"] = 285, ["Icecap"] = 290, ["Bloodvine"] = 300, ["Black Lotus"] = 300, ["Felweed"] = 300,
+    ["Dreaming Glory"] = 315, ["Ragveil"] = 325, ["Terocone"] = 325, ["Flame Cap"] = 335,
+    ["Ancient Lichen"] = 340, ["Netherbloom"] = 350, ["Netherdust Bush"] = 350, ["Nightmare Vine"] = 365,
+    ["Mana Thistle"] = 375,
+}
+local ORES = {
+    ["Copper Vein"] = 1, ["Tin Vein"] = 65, ["Incendicite Mineral Vein"] = 65, ["Silver Vein"] = 75,
+    ["Ooze Covered Silver Vein"] = 75, ["Lesser Bloodstone Deposit"] = 75, ["Iron Deposit"] = 125,
+    ["Indurium Mineral Vein"] = 150, ["Gold Vein"] = 155, ["Ooze Covered Gold Vein"] = 155,
+    ["Mithril Deposit"] = 175, ["Ooze Covered Mithril Deposit"] = 175, ["Truesilver Deposit"] = 230,
+    ["Ooze Covered Truesilver Deposit"] = 230, ["Dark Iron Deposit"] = 230, ["Small Thorium Vein"] = 245,
+    ["Ooze Covered Thorium Vein"] = 245, ["Rich Thorium Vein"] = 275, ["Ooze Covered Rich Thorium Vein"] = 275,
+    ["Hakkari Thorium Vein"] = 275, ["Nethercite Deposit"] = 275, ["Fel Iron Deposit"] = 300,
+    ["Small Obsidian Chunk"] = 305, ["Large Obsidian Chunk"] = 305, ["Adamantite Deposit"] = 325,
+    ["Rich Adamantite Deposit"] = 350, ["Khorium Vein"] = 375,
+}
+
+-- "herb" / "ore" and the skill it needs, or nil. A name ending in one's is
+-- that one (Forever's own: "Wilted Peacebloom", a Peacebloom)
+local variants = {}  -- name -> { kind, need } or false
+local function Kind(name)
+    if HERBS[name] then return "herb", HERBS[name] end
+    if ORES[name] then return "ore", ORES[name] end
+    local v = variants[name]
+    if v == nil then
+        v = false
+        for kind, list in pairs({ herb = HERBS, ore = ORES }) do
+            for base, need in pairs(list) do
+                if #name > #base and name:sub(-#base - 1) == " " .. base then v = { kind, need } end
+            end
+        end
+        variants[name] = v
+    end
+    if v then return v[1], v[2] end
+end
+
+-- What it's gathered from: an herb, a vein, a fishing
 -- pool; nil: a chest or another object
 local FISHING = { "School of", "Pool", "Wreckage", "Debris", "Oil Spill", "Swarm" }
 local function Gathered(objectID)
@@ -383,7 +428,7 @@ local function Gathered(objectID)
     -- (the English name: the shown one follows the client's language)
     local name = Q and GD.EnglishName(Q.Object, objectID)
     if not name then return nil end
-    local kind = IF.NodeScan and IF.NodeScan.Kind(name)
+    local kind = Kind(name)
     if kind then return kind end
     for _, word in ipairs(FISHING) do
         if name:find(word, 1, true) then return "fish" end
