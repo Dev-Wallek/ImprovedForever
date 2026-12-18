@@ -168,8 +168,6 @@ end
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
-    -- (no saved file yet: a first install, told apart from an update; WhatsNew.lua)
-    IF.freshInstall = ImprovedForeverDB == nil
     ImprovedForeverDB = ImprovedForeverDB or {}
     IF.db = ImprovedForeverDB
     ImprovedForeverCharDB = ImprovedForeverCharDB or {}
@@ -178,8 +176,9 @@ loader:SetScript("OnEvent", function()
     -- installed): their settings and key bindings, and the places a binding
     -- is kept (wheels, combos), move over
     local db = IF.db
-    -- (probes' logs and the removed Vibration module's settings, cleared once)
-    for _, key in ipairs({ "ahLog", "fishLog", "probe", "padProbe", "wheelFocusLog", "vibration" }) do
+    -- (probes' logs and the removed Vibration module's, What's new's and Mail to Bank's settings, cleared once)
+    for _, key in ipairs({ "ahLog", "fishLog", "probe", "padProbe", "wheelFocusLog", "vibration", "whatsNew", "bankMail",
+        "ringLog" }) do
         db[key] = nil
     end
     local renames = { library = "wiki" }

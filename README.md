@@ -22,7 +22,7 @@ the core, **Improved Forever**:
 
 | Addon | What it does |
 |---|---|
-| `ImprovedForever` | The core: button glyphs, the configuration panel, the Bindings tab (every press on one drawing of the controller, and its keyboard / mouse press), bag clean-up, mail to your bank character (a press puts a bag item into the mail, nothing sent by itself), touchpad corners, other addons' windows that close with Escape in L2 / R2 with a cursor in them, the game data (QuestieDB's, recipes) and the item verdict every module shares. Required. Holds the former Controller module. |
+| `ImprovedForever` | The core: button glyphs, the configuration panel, the Bindings tab (every press on one drawing of the controller, and its keyboard / mouse press), bag clean-up, touchpad corners, other addons' windows that close with Escape in L2 / R2 with a cursor in them, the game data (QuestieDB's, recipes) and the item verdict every module shares. Required. Holds the former Controller module. |
 | `ImprovedForever_Wheel` | Wheels on R3 combos, the recent action slot. |
 | `ImprovedForever_Minimap` | A square minimap, all interact icons (corpses, chests, herbs, ore) and Find Herbs / Find Minerals kept on, each if you like. Formerly Gather. |
 | `ImprovedForever_Map` | The peek map. |
@@ -41,8 +41,8 @@ the core, **Improved Forever**:
 
 ## Features
 
-- **Wheels** on R3 combos, laid out like the game's radial menu. Built in: **Quest Items** and
-  **Consumables** (each fills itself from your bags) and **Emotes**. Make wheels of your own, mixing
+- **Wheels** on R3 combos, laid out like the game's radial menu. Built in: **Consumables** (fills
+  itself from your bags) and **Emotes**. Make wheels of your own, mixing
   spells, items, macros, emotes and chat phrases you add (D-pad up / down picks a phrase's channel on
   the wheel), or a shaman's totems, or a trinket swap, or one that cancels your buffs (forms,
   stealth and shields first; in combat too). Aim with the right stick.

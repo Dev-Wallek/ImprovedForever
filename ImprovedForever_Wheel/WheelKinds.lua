@@ -1,7 +1,6 @@
 -- What a wheel of the player's own can be (its kind, picked when it's made
 -- in the Wheels tab, WheelEditor.lua): slots they fill ("custom", chat
--- phrases), or one that fills itself as Consumables does: the quest items
--- in the bags, a shaman's totems, the trinkets that fit a slot. Each
+-- phrases), or one that fills itself as Consumables does: a shaman's totems, the trinkets that fit a slot. Each
 -- builds ring entries (RingContent.lua's shape), in pages by group
 -- (entries.groups, each with an optional label), and says what an empty
 -- wheel shows (entries.empty). Contents change out of combat only (Ring.lua
@@ -25,7 +24,7 @@ end
 function KD.Available()
     local list = {}
     for _, kind in ipairs(KD.ORDER) do
-        if not (kind.builtIn or kind.hidden) and (not kind.available or kind.available()) then
+        if not kind.hidden and (not kind.available or kind.available()) then
             list[#list + 1] = kind
         end
     end
@@ -62,16 +61,6 @@ end
 local function ItemName(itemID)
     local getName = (C_Item and C_Item.GetItemNameByID) or GetItemInfo
     return getName and getName(itemID) or ("item:" .. itemID)
-end
-
-local function ItemCount(itemID)
-    local getCount = (C_Item and C_Item.GetItemCount) or GetItemCount
-    return getCount and getCount(itemID) or 0
-end
-
-local function ItemSpell(itemID)
-    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
-    return getSpell and getSpell(itemID)
 end
 
 local function ByLabel(a, b)
@@ -307,95 +296,6 @@ Add({
         .. " Add your own ({X}, or + Add a phrase; a keyboard). Two pages of eight.",
     about = "A wheel of chat phrases you add, said to your group, else /say.",
 })
-
----------------------------------------------------------------------------
--- Quest items: the ones in the bags with a use for a quest (a quest item,
--- one the game marks for a quest, or one the game data ties to a quest in
--- the log); then the ones that start a quest. Used as any item (a secure
--- "item" slot), in combat too.
----------------------------------------------------------------------------
-local function InLog(questID)
-    local log = C_QuestLog
-    if log and log.GetLogIndexForQuestID then return (log.GetLogIndexForQuestID(questID) or 0) > 0 end
-    return log and log.IsOnQuest and log.IsOnQuest(questID) or false
-end
-
-local function Done(questID)
-    local log = C_QuestLog
-    return log and log.IsQuestFlaggedCompleted and log.IsQuestFlaggedCompleted(questID) or false
-end
-
--- The game data's quests for an item (QuestieDB, else the core's copy),
--- asked once an item: startQuest, { questID } (false: none)
-local itemQuests = {}
-local function GameDataQuests(itemID)
-    local cached = itemQuests[itemID]
-    if cached == nil then
-        local GD = IF.GameData
-        local starts, related
-        if GD and GD.ItemQuests then
-            local ok, a, b = pcall(GD.ItemQuests, itemID)
-            if ok then starts, related = a, b end
-        end
-        cached = { starts = starts, related = related }
-        itemQuests[itemID] = cached
-    end
-    return cached.starts, cached.related
-end
-
--- "use" (a use for a quest), "starts" (starts one not done), or nil
-local function QuestUse(itemID, bag, slot, classID)
-    local info = C_Container and C_Container.GetContainerItemQuestInfo
-        and C_Container.GetContainerItemQuestInfo(bag, slot)
-    local spell = ItemSpell(itemID)
-    if spell then
-        if classID == 12 or (info and (info.isQuestItem or info.questID)) then return "use" end
-        local _, related = GameDataQuests(itemID)
-        for _, questID in ipairs(related or {}) do
-            if InLog(questID) then return "use" end
-        end
-    end
-    -- (a quest's first item: opened with a use, as from the bags)
-    if info and info.questID and not info.isActive and not Done(info.questID) then return "starts" end
-    if classID == 12 and not (info and info.questID) then
-        local starts = GameDataQuests(itemID)
-        local GD = IF.GameData
-        if starts and not InLog(starts) and not Done(starts) and (not (GD and GD.QuestOpen) or GD.QuestOpen(starts)) then
-            return "starts"
-        end
-    end
-end
-
-local function BuildQuestItems(wheel)
-    local use, starts = {}, { label = "Starts a quest" }
-    EachBagItem(function(itemID, bag, slot)
-        local icon, classID = ItemInstant(itemID)
-        local how = QuestUse(itemID, bag, slot, classID)
-        if how then
-            local list = how == "use" and use or starts
-            list[#list + 1] = { label = ItemName(itemID), icon = icon, count = ItemCount(itemID),
-                type = "item", value = "item:" .. itemID, action = "item:" .. itemID }
-        end
-    end)
-    table.sort(use, ByLabel)
-    table.sort(starts, ByLabel)
-    local entries = Paged({ use, starts }, wheel.max or IF.MAX_SLOTS)
-    entries.empty = "No quest items in your bags"
-    return entries
-end
-
--- (built in: the Quest Items wheel, in place of Buffs; a wheel of this
--- kind made before still works, none is made anymore)
-Add({
-    key = "quest", order = 2, label = "Quest items", name = "Quest Items", max = 24, builtIn = true,
-    events = { "QUEST_LOG_UPDATE" },
-    info = "Fills itself from your bags: the items with a use for a quest, then the ones that start a quest."
-        .. " An item leaves once its quest is done. Nothing to set here but its hotkey.",
-    about = "Fills itself from your bags with the items a quest has you use, and the ones that start a"
-        .. " quest. Usable in combat; updates after a fight.",
-    build = BuildQuestItems,
-})
-IF.RingBuilders.quest = function() return BuildQuestItems({ max = IF.MAX_SLOTS }) end
 
 ---------------------------------------------------------------------------
 -- Totems (shamans): the totem spells in the spellbook, a page an element
@@ -714,7 +614,7 @@ watch:SetScript("OnEvent", function(_, event, ...)
     if not (IF.db and IF.charDB and MW) then return end
     for key in pairs(watching[event] or {}) do
         local kind = KD.BY_KEY[key]
-        if (kind.builtIn or MW.HasKind(key)) and (not kind.changed or kind.changed(event, ...)) then
+        if MW.HasKind(key) and (not kind.changed or kind.changed(event, ...)) then
             IF.RefreshRings()
             return
         end

@@ -1,9 +1,9 @@
 -- The wheels, adapted from Easy Controller - Forever's MyWheels (moust4ki,
 -- MIT License, see LICENSE-EasyController.md): the built-in ones
--- (Quest Items, Consumables, Emotes) and up to 8 of the player's own per
+-- (Consumables, Emotes) and up to 8 of the player's own per
 -- character, each of a kind (WheelKinds.lua): 8 slots holding the spells,
 -- items, macros and emotes they pick, or one that fills itself (quest
--- items...). Each is a ring ("quest", "my<id>"...), opened by an R3 combo
+-- items...). Each is a ring ("consumables", "my<id>"...), opened by an R3 combo
 -- or its own key binding. Configured in the panel's Wheels tab
 -- (WheelEditor.lua), which works on the descriptions MW.Wheels() returns.
 local IF = ImprovedForever
@@ -16,9 +16,9 @@ MW.MAX = 8
 MW.POSITIONS = { "Top", "Top right", "Right", "Bottom right", "Bottom", "Bottom left", "Left", "Top left" }
 
 -- The built-in rings; the wheels are added after them
-local BUILT_IN = { "native", "quest", "consumables", "emotes", "group", "panels" }
+local BUILT_IN = { "native", "consumables", "emotes", "panels" }
 -- The built-in wheels, shown before the player's own
-MW.BUILT_IN_WHEELS = { "quest", "consumables", "emotes", "group", "panels" }
+MW.BUILT_IN_WHEELS = { "consumables", "emotes", "panels" }
 
 ---------------------------------------------------------------------------
 -- The wheels: charDB.wheels = { { id = 1-8, name, kind (nil: "custom"),
@@ -66,7 +66,7 @@ function MW.SetHidden(key, hidden)
     Changed()
 end
 
--- A wheel of this kind exists ("quest"...)
+-- A wheel of this kind exists
 function MW.HasKind(key)
     for _, w in ipairs(MW.List()) do
         if (w.kind or "custom") == key then return true end
@@ -124,15 +124,22 @@ function MW.Register()
         IF.RingBuilders[key] = Builder(w.id)
     end
     IF.RINGS = rings
-    -- Buffs gave its place to Quest Items: what opened it opens that
+    -- (the Buffs, Quest Items and Group wheels are gone: what opened them opens the game's own, their
+    -- saved slots and picks cleared once)
+    local gone = { buffs = true, quest = true, group = true }
     for combo, ring in pairs(IF.db.combos or {}) do
-        if ring == "buffs" then IF.db.combos[combo] = "quest" end
+        if gone[ring] then IF.db.combos[combo] = "native" end
     end
     local keys = MW.WheelKeys()
     for button, ring in pairs(keys) do
-        if ring == "buffs" then keys[button] = "quest" end
+        if gone[ring] then keys[button] = "native" end
+    end
+    for key in pairs(gone) do
+        MW.HiddenList()[key] = nil
+        if IF.charDB.recent then IF.charDB.recent[key] = nil end
     end
     IF.charDB.buffSlots, IF.charDB.buffs = nil, nil
+    IF.charDB.groupSpells, IF.charDB.groupCast = nil, nil
     IF.db.phraseSlots, IF.db.phraseDefaultsGone, IF.db.phraseSlotsFull = nil, nil, nil
     -- Each wheel's line in the game's Key Bindings (AddOns)
     for _, key in ipairs(IF.WHEEL_BINDING_KEYS or {}) do
@@ -199,15 +206,11 @@ end
 ---------------------------------------------------------------------------
 -- Every wheel, described for the editor: { key, label, builtin, slots
 -- (nil: fills itself), max (slots: 8 per page), lists (the picker's),
--- info, reset, id (own wheels: rename / delete), hub (its slots go in the
--- wheel's middle, its own content round it: the Group wheel's spells) }
+-- info, reset, id (own wheels: rename / delete) }
 -- all: the hidden ones too (each with hidden = true)
 ---------------------------------------------------------------------------
 function MW.Wheels(all)
     local wheels = {
-        { key = "quest", label = IF.RING_LABELS.quest, builtin = true, max = IF.MAX_SLOTS,
-            info = "Fills itself from your bags: the items a quest has you use, then the ones that start a"
-                .. " quest. An item leaves once its quest is done. Nothing to set here but its hotkey." },
         { key = "consumables", label = IF.RING_LABELS.consumables, builtin = true, max = IF.MAX_SLOTS,
             info = "Fills itself from your bags: food and drink, potions, bandages, scrolls, elixirs and flasks,"
                 .. " best kinds first. Nothing to set here but its hotkey." },
@@ -216,17 +219,6 @@ function MW.Wheels(all)
             info = "Emotes to play with a flick of the stick. Change any slot.",
             reset = IF.ResetEmoteSlots, resetLabel = "Default emotes" },
     }
-    -- (the Group wheel fills itself with the group; its slots here are the
-    -- spells D-pad up / down picks on a member: Group.lua)
-    local G = IF.GroupWheel
-    if G then
-        wheels[#wheels + 1] = { key = "group", label = IF.RING_LABELS.group, builtin = true, slots = G.Spells(),
-            max = G.MAX_SPELLS, lists = { SPELLS }, hub = true,
-            info = "Fills itself with your party or raid, a group a page. A pick targets them; on a member,"
-                .. " D-pad up / down picks one of these spells instead, cast on them without changing your"
-                .. " target. Usable in combat; the group updates after a fight.",
-            reset = G.ResetSpells, resetLabel = "Default spells" }
-    end
     wheels[#wheels + 1] = { key = "panels", label = IF.RING_LABELS.panels, builtin = true,
         slots = IF.GetPanelSlots(), max = IF.MAX_SLOTS, lists = { OURS },
         info = "Improved Forever's own windows and functions, a slot each. A function whose module you don't"

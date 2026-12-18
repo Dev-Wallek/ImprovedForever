@@ -33,7 +33,6 @@ Menu.lua
 Recorder.lua
 SettingsPage.lua
 Bags.lua
-BankMail.lua
 Touchpad.lua
 BindEditor.lua
 General.lua
@@ -47,5 +46,3 @@ Upgrades.lua
 ItemValue.lua
 Options.lua
 Diag.lua
-WhatsNew.lua
-WhatsNewData.lua

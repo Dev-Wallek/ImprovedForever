@@ -378,9 +378,6 @@ function Card:Update(elapsed, content)
             self.snap = nil
         end
     end
-    -- (the what's-new tour is up, in this corner: every card out of its way)
-    local WN = ImprovedForever.WhatsNew
-    if content and WN and WN.Active() then content = nil end
     -- (fishing with the Fishing module: the sidebar out of the way, as the rest of the HUD)
     local FI = ImprovedForever.Fishing
     if content and FI and FI.InMode and FI.InMode() then content = nil end

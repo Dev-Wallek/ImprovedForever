@@ -63,9 +63,6 @@ local CX, CY = 270, 270             -- in the wheel's 540 x 541 frame
 local WEDGE_RADIUS = 150 * SCALE    -- highlight / empty wedges
 local ICON_SIZE = math.floor(38 * SCALE + 0.5)
 local PER_PAGE = 8
--- A wheel whose slots go in the hub (the Group wheel's spells): a small
--- ring of them there, its members round the wheel
-local HUB_RADIUS, HUB_ICON = 45, 26
 -- What opens the wheel: its glyphs under it (in the wheel's frame, past
 -- its bottom edge)
 local BIND_Y = 541 + 22
@@ -191,13 +188,6 @@ function W:Build(parent)
     f.highlight = zone:CreateTexture(nil, "BACKGROUND", nil, -1)
     f.highlight:SetSize(169 * SCALE, 165 * SCALE)
     atlas(f.highlight, "gamepad-radial-menu-selected")
-    f.hubName = K.Text(zone, 12, KC.cream)
-    f.hubName:Hide()
-    f.hubName:SetPoint("CENTER", zone, "TOPLEFT", CX, -(CY - 9))
-    f.hubName:SetSize(80, 30)
-    f.hubName:SetJustifyH("CENTER")
-    f.hubName:SetWordWrap(true)
-    if f.hubName.SetMaxLines then f.hubName:SetMaxLines(2) end
     -- What it is bound to, as button glyphs, under the wheel
     f.bindGlyphs = K.GlyphRow(zone, 36)
     -- A wheel of several pages: a dot each (the native page dots), under it
@@ -244,7 +234,7 @@ function W:Build(parent)
         s.label:SetJustifyH("CENTER")
         s.label:SetPoint("CENTER", zone, "TOPLEFT", CX + lx * SCALE, -CY + ly * SCALE)
         s:SetScript("OnClick", function(_, button)
-            if MW.renaming or (W:Current() or {}).hub then return end
+            if MW.renaming then return end
             menu.Disarm()
             W.slot = W:PageBase() + p
             if button == "RightButton" then
@@ -254,38 +244,6 @@ function W:Build(parent)
             end
         end)
         f.slots[p] = s
-    end
-
-    -- The hub's slots (a wheel with hub = true): 1 at the top, clockwise
-    f.hubSlots = {}
-    for p = 1, PER_PAGE do
-        local a = (p - 1) * math.pi / 4
-        local h = K.NewFrame("Button", nil, zone)
-        h:SetSize(HUB_ICON, HUB_ICON)
-        h:SetPoint("CENTER", zone, "TOPLEFT", CX + HUB_RADIUS * math.sin(a), -(CY - HUB_RADIUS * math.cos(a)))
-        h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        -- (the slot with the focus: a cyan disc behind it)
-        h.focus = K.RoundIcon(h, HUB_ICON + 6, "BACKGROUND")
-        h.focus:SetPoint("CENTER")
-        h.focus:SetTexture("Interface\\Buttons\\WHITE8x8")
-        h.focus:SetVertexColor(KC.info[1], KC.info[2], KC.info[3])
-        h.icon = K.RoundIcon(h, HUB_ICON, "ARTWORK")
-        h.icon:SetPoint("CENTER")
-        h.plus = K.Text(h, 14, KC.dimGold, "OVERLAY")
-        h.plus:SetPoint("CENTER", 0, 1)
-        h.plus:SetText("+")
-        h:SetScript("OnClick", function(_, button)
-            if MW.renaming then return end
-            menu.Disarm()
-            W:SetSlot(p)
-            if button == "RightButton" then
-                W:Empty()
-            else
-                W:Aim()
-            end
-        end)
-        h:Hide()
-        f.hubSlots[p] = h
     end
 
     -- Gamepad mode off: under the wheel, a button that hides or shows it
@@ -1056,8 +1014,6 @@ function W:Render()
             end
         end
     end
-    -- (a wheel with its slots in the hub: those there)
-    local hub = not isNew and wheel.hub
     local glyphs = not isNew and MW.BindGlyphs(wheel.key)
     f.bindGlyphs:SetShown(glyphs and true or false)
     f.bindNone:SetShown(not isNew and not glyphs)
@@ -1068,49 +1024,15 @@ function W:Render()
         f.bindGlyphs:SetWidth(math.max(1, w))
     end
 
-    -- A hub wheel: its slots there, the focused one lit; round the wheel
-    -- what it holds now (the Group wheel: the group, its first page)
-    for p, h in ipairs(f.hubSlots) do
-        local action = hub and slots[p]
-        h:SetShown(hub and p <= max or false)
-        if hub and p <= max then
-            h.icon:SetShown(action ~= nil)
-            if action then K.SetIcon(h.icon, MW.ActionIcon(action) or 134400) end
-            h.plus:SetShown(not action)
-            h.focus:SetShown(p == self.slot)
-        end
-    end
-    local G = IF.GroupWheel
-    local members = hub and G and IF.RingBuilders[wheel.key] and IF.RingBuilders[wheel.key]() or {}
-    for p, s in ipairs(f.slots) do
-        local entry = hub and (members.groups and members.groups[1] or members)[p]
-        if hub then
-            s:SetShown(entry ~= nil)
-            s.empty:SetShown(false)
-            s.label:SetShown(entry ~= nil)
-            if entry then
-                local name, icon, color, usable = G.Look(entry.unit)
-                s.icon:Show()
-                K.SetIcon(s.icon, icon)
-                s.icon:SetDesaturated(not usable)
-                s.plus:Hide()
-                s.count:SetText("")
-                s.label:SetText(name)
-                s.label:SetTextColor(unpack(usable and (color or KC.title) or KC.grey))
-                s:SetAlpha(1)
-            end
-        end
-    end
     -- The slot the right stick picked always shows (the picker fills it)
-    local onSlots = true
     for p, s in ipairs(f.slots) do
         local i = base + p
         local action = slots[i]
-        local shown = i <= max and not hub
-        if not hub then s:SetShown(shown) end
+        local shown = i <= max
+        s:SetShown(shown)
         -- (an empty slot: just its "+" and its place, no grey wedge)
-        if not hub then s.empty:SetShown(false) end
-        if not hub then s.label:SetShown(shown) end
+        s.empty:SetShown(false)
+        s.label:SetShown(shown)
         if shown then
             s.icon:SetDesaturated(false)
             local name, icon = action and MW.ActionName(action), action and MW.ActionIcon(action)
@@ -1128,7 +1050,7 @@ function W:Render()
         end
     end
     -- The highlight on the slot with the focus (cyan: the picker fills it)
-    local showHighlight = not isNew and not hub and self.slot <= max
+    local showHighlight = not isNew and self.slot <= max
     f.highlight:SetShown(showHighlight)
     if showHighlight then
         local a = ((self.slot - 1) % PER_PAGE) * math.pi / 4
@@ -1143,17 +1065,7 @@ function W:Render()
             f.highlight:SetVertexColor(1, 1, 1)
         end
     end
-    local focused = slots[self.slot]
-    local showSlot = onSlots
     local newKind = isNew and self:NewKind()
-    f.hubName:SetText(newKind and newKind.label or showSlot and (focused and MW.ActionName(focused)
-        or (hub and "Empty" or MW.POSITIONS[(self.slot - 1) % PER_PAGE + 1])) or "")
-    f.hubName:SetTextColor(unpack(focused and KC.cream or KC.grey))
-    -- (the hub's slot's name, in its middle)
-    f.hubName:SetShown(hub or false)
-    f.hubName:ClearAllPoints()
-    f.hubName:SetPoint("CENTER", f.hubName:GetParent(), "TOPLEFT", CX, -(hub and CY or (CY - 9)))
-    f.hubName:SetSize(hub and 58 or 80, 30)
     f.count:SetText(isNew and "" or format("%d / %d", Count(wheel), max))
 
     -- Right: the settings, or the picker (faded unless it has the focus), or the detail

@@ -4,7 +4,7 @@
 -- A wheel's slots hold actions: "spell:<id>", "item:<id>", "macro:<name>",
 -- "emote:<token>" or "phrase:<text>" (WheelKinds.lua); Emotes keeps
 -- its here, the player's own wheels in MyWheels.lua, Consumables fills
--- itself from the bags, Quest items too (WheelKinds.lua).
+-- itself from the bags.
 local IF = ImprovedForever
 
 local MAX_SLOTS = 24 -- three pages of eight
@@ -267,7 +267,6 @@ local function BuildPanels()
     return IF.SlotEntries(IF.GetPanelSlots(), IF.MAX_SLOTS)
 end
 
--- (Quest items: WheelKinds.lua adds its own)
 IF.RingBuilders = {
     consumables = BuildConsumables,
     emotes = BuildEmotes,

@@ -323,12 +323,7 @@ local function Refresh(force)
             standIn = StandIn(GB, recent, n)
             tileCount = n and n > 1 and tostring(n) or ""
         end
-        -- (a group member's: who holds the token now, Group.lua)
-        if recent.unit and IF.GroupWheel then
-            label:SetText((IF.GroupWheel.Look(recent.unit)))
-        else
-            label:SetText(recent.label or "")
-        end
+        label:SetText(recent.label or "")
     else
         count:SetText("")
         label:SetText("|cff9d917a" .. (IF.RING_LABELS[wheel] or "") .. "|r")

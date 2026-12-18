@@ -11,11 +11,10 @@ IF.WHEEL_FONT = (locale == "ruRU" or locale == "koKR" or locale == "zhCN" or loc
 
 IF.AddModule({ key = "wheel", label = "Wheels", icon = IF.TEX .. "ic_mod_wheel", addon = ... })
 
-IF.RINGS = { "native", "quest", "consumables", "emotes", "group", "panels" }
-IF.RING_LABELS = { native = "Native (Look Here)", quest = "Quest Items", consumables = "Consumables", emotes = "Emotes",
-    group = "Group", panels = "Improved Forever" }
+IF.RINGS = { "native", "consumables", "emotes", "panels" }
+IF.RING_LABELS = { native = "Native (Look Here)", consumables = "Consumables", emotes = "Emotes", panels = "Improved Forever" }
 
-local DEFAULT_COMBOS = { R3 = "native", L1 = "quest", L2 = "emotes", R1 = "consumables", R2 = "native" }
+local DEFAULT_COMBOS = { R3 = "native", L1 = "native", L2 = "emotes", R1 = "consumables", R2 = "native" }
 
 local function Combos()
     local db = IF.db
@@ -44,7 +43,7 @@ function IF.SetComboRing(combo, ring)
     end
 end
 
--- /if ring <combo> <ring>  e.g. /if ring L1 quest
+-- /if ring <combo> <ring>  e.g. /if ring L1 emotes
 IF.AddCommand("ring", function(args)
     local combo, ring = args[1] and args[1]:upper(), args[2]
     if not IF.COMBO_LABELS[combo or ""] or not IF.RING_LABELS[ring or ""] then
