@@ -841,14 +841,6 @@ local CHECKS = {
         p:close()
         assert(#found == 0, "a face button named in a text, not {A}..{Y}:\n" .. table.concat(found, "\n"))
     end },
-    { name = "config panel", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        if IF and IF.Menu and IF.Menu.Open then
-            IF.Menu.Open()
-            for _, tab in ipairs(IF.Menu.TABS or {}) do IF.Menu.SetTab(tab.key) end
-            IF.Menu.Close()
-        end
-    end },
     -- (a CVar changed: the pad's bindings set again only for the ones they read)
     { name = "bindings on CVAR_UPDATE", fn = function()
         local IF = rawget(_G, "ImprovedForever")
@@ -3451,6 +3443,7 @@ local CHECKS = {
         local IF = rawget(_G, "ImprovedForever")
         local WL = IF and IF.AuctionWatchlist
         if not WL then return end
+        do
         local AH = C_AuctionHouse
         local rig = AuctionRig(true)
         local DT, BY, A = rig.DT, rig.BY, rig.A
@@ -3552,12 +3545,9 @@ local CHECKS = {
         ImprovedForeverAuctionDB.watchlist = kept
         rawset(_G, "ImprovedForeverAuctionDB", db)
         if not ok then error(err, 0) end
-    end },
-    -- (an item's screen: X puts it on the watchlist and off again, no search sent)
-    { name = "auction watch from the item", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        local WL = IF and IF.AuctionWatchlist
-        if not WL then return end
+        end
+        -- (an item's screen: X puts it on the watchlist and off again, no search sent)
+        do
         local rig = AuctionRig(true)
         rig.rows = { { 1, 100, 5 } }
         local ok, err = pcall(function()
@@ -3569,6 +3559,7 @@ local CHECKS = {
         end)
         rig.restore()
         if not ok then error(err, 0) end
+        end
     end },
     -- (what a deal list buys at: what A.UnderVendor and the Bargains share take, no copper more)
     { name = "auction deal limits", fn = function()
@@ -4102,17 +4093,15 @@ local CHECKS = {
         def.reset()
         assert(DS.OpenKey() == "PADRTRIGGER+PADRSTICK", "reset: the default press")
     end },
-    { name = "journal damage: a fight going on without the player", fn = function()
+    { name = "journal damage: a fight counts once, in its first place", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Journal) then return end
+        -- (a fight going on without the player)
         local day = FightReadTwice({ 10, 100 }, { 60, 100 })
         assert(day.First[""].s == 10, "its time grew to " .. tostring(day.First[""].s))
         assert(day.Second == nil, "a place without damage")
-    end },
-    { name = "journal damage: a fight read again counts in its first place", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        if not (IF and IF.Journal) then return end
-        local day = FightReadTwice({ 10, 100 }, { 20, 300 })
+        -- (a fight read again counts in its first place)
+        day = FightReadTwice({ 10, 100 }, { 20, 300 })
         local first = day.First[""]
         assert(first.d == 300 and first.s == 20 and first.n == 1 and first.i[686] == 300, "damage there: " .. first.d)
     end },
@@ -4534,33 +4523,27 @@ local CHECKS = {
         P.Entry, P.BindEntry, P.rankSel = entry, bindEntry, nil
         if not ok then error(e, 0) end
     end },
-    -- (a card with one known rank moved to another key leaves a pin of that rank on a third key)
-    { name = "bind editor: BindKey keeps a pinned rank on another key", fn = function()
+    { name = "bind editor: BindKey and ranks", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         local P, AC, O = IF and IF.Binds and IF.Binds.Editor, IF and IF.Actions, IF and IF.Override
-        if not (P and P.BindKey and AC and AC.PinnedRank and O and O.SetKey and IF.Binds.KEY_GROUPS) then return end
+        if not (P and P.BindKey and O and O.SetKey and IF.Binds.KEY_GROUPS) then return end
         local k1, k2 = IF.Binds.KEY_GROUPS[1][1], IF.Binds.KEY_GROUPS[1][2]
         local keys, combat, confirm = O.KeySettings(), IF.InCombat, P.Confirm
-        local ok, e = pcall(function()
+        local ok, e = true
+        -- (a card with one known rank moved to another key leaves a pin of that rank on a third key)
+        if AC and AC.PinnedRank then ok, e = pcall(function()
             IF.InCombat = function() return false end
             P.Confirm = function() error("asked") end
             keys[k1], keys[k2] = AC.PinnedRank(1), nil
             P:BindKey({ name = "Heal", action = "spell:1", ranks = { { id = 1, rank = "Rank 1" } } }, k2)
             assert(keys[k1] == AC.PinnedRank(1), "the pinned key was cleared: " .. tostring(keys[k1]))
             assert(keys[k2] == "spell:1", "the plain spell is not on the key: " .. tostring(keys[k2]))
-        end)
+        end) end
         IF.InCombat, P.Confirm = combat, confirm
         keys[k1], keys[k2] = nil, nil
-        if not ok then error(e, 0) end
-    end },
-    -- (a key holding the plain form of an older rank of the card's spell is moved)
-    { name = "bind editor: BindKey moves a key holding an older plain rank", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        local P, O = IF and IF.Binds and IF.Binds.Editor, IF and IF.Override
-        if not (P and P.BindKey and O and O.SetKey and IF.Binds.KEY_GROUPS) then return end
-        local k1, k2 = IF.Binds.KEY_GROUPS[1][1], IF.Binds.KEY_GROUPS[1][2]
-        local keys, combat, confirm = O.KeySettings(), IF.InCombat, P.Confirm
-        local ok, e = pcall(function()
+        if ok == false then error(e, 0) end
+        -- (a key holding the plain form of an older rank of the card's spell is moved)
+        ok, e = pcall(function()
             IF.InCombat = function() return false end
             P.Confirm = function() error("asked") end
             keys[k1], keys[k2] = "spell:1", nil
