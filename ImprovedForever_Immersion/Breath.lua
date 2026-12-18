@@ -235,8 +235,10 @@ IN.Script(driver, "OnUpdate", "Breath driver", function(self, elapsed)
     end
 end)
 
-for _, event in ipairs({ "MIRROR_TIMER_START", "MIRROR_TIMER_STOP", "MIRROR_TIMER_PAUSE", "PLAYER_ENTERING_WORLD" }) do
-    driver:RegisterEvent(event)
+for _, event in ipairs({ "MIRROR_TIMER_START", "MIRROR_TIMER_STOP", "MIRROR_TIMER_PAUSE", "PLAYER_ENTERING_WORLD", "PLAYER_STARTED_MOVING" }) do
+    -- (moving starts the driver for swimming at the surface, where no mirror
+    -- timer runs; the walk into the water is moving)
+    pcall(driver.RegisterEvent, driver, event)
 end
 driver:SetScript("OnEvent", function(self) self:Show() end)
 
