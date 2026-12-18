@@ -26,14 +26,13 @@ local KEY = "PADBACK"     -- what the game calls a touchpad click
 local MODIFIERS = { "", "SHIFT-", "CTRL-", "ALT-", "CTRL-SHIFT-", "ALT-SHIFT-", "CTRL-ALT-", "CTRL-ALT-SHIFT-" }
 
 -- Double taps: run by the secure click (below) when a corner has one; none
--- by default now ({ downright = "recentloot" } was one); the Bindings tab
--- records one (RECORD_DOUBLE)
+-- by default now; the Bindings tab records one (RECORD_DOUBLE)
 touch.DOUBLE_DEFAULTS = {}
 
 -- A corner's press with L2 held, by default (each only once its action's
 -- button is there: the module loaded; "none": the player's choice)
 touch.LAYER_DEFAULTS = {
-    LT = { downright = "recentloot", upright = "questlog", downleft = "professions", upleft = "talents" },
+    LT = { upright = "questlog", downleft = "professions", upleft = "talents" },
     RT = { upleft = "journal", upright = "fishcollection", downleft = "wiki" },
 }
 touch.RECORD_DOUBLE = true
@@ -119,6 +118,17 @@ function touch.GetSettings()
         settings.downleftLTMoved2 = true
         if settings.layers.LT and settings.layers.LT.downleft == "talents" then
             settings.layers.LT.downleft = "professions"
+        end
+    end
+    -- (the removed Recent loot action: its corners are free again)
+    for _, corners in pairs({ settings.regions, settings.doubles }) do
+        for region, action in pairs(corners) do
+            if action == "recentloot" then corners[region] = nil end
+        end
+    end
+    for _, corners in pairs(settings.layers) do
+        for region, action in pairs(corners) do
+            if action == "recentloot" then corners[region] = nil end
         end
     end
     for layer, corners in pairs(touch.LAYER_DEFAULTS) do

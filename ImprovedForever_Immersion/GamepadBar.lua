@@ -2245,9 +2245,6 @@ local function UpdateSupplies()
     PlaceSupplies()
 end
 GB.UpdateSupplies, GB.PlaceSupplies = UpdateSupplies, PlaceSupplies
--- (the bags' tile and the supplies' sizes: the recent loot beside it,
--- RecentLoot.lua)
-GB.BagTile, GB.SUPPLY, GB.SUPPLY_GAP = bagTile, SUPPLY, SUPPLY_GAP
 
 local supplyEvents = CreateFrame("Frame")
 for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "UNIT_INVENTORY_CHANGED" }) do

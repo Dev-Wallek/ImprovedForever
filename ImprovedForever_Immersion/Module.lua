@@ -49,15 +49,6 @@ IN.LEVEL_COLORS = {
 IF.AddCommand("cards", function(args) IN.PartyCards.TogglePreview(args[1]) end,
     "[tank | healer | dps | off]: preview the minion and party cards (as that role sees them)")
 
--- /if loottest [n | clear]: n items from your bags flown into the recent
--- loot (RecentLoot.lua)
-IF.AddCommand("loottest", function(args)
-    IF.Print("Recent loot test: starting.")
-    local ok, err = pcall(function() IN.RecentLoot.Test(args[1]) end)
-    if not ok then IF.Print("Recent loot test failed: " .. tostring(err)) end
-end,
-    "[n | clear]: fly n items from your bags into the recent loot (or empty it)")
-
 -- /if platecast [cast | channel | shield | interrupt | off]: a made-up cast on every
 -- nameplate in sight, looping (Nameplates.lua)
 IF.AddCommand("platecast", function(args) IN.Nameplates.Demo(args[1]) end,
@@ -137,8 +128,6 @@ local DEFAULTS = {
     dialogStopVoice = true, -- closing an NPC dialog stops the voice still speaking (off: it finishes)
     xp = true,          -- the experience as a ring round the player frame
     pad = true,         -- the gamepad bar as Hogwarts Legacy's spell diamonds, bottom right
-    recentLoot = true, -- your last four loots as tiles beside the bags' one, flying in from the loot window
-    recentLootKey = false, -- the binding's controller press (RecentLoot.lua)
     padStyle = "diamond", -- its tiles: "diamond", "square" (rows and columns) or "circle" (GamepadBar.lua)
     padX = 0, padY = 0, padScale = 100, -- the action bar's place (px right, px up) and size (%)
     hideAuraTip = true, -- on the pad, the game's own buff tooltip (shown by itself) drawn at 0 (Tooltip.lua)

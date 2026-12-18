@@ -5278,13 +5278,9 @@ local CHECKS = {
     -- (S-193: a bag frame whose EnumerateValidItems gives nothing is walked by the bag arrows, junk coins and the loot light)
     { name = "bag buttons: a frame giving nothing", fn = function()
         local IF = rawget(_G, "ImprovedForever")
-        local UP, J, RL = IF and IF.Upgrades, IF and IF.Junk, IF and IF.Interface and IF.Interface.RecentLoot
+        local UP, J = IF and IF.Upgrades, IF and IF.Junk
         local arrows = UP and UP.Refresh and Up(UP.Refresh, "UpdateArrows", 0)
         local coins = J and J.RefreshBags and Up(J.RefreshBags, "UpdateCoins", 0)
-        local bagButton
-        for _, fn in pairs(RL or {}) do
-            if type(fn) == "function" then bagButton = bagButton or Up(fn, "BagButton", 5) end
-        end
         assert(IF and IF.BagButtons, "IF.BagButtons is missing")
         local frame = Frame()
         frame:Show()
@@ -5297,13 +5293,8 @@ local CHECKS = {
             C_Container.GetContainerItemLink = function() end
             if arrows then arrows(frame) end
             if coins then coins(frame) end
-            if bagButton then
-                _G.ContainerFrameCombinedBags = frame
-                assert(bagButton(2, 3) == nil, "a frame giving nothing gave a button")
-                frame.EnumerateValidItems = function()
-                    return function(_, last) if not last then return 1, button end end
-                end
-                assert(bagButton(2, 3) == button, "the button of a bag slot was not found")
+            frame.EnumerateValidItems = function()
+                return function(_, last) if not last then return 1, button end end
             end
             if arrows then arrows(frame) end
             if coins then coins(frame) end

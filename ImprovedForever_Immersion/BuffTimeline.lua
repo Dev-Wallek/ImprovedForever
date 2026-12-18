@@ -40,7 +40,6 @@ local LINE_H = IN.MP_H          -- (the power line, PlayerHealth.lua)
 local START_GAP = 20            -- (after the minion card or the player frame)
 local MIDDLE_GAP = 28           -- (kept clear by the party's row)
 local DIAMOND_GAP = 40          -- (before the spell diamonds)
-local LOOT_GAP = 16             -- (before the recent loot, RecentLoot.lua)
 local SPACING = 10              -- (between two icons; a debuff's border a sixth out each side)
 local ROW_GAP = 18              -- (between rows: the effect over each)
 local SIZE_FALLBACK = 40        -- (the Cooldown Manager's icons can't be measured)
@@ -968,13 +967,11 @@ IN.Script(casts, "OnEvent", "BuffTimeline casts", function(_, _, _, _, spellID)
     end
 end)
 
--- (the cooldowns' far end: before the spell diamonds and the recent loot, RecentLoot.lua)
+-- (the cooldowns' far end: before the spell diamonds)
 local function CooldownsFar()
     local GB = IN.GamepadBar
     local left = GB and GB.Rect and GB.Rect()
     local far = left and (left / UIParent:GetEffectiveScale() - DIAMOND_GAP) or (UIParent:GetWidth() - 420)
-    local loot = IN.RecentLoot and IN.RecentLoot.Left and IN.RecentLoot.Left()
-    if loot then far = math.min(far, loot - LOOT_GAP) end
     return far
 end
 

@@ -31,7 +31,6 @@ ObjectiveSound.lua
 AuraNotice.lua
 SpellBuffs.lua
 SpellTracker.lua
-RecentLoot.lua
 HudLayout.lua
 AuraLabels.lua
 BuffTimeline.lua

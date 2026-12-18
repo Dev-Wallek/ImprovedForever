@@ -58,11 +58,6 @@ local PAGES = {
             "Tiles can be squares or circles instead." },
     },
     {
-        name = "Recent loot", icon = "Interface\\Icons\\INV_Misc_Bag_08", example = "loot",
-        lines = { "The last things you looted that matter, as tiles beside the bags.",
-            "Upgrades, quest starters, recipes, finds for the auction house and rares." },
-    },
-    {
         name = "Cast bar", icon = "Interface\\Icons\\Spell_Fire_FlameBolt", example = "cast",
         lines = { "Your casts as a long line over the party cards, filling out from the middle.",
             "Grey when it can't be interrupted, red when it is cut." },
@@ -315,14 +310,6 @@ Example("cards", function(f)
     t:SetPoint("BOTTOM", 0, 10)
 end)
 
--- Recent loot: its tiles, the bar's own, new ones landing at the front
-Example("loot", function(f)
-    local row = IN.RecentLoot.Demo(f)
-    row:SetPoint("CENTER", 0, 8)
-    local t = Label(f, "Newest nearest the bags. The badge says why it is worth a look.", 11, 0.7, 0.7, 0.7)
-    t:SetPoint("BOTTOM", 0, 14)
-end)
-
 -- The header: the real one, moved into the example (HS.MoveOrigin: every
 -- owner of its place hangs on one anchor), taking turns as it does: your
 -- target as a friend and as an enemy (a stand-in, TH.Demo), the way to a
@@ -419,7 +406,7 @@ end)
 -- The settings: a switch for each piece, as the tab shows them
 Example("switches", function(f)
     local list = { { "Player frame", true }, { "Target header", true }, { "Party cards", true },
-        { "Cast bar", true }, { "Recent loot", true } }
+        { "Cast bar", true } }
     for i, r in ipairs(list) do
         local y = -34 - (i - 1) * 34
         Label(f, r[1], 14, 1, 1, 1):SetPoint("TOPLEFT", 110, y)
