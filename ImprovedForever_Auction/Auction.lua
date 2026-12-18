@@ -904,15 +904,10 @@ end
 local BARGAIN_DAYS, BARGAIN_KEEP = 3, 0.2
 A.BARGAIN_DAYS = BARGAIN_DAYS
 
--- Today's price on the line through the item's last chartDays days with a price before today (today's own
--- cheapest listing would pull the line down and hide itself), a straight line in log space, so a steady
--- percentage fall is one line; nil unless it falls, over BARGAIN_DAYS days at least, still on the line
--- at the last day (not rising again) and no older than TREND_GAP days
-local TREND_GAP = 2
+-- Today's price on the line through the item's last chartDays days with a price (a straight line
+-- in log space, so a steady percentage fall is one line); nil unless it falls, over BARGAIN_DAYS days at least
 local function Trend(itemID)
     local history = A.History(itemID, A.Settings().keepDays)
-    if history[#history] and history[#history].day >= Today() then history[#history] = nil end
-    if not history[1] or Today() - history[#history].day > TREND_GAP then return nil end
     local n, sx, sy, sxx, sxy = 0, 0, 0, 0, 0
     local first = math.max(1, #history - A.Settings().chartDays + 1)
     for i = first, #history do
@@ -923,9 +918,7 @@ local function Trend(itemID)
     local slope = (n * sxy - sx * sy) / (n * sxx - sx * sx)
     -- A noisy stable item has a near-flat negative slope: only a fall of TREND_MIN % or more from the window's start to today counts
     if 1 - math.exp(slope * (Today() - history[first].day)) < TREND_MIN / 100 then return nil end
-    local at = (sy - slope * sx) / n
-    if history[#history].now > math.floor(math.exp(at + slope * history[#history].day) + 0.5) then return nil end
-    return math.floor(math.exp(at + slope * Today()) + 0.5)
+    return math.floor(math.exp((sy - slope * sx) / n + slope * Today()) + 0.5)
 end
 
 -- The item's usual price (nil until known for BARGAIN_DAYS days) and, when that price falls, today's place on its line
