@@ -1591,30 +1591,6 @@ local CHECKS = {
             local limit = A.BargainLimit(-12)
             assert(limit == 420 and A.BargainAgainst(-12, 420) and not A.BargainAgainst(-12, 421),
                 "the limit against today's now: " .. tostring(limit))
-            -- (a falling usual price is carried forward: few listings, real days)
-            A.Market, A.MarketPrice = realMarket, market
-            s.chartDays, s.bargainShare = 7, 30
-            local function Listed(id, days, ...)
-                prices.items[id] = {}
-                for i, now in ipairs(days) do prices.items[id][today - #days + i] = now .. ":" .. now .. ":1" end
-                local entries = {}
-                for _, price in ipairs({ ... }) do entries[#entries + 1] = "0,1,0," .. price .. ",3" end
-                A.BargainsChanged()
-                prices.image = { at = 4, owners = {}, items = { [id] = table.concat(entries, ";") } }
-            end
-            Listed(-13, { 1000, 800, 640, 512 }, 500, 520)
-            assert(#A.Bargains() == 0 and A.BargainAgainst(-13, 500) == nil, "on the falling line: no bargain")
-            Listed(-14, { 1000, 800, 640, 512 }, 100, 520)
-            b = A.Bargains()
-            assert(#b == 1 and b[1].against == "usual" and b[1].ref == 512 and b[1].minPrice == 100,
-                "far under the line: a bargain")
-            assert(A.BargainLimit(-14) == 358, "the limit under the line: " .. tostring(A.BargainLimit(-14)))
-            Listed(-15, { 223, 220, 225, 223 }, 85, 220)
-            b = A.Bargains()
-            assert(#b == 1 and b[1].against == "usual" and b[1].ref == 223, "stable: a bargain")
-            Listed(-16, { 1000, 800 }, 100, 500)
-            assert(A.BargainLimit(-16) == nil, "two days: no usual price, no trend")
-            prices.items[-13], prices.items[-14], prices.items[-15], prices.items[-16] = nil, nil, nil, nil
         end)
         A.Market = realMarket
         s.bargainShare, s.chartDays, A.MarketPrice = share, chart, market
