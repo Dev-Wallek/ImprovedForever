@@ -926,7 +926,8 @@ local function Trend(itemID)
     if n < TREND_FIT_DAYS then return nil end
     local xs, ys, slopes = {}, {}, {}
     for i = first, #days do
-        xs[#xs + 1], ys[#ys + 1] = days[i].day, math.log(math.max(days[i].now, 1))
+        -- (days counted from the first, so the fit's last bit does not depend on the date)
+        xs[#xs + 1], ys[#ys + 1] = days[i].day - days[first].day, math.log(math.max(days[i].now, 1))
     end
     for i = 1, n do
         for j = i + 1, n do slopes[#slopes + 1] = (ys[j] - ys[i]) / (xs[j] - xs[i]) end

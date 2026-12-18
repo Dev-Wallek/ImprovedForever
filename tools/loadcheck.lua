@@ -1630,9 +1630,9 @@ local CHECKS = {
             assert(#Bargains(-13, 122) == 0 and A.BargainAgainst(-13, 122) == nil, "on the falling line: no bargain")
             -- far under the line
             local b = Bargains(-13, 50)
-            assert(#b == 1 and b[1].against == "trend" and b[1].ref == 121, "under the line: a bargain against trend, ref " .. tostring(b[1] and b[1].ref))
+            assert(#b == 1 and b[1].against == "trend" and b[1].ref == 122, "under the line: a bargain against trend, ref " .. tostring(b[1] and b[1].ref))
             local lim = A.BargainLimit(-13)
-            assert(lim == 60 and A.BargainAgainst(-13, 60) and not A.BargainAgainst(-13, 61), "limit at the line: " .. tostring(lim))
+            assert(lim == 61 and A.BargainAgainst(-13, 61) and not A.BargainAgainst(-13, 62), "limit at the line: " .. tostring(lim))
             -- stable price, one cheap listing
             Seed(-14, { 300, 300, 300, 300, 300, 300 }, today - 1)
             b = Bargains(-14, 100)
