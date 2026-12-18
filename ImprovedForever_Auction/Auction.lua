@@ -695,7 +695,6 @@ function A.Scan(quiet)
     end
     scan.state, scan.started, scan.read, scan.total = "waiting", GetTime(), 0, nil
     DB().replicateAt = time()
-    A.Log("send scan")
     AH.ReplicateItems()
     if not quiet then IF.Print("scanning the auction house...") end
     Changed()
@@ -1304,40 +1303,6 @@ local function StartReading()
 end
 
 ---------------------------------------------------------------------------
--- /if ahprobe: every message of ours to the auction house ("send ...",
--- "buy: ..."), the answers, the throttle and the player's own auctions
--- logged to IF.db.ahLog (a fresh log per run, at
--- most PROBE_MAX lines; how often one item is answered, in its last line)
----------------------------------------------------------------------------
-local PROBE_MAX = 3000
-local probe       -- { sends, answers, gaps, lastItem, lastAt } while on
-
-local function Log(...)
-    local log = probe and IF.db.ahLog
-    if not log or #log >= PROBE_MAX then return end
-    local parts = { ("%.2f"):format(GetTime() % 1000) }
-    for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
-    log[#log + 1] = table.concat(parts, " ")
-end
-A.Log = Log
-
-IF.AddCommand("ahprobe", function()
-    if probe then
-        local gaps = probe.gaps
-        local sum = 0
-        for _, g in ipairs(gaps) do sum = sum + g end
-        Log(("summary: %d sent, %d answered, %.2f s between answers of one item (%d)"):format(probe.sends,
-            probe.answers, #gaps > 0 and sum / #gaps or 0, #gaps))
-        IF.Print("auction probe off: " .. #IF.db.ahLog .. " lines; /reload to save them.")
-        probe = nil
-        return
-    end
-    IF.db.ahLog = { date("%Y-%m-%d %H:%M:%S") }
-    probe = { sends = 0, answers = 0, gaps = {} }
-    IF.Print("auction probe on: open the auction house, browse, sell, rest on an item; /if ahprobe again to stop.")
-end, ": log the auction house's searches (probe)")
-
----------------------------------------------------------------------------
 -- A search for one item: fn(listings) once its results are in (nil: no
 -- answer); listings: { { unit, count, own, auctionID (, total, link,
 -- itemLevel: an item's) }, bidOnly = how many are up with no buyout },
@@ -1401,7 +1366,7 @@ end
 ---------------------------------------------------------------------------
 -- The house's messages, buying first. The client sends one about every
 -- 0.7 s (A.Free: ready for the next); one sent before is queued and goes
--- then, but a second queued drops one of them (/if ahprobe). The client
+-- then, but a second queued drops one of them. The client
 -- takes a bid only on an auction of its last search (A.lastQuery: every
 -- message that asks for a list sets it).
 -- A buy goes once A.Takes(): free, or none queued (it waits its turn).
@@ -1462,8 +1427,6 @@ local function Send()
     search.sent, search.sentAt = true, GetTime()
     A.searchedAt[#A.searchedAt + 1] = search.sentAt
     A.lastQuery = search
-    if probe then probe.sends = probe.sends + 1 end
-    Log("send", search.itemID, search.commodity and "commodity" or search.itemKey and "item" or "sell")
 end
 
 -- itemLevel: gear's own (results of that level preferred, when there are
@@ -1492,7 +1455,6 @@ local function Read(s)
         -- item's, is empty; asked for, the server never sends it)
         if AH.HasFullCommoditySearchResults and not AH.HasFullCommoditySearchResults(id)
             and (s.heard or (AH.GetNumCommoditySearchResults(id) or 0) > 0) then
-            Log("send more", id)
             AH.RequestMoreCommoditySearchResults(id)
             return nil
         end
@@ -1511,7 +1473,6 @@ local function Read(s)
         local key = s.heardKey or s.itemKey or AH.MakeItemKey(s.itemID)
         if AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(key)
             and (s.heard or (AH.GetNumItemSearchResults(key) or 0) > 0) then
-            Log("send more", s.itemID)
             AH.RequestMoreItemSearchResults(key)
             return nil
         end
@@ -1573,12 +1534,6 @@ local function Answer(s, all, shown)
     -- (the core's verdicts weigh it again only when its numbers moved:
     -- a live item is answered every second)
     if changed then Changed() end
-    if probe then
-        probe.answers = probe.answers + 1
-        if probe.lastItem == s.itemID then probe.gaps[#probe.gaps + 1] = GetTime() - probe.lastAt end
-        probe.lastItem, probe.lastAt = s.itemID, GetTime()
-    end
-    Log("answer", s.itemID, #all, "listings", all.bidOnly, "bid only", ("%.2f s"):format(GetTime() - s.sentAt))
     s.answeredAt, s.shown = GetTime(), shown
     Finish(s, shown)
 end
@@ -1673,7 +1628,6 @@ poller:SetScript("OnUpdate", function()
     if not s.sent then Send() end
     if now - s.startedAt > SEARCH_TIMEOUT then
         search = nil
-        Log("timeout", s.itemID, s.sent and "sent" or "never sent")
         return Finish(s, nil)
     end
     if not s.sent then return end
@@ -1972,29 +1926,6 @@ for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "REPLICAT
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, arg)
-    if probe then
-        if event == "COMMODITY_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_ADDED" then
-            Log(event, arg, AH.GetNumCommoditySearchResults(arg), "full",
-                AH.HasFullCommoditySearchResults and AH.HasFullCommoditySearchResults(arg))
-        elseif (event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "ITEM_SEARCH_RESULTS_ADDED") and arg then
-            Log(event, KeyText(arg), AH.GetNumItemSearchResults(arg), "full",
-                AH.HasFullItemSearchResults and AH.HasFullItemSearchResults(arg))
-        elseif event == "OWNED_AUCTIONS_UPDATED" then
-            for _, a in ipairs(AH.GetOwnedAuctions and AH.GetOwnedAuctions() or {}) do
-                local info = a.itemKey and AH.GetItemKeyInfo(a.itemKey)
-                Log("owned", a.auctionID, a.itemKey and a.itemKey.itemID, "qty", a.quantity, "status", a.status,
-                    "buyout", a.buyoutAmount, "bid", a.bidAmount, "left", a.timeLeftSeconds or a.timeLeft,
-                    "commodity", info and info.isCommodity)
-            end
-            Log(event)
-        elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
-            -- (a full scan's: thousands at once, the first logged)
-            if not probe.replicated then Log(event) end
-            probe.replicated = true
-        else
-            Log(event, arg)
-        end
-    end
     if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED" then
         queued = true
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT" or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then

@@ -252,7 +252,6 @@ end
 local function AskOwned()
     if not (A.IsOpen() and AH.QueryOwnedAuctions) then return end
     if not A.Quiet() then return C_Timer.After(1, AskOwned) end
-    A.Log("send owned (background)")
     AH.QueryOwnedAuctions({ { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } })
     A.lastQuery = "owned"
 end

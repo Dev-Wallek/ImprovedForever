@@ -995,7 +995,6 @@ function BY.RemakeOurs(swept)
     local queued = 0
     for _, r in ipairs(BY.allResults) do
         if not had[r.itemKey.itemID] then
-            A.Log("listed new", r.itemKey.itemID, r.minPrice)
             if swept and queued < CHECK_MOST then
                 queued = queued + 1
                 BY.toCheck[#BY.toCheck + 1] = r
@@ -1024,7 +1023,6 @@ function BY.Sweep()
     local filters = {}
     for q = 0, 5 do filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
     BY.swept, BY.sweeping, BY.sweepMore, BY.backAt = true, true, false, GetTime()
-    A.Log("send browse (whole house)")
     AH.SendBrowseQuery({ searchString = "", filters = filters, minLevel = 0, maxLevel = 0,
         sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } })
     A.lastQuery = "browse"
@@ -1039,7 +1037,6 @@ function CheckOffer(r)
     local itemID = r.itemKey.itemID
     -- (its screen up already: searched by it)
     if DT().ItemID() == itemID then return end
-    A.Log("check", itemID)
     A.Search(itemID, info.isCommodity, nil, function() BY.RemakeOurs() end, not info.isCommodity and r.itemKey or nil)
 end
 
@@ -1094,7 +1091,6 @@ local function SendQuery()
             { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
         or { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false },
             { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } }
-    A.Log("send browse (list)", "\"" .. (BY.search or "") .. "\"", A.Scanning() and "scanning" or "")
     AH.SendBrowseQuery({
         searchString = BY.search or "", sorts = sorts, filters = filters,
         itemClassFilters = cat and cat.filters or nil,
@@ -1239,17 +1235,13 @@ local function ResultsIn()
     -- (the client's own browse, a purchase's refresh: not this list's)
     if OursShown() then return end
     BY.allResults = AH.GetBrowseResults() or {}
-    A.Log("browse in", #BY.allResults, "\"" .. (BY.search or "") .. "\"")
     -- (each one's lowest kept: the tooltip and the Sell tab know it too)
     A.RecordBrowse(BY.allResults)
     BY.FilterResults()
-    local first = BY.allResults[1]
-    A.Log("browse shown", #BY.results, "first", first and first.itemKey.itemID, first and first.minPrice)
     BY.searching = false
     -- Only upgrades, and few among what came: the rest asked for
     if S().buyUpgrades == "only" and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
         and not AH.HasFullBrowseResults() and not A.focused() then
-        A.Log("send browse more (upgrades)")
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end
@@ -1262,7 +1254,6 @@ local function MoreIfNeeded(at)
     if (at or BY.index) > #BY.results - 10 and not OursShown() and AH.HasFullBrowseResults
         and not AH.HasFullBrowseResults() then
         -- (with only upgrades shown, few of what came may show)
-        A.Log("send browse more (scrolled)")
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
     end
@@ -2425,7 +2416,6 @@ win:SetScript("OnUpdate", function()
     if BY.tab == "buy" and not BY.toCheck[1] and A.Quiet() then
         if BY.sweepMore then
             BY.sweepMore, BY.backAt = false, now
-            A.Log("send browse more (whole house)")
             AH.RequestMoreBrowseResults()
             A.lastQuery = "browse"
         elseif not BY.sweeping and not BY.searching and OursShown() and not A.Scanning() then
@@ -2546,7 +2536,6 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
         ResultsIn()
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
-        A.Log("browse failed", "\"" .. (BY.search or "") .. "\"", A.Scanning() and "scanning" or "")
         BY.searching = false
         BY.Render()
     elseif event == "GET_ITEM_INFO_RECEIVED" then

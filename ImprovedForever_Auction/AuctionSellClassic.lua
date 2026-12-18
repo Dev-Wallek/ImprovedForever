@@ -108,7 +108,7 @@ local function Scan()
                             stack = maxStack or info.stackCount or 1, vendor = vendor or 0, vendorUnknown = not name, auction = auction, commodity = commodity,
                             itemLevel = itemLevel,
                             -- (searched as the Buy tab's browse keys it: a sell search,
-                            -- its level cleared, goes unanswered here, /if ahprobe)
+                            -- its level cleared, goes unanswered here)
                             itemKey = itemLevel and AH.MakeItemKey(info.itemID, itemLevel),
                         }
                         byKey[key] = e
@@ -554,7 +554,6 @@ end
 -- Sent; a price the server warns about: a popup, its Cross posts it
 local function Send(e, duration, qty, price)
     local needsConfirm
-    A.Log("send post", e.commodity and "commodity" or "item", qty, price)
     if e.commodity then
         needsConfirm = AH.PostCommodity(e.loc, duration, qty, price)
     else

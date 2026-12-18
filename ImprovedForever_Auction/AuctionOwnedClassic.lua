@@ -65,7 +65,6 @@ end
 function OW.Query()
     if not A.IsOpen() then return end
     loading = true
-    A.Log("send owned")
     AH.QueryOwnedAuctions({ { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } })
     A.lastQuery = "owned"
 end
@@ -320,7 +319,6 @@ end
 local function Cancel(a)
     if IF.InCombat() then return end
     OW.message = "Cancelling..."
-    A.Log("send cancel", a.auctionID)
     AH.CancelAuction(a.auctionID)
 end
 

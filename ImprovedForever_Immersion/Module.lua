@@ -54,9 +54,6 @@ IF.AddCommand("cards", function(args) IN.PartyCards.TogglePreview(args[1]) end,
 IF.AddCommand("platecast", function(args) IN.Nameplates.Demo(args[1]) end,
     "[cast | channel | shield | interrupt | off]: a made-up cast on the nameplates in sight, to look at")
 
--- /if padprobe: what the game's gamepad bar holds (GamepadBar.lua)
-IF.AddCommand("padprobe", function() IN.GamepadBar.Probe() end, ": what the gamepad bar's buttons hold")
-
 -- /if l1probe: what L1 and the face buttons run (PartyPad.lua)
 -- /if tlprobe: what the game keeps secret for the timelines (BuffTimeline.lua)
 IF.AddCommand("tlprobe", function() IN.BuffTimeline.Probe() end, ": log what the buff and cooldown timelines can read in a fight")

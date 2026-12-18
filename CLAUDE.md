@@ -153,7 +153,7 @@ focus the way Forever's native windows do. The shared code is
 When an in-game probe prints more than a screenshot can hold, log to the saved
 variables instead of the chat, then read the file:
 - Write lines into a table in `IF.db` (`ImprovedForeverDB`), e.g.
-  `IF.db.fishLog = { date(...) }` at the start of each run (a fresh log per run),
+  `IF.db.myLog = { date(...) }` at the start of each run (a fresh log per run),
   then append a line per event or state change, with a timestamp
   (`GetTime() % 1000`). Show any secret value as `<hidden>`: `tostring` on one
   errors. Keep the chat to a start line and a stop line with the line count.
@@ -170,7 +170,7 @@ variables instead of the chat, then read the file:
 - Never touch a nameplate frame in a probe: they're restricted, and reaching
   into one taints the gamepad interact button.
 - Once you're done, remove the probe and clear its log table (e.g.
-  `IF.db.fishLog = nil` in the module's `Settings()`), so the saved variables
+  `IF.db.myLog = nil` in the module's `Settings()`), so the saved variables
   stay small.
 
 ## Taint

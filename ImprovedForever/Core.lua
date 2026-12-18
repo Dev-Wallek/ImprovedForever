@@ -178,6 +178,10 @@ loader:SetScript("OnEvent", function()
     -- installed): their settings and key bindings, and the places a binding
     -- is kept (wheels, combos), move over
     local db = IF.db
+    -- (probes' logs and the removed Vibration module's settings, cleared once)
+    for _, key in ipairs({ "ahLog", "fishLog", "probe", "padProbe", "wheelFocusLog", "vibration" }) do
+        db[key] = nil
+    end
     local renames = { library = "wiki" }
     local A = _G.C_AddOns
     if A and A.DoesAddOnExist and A.DoesAddOnExist("ImprovedForever_Minimap") then

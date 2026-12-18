@@ -577,6 +577,10 @@ local function Pending()
     local db = IF.db
     local first = db.whatsNew == nil
     db.whatsNew = db.whatsNew or {}
+    -- (modules that are gone: Camp, Vibration, Quest Tracker, ...)
+    for module in pairs(db.whatsNew) do
+        if not WN.data[module] then db.whatsNew[module] = nil end
+    end
     local found = {}
     for _, module in ipairs(WN.Names()) do
         local now = Installed(module)
