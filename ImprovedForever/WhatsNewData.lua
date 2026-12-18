@@ -75,11 +75,6 @@ WN.Add("Immersion", "0.11.0", {
                 "Move it down and resize it in the Body tab: Sidebar top padding and size." },
         },
         {
-            name = "Spell tracker", icon = ICON .. "Spell_Holy_HolyBolt",
-            lines = { "Pick a mode for each spell you track: told when it is ready again,",
-                "or a card with its time running down from the cast until it is." },
-        },
-        {
             name = "Cooldowns", icon = ICON .. "Spell_Fire_FlameBolt",
             lines = { "Cooldowns in the buff timeline are round tiles with rings, like the gamepad bar's.",
                 "Each tile peeks the cooldowns of the same slot in your other bar sets." },

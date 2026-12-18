@@ -5,16 +5,8 @@
 -- again (C_EditMode.SetActiveLayout), which has the game place its frames
 -- from it now (LibEditModeOverride's way, without its opening of the Edit
 -- Mode window: a window of the game shown from addon code taints):
--- * the chat over the player's frame, its edit box's room between;
--- * your buffs and debuffs along the bottom between the minion and the
---   party cards (debuffs on the bottom row, buffs over them, both
---   growing right), as big as the Cooldown Manager's icons (their short
---   effects on them: AuraLabels.lua);
--- * the Cooldown Manager's essential and utility cooldowns along the
---   bottom left of the spell diamonds (GamepadBar.lua), growing left (its
---   own options choose what it shows; it's off until turned on in the
---   game's options).
--- Each piece done once per layout: moved again by the player in Edit
+-- * the chat over the player's frame, its edit box's room between.
+-- Done once per layout: moved again by the player in Edit
 -- Mode, it stays where they put it. A preset layout (Modern, Gamepad...)
 -- can't be changed: a copy of it as "Improved Forever" is saved and made
 -- the active one. Out of combat and out of Edit Mode only.
@@ -43,16 +35,9 @@ end
 -- (each piece's place's version: a layout placed at another one is placed
 -- again; the chat's carries the player frame's top it was placed over, so a
 -- taller frame moves it up)
-local VERSION = { chat = 5 + IN.UnitFrames.PLAYER_TOP / 1000, auras = 2, cooldowns = 1 }
+local VERSION = { chat = 5 + IN.UnitFrames.PLAYER_TOP / 1000 }
 
 local EDIT_BOX_ROOM = 34
-local AURA_GAP = 20          -- (after the minion card)
-local AURA_TIME = 16         -- (a buff's row: its icon, its time under it)
-local AURA_BASE = 30         -- (an aura's icon at 100%, BuffFrameTemplates.xml)
-local AURA_FALLBACK = 150    -- (its size when the cooldowns' can't be measured)
-local MINION_W = 61          -- (a minion's card, PartyCards.lua: 76 * 0.8)
-local COOLDOWN_GAP = 40      -- (before the spell diamonds)
-local COOLDOWN_ROW = 50
 
 -- The layouts as the game numbers them: its presets first, then the saved
 -- ones (C_EditMode.GetLayouts has only the saved; its activeLayout counts
@@ -168,70 +153,10 @@ function HL.CooldownIconSize()
     return IconSize(_G.EssentialCooldownViewer)
 end
 
--- (the auras' icon size (a percent, by tens) as the Cooldown Manager's
--- essential icons: measured on screen, else AURA_FALLBACK)
-local function AuraPercent()
-    local cooldown = IconSize(_G.EssentialCooldownViewer)
-    local scale = BuffFrame and BuffFrame:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1
-    if not cooldown then return AURA_FALLBACK end
-    local percent = math.floor(cooldown / (AURA_BASE * scale) * 10 + 0.5) * 10
-    return math.max(50, math.min(200, percent))
-end
-
--- (buffs and debuffs from after the minion card, growing right: debuffs on
--- the bottom line, buffs a row over them, more rows going up; their icons
--- the cooldowns' size (Edit Mode keeps a slider's value as its steps over
--- its least: (percent - 50) / 10))
-PIECES.auras = function(layout)
-    local indices = Enum.EditModeAuraFrameSystemIndices
-    local buffs = indices and System(layout, Enum.EditModeSystem.AuraFrame, indices.BuffFrame)
-    local debuffs = indices and System(layout, Enum.EditModeSystem.AuraFrame, indices.DebuffFrame)
-    if not (buffs and debuffs) then return false end
-    local player = IN.UnitFrames.player
-    local x = (IN.UnitFrames.PlayerRight() or 140) + 16 + MINION_W + AURA_GAP
-    local setting = Enum.EditModeAuraFrameSetting or {}
-    local percent = AuraPercent()
-    local row = AURA_BASE * percent / 100 + AURA_TIME
-    for i, frame in ipairs({ debuffs, buffs }) do
-        frame.anchorInfo = Anchor("BOTTOMLEFT", "BOTTOMLEFT", x, IN.BOTTOM + (i - 1) * row)
-        SetSetting(frame, setting.IconSize, (percent - 50) / 10)
-        frame.isInDefaultPosition = false
-        SetSetting(frame, setting.Orientation, Enum.AuraFrameOrientation and Enum.AuraFrameOrientation.Horizontal or 0)
-        SetSetting(frame, setting.IconDirection, Enum.AuraFrameIconDirection and Enum.AuraFrameIconDirection.Right or 1)
-        SetSetting(frame, setting.IconWrap, Enum.AuraFrameIconWrap and Enum.AuraFrameIconWrap.Up or 1)
-    end
-    return true
-end
-
--- (the Cooldown Manager's essential cooldowns on the bottom line, ending
--- COOLDOWN_GAP left of the spell diamonds, its utility ones a row over;
--- growing left)
-PIECES.cooldowns = function(layout)
-    local indices = Enum.EditModeCooldownViewerSystemIndices
-    local essential = indices and System(layout, Enum.EditModeSystem.CooldownViewer, indices.Essential)
-    local utility = indices and System(layout, Enum.EditModeSystem.CooldownViewer, indices.Utility)
-    if not (essential and utility) then return false end
-    local GB = IN.GamepadBar
-    local left = GB and GB.Rect and GB.Rect()
-    local scale = UIParent:GetEffectiveScale()
-    local width = UIParent:GetWidth()
-    local x = left and (left / scale - width - COOLDOWN_GAP) or -420
-    local setting = Enum.EditModeCooldownViewerSetting or {}
-    for i, frame in ipairs({ essential, utility }) do
-        frame.anchorInfo = Anchor("BOTTOMRIGHT", "BOTTOMRIGHT", x, IN.BOTTOM + (i - 1) * COOLDOWN_ROW)
-        frame.isInDefaultPosition = false
-        SetSetting(frame, setting.Orientation,
-            Enum.CooldownViewerOrientation and Enum.CooldownViewerOrientation.Horizontal or 0)
-        SetSetting(frame, setting.IconDirection,
-            Enum.CooldownViewerIconDirection and Enum.CooldownViewerIconDirection.Left or 0)
-    end
-    return true
-end
-
 -- The pieces asked for (the settings)
 local function Wanted()
     local s = IN.Settings()
-    return { chat = s.chatAbove, auras = s.hudAuras, cooldowns = s.hudCooldowns }
+    return { chat = s.chatAbove }
 end
 
 function HL.Apply()

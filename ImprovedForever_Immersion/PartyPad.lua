@@ -397,8 +397,7 @@ local function DragOff(i)
     Render()
 end
 
--- (the Immersion tab's Party spells, as its Spell tracker: a row per
--- slot, its spell picked there)
+-- (the Immersion tab's Party spells: a row per slot, its spell picked there)
 -- What a slot holds ("spell:<id>", "item:<id>", "macro:<name>"), its name
 -- and icon; nil: empty
 function PP.Slot(i)

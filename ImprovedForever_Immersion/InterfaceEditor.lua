@@ -469,11 +469,6 @@ local ITEMS = {
             .. "On, it stays hidden unless the mouse is on the buff.",
     }, Toggle("hideAuraTip", "Hide the game's buff tooltip on the pad", function() end)),
     Item({
-        key = "hudAuras", group = "bottom", section = "Buffs & cooldowns", label = "Buffs along the bottom (experiment)",
-        tip = "An experiment. The game's buffs and debuffs moved to the bottom, between the minion and "
-            .. "party cards, written into your Edit Mode layout once.",
-    }, Toggle("hudAuras", "Buffs along the bottom (experiment)", function() IN.HudLayout.Apply() end)),
-    Item({
         key = "buffTimeline", group = "bottom", section = "Buffs & cooldowns", label = "Buff row",
         tip = "Your buffs and debuffs as a row along the bottom: round icons with the time left, soonest "
             .. "gone nearest the middle. Replaces the game's buffs (Edit Mode shows them).",
@@ -483,11 +478,6 @@ local ITEMS = {
         tip = "The cooldowns of your gamepad bar and on-use trinkets as a row along the bottom: red to "
             .. "green as they run down, flashing when ready. Replaces the game's Cooldown Manager.",
     }, Toggle("cooldownTimeline", "Cooldown row", function() IN.BuffTimeline.Apply() end)),
-    Item({
-        key = "hudCooldowns", group = "bottom", section = "Buffs & cooldowns", label = "Cooldowns beside the action bar (experiment)",
-        tip = "An experiment. The game's Cooldown Manager moved left of the action bar, written into "
-            .. "your Edit Mode layout once.",
-    }, Toggle("hudCooldowns", "Cooldowns beside the action bar (experiment)", function() IN.HudLayout.Apply() end)),
     Item({
         key = "cards", group = "bottom", section = "Party", label = "Party cards",
         tip = "Your party as cards along the bottom: model, class colour, level, name, health and power. "
@@ -596,12 +586,6 @@ local ITEMS = {
             format = function(n) return tostring(n) end,
         },
     },
-    Item({
-        key = "spellTracker", peek = false, group = "body", section = "Spell tracker", label = "Spell tracker",
-        tip = "Notices to the right of your character for the spells you set below. When ready: a notice when "
-            .. "the spell's cooldown is over. When in cooldown: its card with the time running down, until it is "
-            .. "ready. When missing: a notice when its buff is gone (Lightning Shield's charges used up).",
-    }, Toggle("spellTracker", "Spell tracker", function() end)),
 }
 
 -- (the spells: every spell of your spellbook a row with a check, the ticked ones tracked. The rows are
@@ -619,50 +603,7 @@ local function Book()
     return book
 end
 
-local SPELL_MODES = {
-    { action = "off", name = "Off" },
-    { action = "ready", name = "When ready" },
-    { action = "until", name = "When in cooldown" },
-    { action = "missing", name = "When missing" },
-}
-local SPELL_MODE_NAMES = { off = "Off", ready = "When ready", ["until"] = "When in cooldown", missing = "When missing" }
-
-for i = 1, 120 do
-    local row
-    row = Item({
-        key = "spellRow" .. i, peek = false, group = "body", section = "Spell tracker", label = "",
-        hidden = function()
-            local spell = Book()[i]
-            if spell then
-                row.label = (spell.icon and ("|T" .. spell.icon .. ":16|t ") or "") .. spell.name
-            end
-            return spell == nil
-        end,
-        value = function()
-            local spell = Book()[i]
-            return spell and IN.SpellTracker.Mode(spell.name) or "off"
-        end,
-        text = function()
-            local spell = Book()[i]
-            return SPELL_MODE_NAMES[spell and IN.SpellTracker.Mode(spell.name) or "off"]
-        end,
-        tip = function()
-            local spell = Book()[i]
-            if not spell then return "" end
-            local get = C_Spell and C_Spell.GetSpellDescription
-            local ok, text = pcall(get or function() end, spell.spellID)
-            return ok and type(text) == "string" and text or ""
-        end,
-        options = function() return SPELL_MODES end,
-        choose = function(action)
-            local spell = Book()[i]
-            if spell then IN.SpellTracker.SetMode(spell, action) end
-        end,
-    })
-    ITEMS[#ITEMS + 1] = row
-end
-
--- (party casting's slots, as the Spell tracker's rows: one per slot (L1 + its D-pad direction), its spell
+-- (party casting's slots: one per slot (L1 + its D-pad direction), its spell
 -- picked from your spellbook, by tab. Shown while party casting is on. An item or macro dragged onto a
 -- slot shows by its name)
 local function PartySpells()

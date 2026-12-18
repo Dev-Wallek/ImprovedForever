@@ -80,10 +80,8 @@ local DEFAULTS = {
     cardFocus = "auto", -- the party cards as your role needs them: auto (your role), tank, healer, off
     cardThreat = true,  -- a thin line round a card in its threat's colour while it's high (the tank's focus: its bands)
     chatAbove = true,   -- the chat over the player's frame (in the Edit Mode layout; an experiment)
-    hudAuras = true,    -- your buffs and debuffs along the bottom (in the Edit Mode layout; an experiment)
     buffTimeline = true, -- your buffs and debuffs in a row along the bottom (the game's aura container), left of the party
     cooldownTimeline = true, -- your gamepad bar's and trinkets' cooldowns in a row along the bottom, right of the party
-    hudCooldowns = true, -- the Cooldown Manager left of the spell diamonds (in the Edit Mode layout; an experiment)
     chatDim = true,     -- the chat as only its lines while not in use
     castBar = true,     -- your casts as a long line over the party cards, filling out from the middle
     breath = true,      -- your breath under water as water filling the player frame, dropping as it runs out
@@ -129,7 +127,6 @@ local DEFAULTS = {
     padX = 0, padY = 0, padScale = 100, -- the action bar's place (px right, px up) and size (%)
     hideAuraTip = true, -- on the pad, the game's own buff tooltip (shown by itself) drawn at 0 (Tooltip.lua)
     auraNotice = true,  -- a buff or debuff you gain announced as a card left of your character (AuraNotice.lua)
-    spellTracker = true, -- your chosen spells as cards right of your character: on cooldown, or their buff used up (SpellTracker.lua)
     tooltipOurs = true, -- the world tooltip drawn as ours, fading in right of your character (Tooltip.lua)
     questPeek = true,   -- the tracked quests as tooltip rows at the top left in place of the quest tracker; swipe the touchpad left to right to open the focused one (QuestPeek.lua)
     sidebarTop = 15, sidebarScale = 100, -- the top left cards' top padding (% of the screen's height) and size (%) (Card.lua)

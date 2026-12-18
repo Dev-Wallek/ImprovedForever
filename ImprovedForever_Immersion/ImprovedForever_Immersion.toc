@@ -30,9 +30,7 @@ QuestPeek.lua
 ObjectiveSound.lua
 AuraNotice.lua
 SpellBuffs.lua
-SpellTracker.lua
 HudLayout.lua
-AuraLabels.lua
 BuffTimeline.lua
 NpcDialog.lua
 QuestArrow.lua
