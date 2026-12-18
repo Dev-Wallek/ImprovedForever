@@ -628,7 +628,7 @@ end
 ---------------------------------------------------------------------------
 -- A picker of cards: its lists in a chip bar along its top (the glyphs at
 -- its ends: leftKey / rightKey; L2 / R2 switch them), the list's entries as
--- cards in columns under it; the D-pad moves, Cross picks. The shape of ConfigKit's K.Picker: picker:Open{ lists = { { key,
+-- cards in columns under it; the D-pad moves, Cross picks. picker:Open{ lists = { { key,
 -- label, entries() -> { { action, name, icon, sub } or { header } } } },
 -- list, rows (rows of cards), current(list) -> action, marked(entry) -> the
 -- one it holds, right(entry) -> a text on its right, bound(entry) -> washed
