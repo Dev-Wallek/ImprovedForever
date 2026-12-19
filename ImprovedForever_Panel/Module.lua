@@ -145,7 +145,7 @@ local function Refresh(b, ...)
     b.text:ClearAllPoints()
     local width = b.text:GetStringWidth()
     if path then
-        if path:find("[\\/]") then b.icon:SetTexture(path) else b.icon:SetAtlas(path) end
+        if type(path) == "string" and not path:find("[\\/]") then b.icon:SetAtlas(path) else b.icon:SetTexture(path) end
         b.icon:SetSize(icon, icon)
         b.icon:Show()
         b.text:SetPoint("LEFT", b.icon, "RIGHT", ICON_GAP, 0)

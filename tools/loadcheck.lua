@@ -6436,7 +6436,7 @@ CHECKS[#CHECKS + 1] = { name = "panel: weapon skill shows the lowest worn under 
         local subclass = { [101] = 7, [102] = 15 }   -- sword (line 43), dagger (line 173)
         local lines = { [43] = { 150, 300, "Swords" }, [173] = { 100, 300, "Daggers" } }
         Set(_G, "GetInventoryItemID", function(_, slot) return item[slot] end)
-        Set(_G, "GetInventoryItemTexture", function(_, slot) return "tex" .. slot end)
+        Set(_G, "GetInventoryItemTexture", function(_, slot) return 100 + slot end)
         Set(C_Item, "GetItemInfoInstant", function(id) return id, nil, nil, nil, nil, 2, subclass[id] end)
         Set(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(id)
             local l = lines[id]
@@ -6444,7 +6444,7 @@ CHECKS[#CHECKS + 1] = { name = "panel: weapon skill shows the lowest worn under 
         end })
         fire("SKILL_LINES_CHANGED")
         local skill = P.WeaponSkill()
-        assert(skill and skill[1] == "Daggers" and skill[2] == 100 and skill[4] == "tex17", "lowest worn not shown")
+        assert(skill and skill[1] == "Daggers" and skill[2] == 100 and skill[4] == 117, "lowest worn not shown")
         assert(Block("weaponskill").value == "Daggers 100 / 300", "text " .. tostring(Block("weaponskill").value))
         lines[173][1] = 300
         fire("SKILL_LINES_CHANGED")
