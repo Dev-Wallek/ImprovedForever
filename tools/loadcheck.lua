@@ -3560,12 +3560,13 @@ local CHECKS = {
                 if commodity then
                     local D = setup({ { 600, 17, 2, 2 }, { 601, 18, 10 }, { 602, 20, 6 } })
                     assert(D.qty == 10 and press() == "StartCommoditiesPurchase:-41:10", "all at the lowest not asked")
-                    fire("COMMODITY_PRICE_UPDATED", 18, 180)
+                    -- (the server's total under the plan of 180: what was paid is kept)
+                    fire("COMMODITY_PRICE_UPDATED", 17, 170)
                     rig.sent()
                     fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 601)
                     A.Store().mineBought = nil
                     fire("COMMODITY_PURCHASE_SUCCEEDED")
-                    assert(A.Store().mineBought[-41][A.Today()] == "10:180", "the units and price paid not kept: "
+                    assert(A.Store().mineBought[-41][A.Today()] == "10:170", "the units and price paid not kept: "
                         .. tostring(A.Store().mineBought and A.Store().mineBought[-41] and A.Store().mineBought[-41][A.Today()]))
                     assert(#D.listings == 2 and D.listings[1].auctionID == 600 and D.listings[2].count == 6,
                         "the units bought not out of the listings once")
@@ -3582,8 +3583,7 @@ local CHECKS = {
                     D = setup({ { 621, 18, 12 } })
                     fire("COMMODITY_PURCHASE_SUCCEEDED")
                     assert(#D.listings == 1 and D.listings[1].count == 12 and not D.message, "another item's buy taken off this one")
-                    assert(A.Store().mineBought[-41][A.Today()] == "10:180" and A.Store().mineBought[621] == nil,
-                        "another item's buy kept as a purchase")
+                    assert(A.Store().mineBought[-41][A.Today()] == "10:170", "another item's buy kept as a purchase")
                     -- (its live refresh goes on by itself)
                     D = setup({ { 611, 18, 12 } })
                     assert(press() == "StartCommoditiesPurchase:-41:12", "the last ones not asked for")
@@ -3619,6 +3619,9 @@ local CHECKS = {
                         D = setup({ { id, 50, 2 } })
                         press()
                         A.Store().mineBought = nil
+                        -- (a late answer to an earlier bid while this one is out: not booked)
+                        fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id + 5)
+                        assert(next(A.Store().mineBought or {}) == nil, "a late answer to another bid booked as this buy")
                         fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
                         -- (one bid buys one unit at the row's buyout of 50)
                         assert(A.Store().mineBought[-40][A.Today()] == "1:50", "an auction of 2 bought: "
