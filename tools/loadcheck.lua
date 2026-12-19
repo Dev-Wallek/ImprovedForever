@@ -3522,8 +3522,8 @@ local CHECKS = {
                         press()
                         A.Store().mineBought = nil
                         fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
-                        -- (2 units for 50 in all: the whole auction's price, not a unit's)
-                        assert(A.Store().mineBought[-40][A.Today()] == "2:50", "an auction of 2 bought: "
+                        -- (one bid buys one unit at the row's buyout of 50)
+                        assert(A.Store().mineBought[-40][A.Today()] == "1:50", "an auction of 2 bought: "
                             .. tostring(A.Store().mineBought[-40] and A.Store().mineBought[-40][A.Today()]))
                         DT.Press("A")
                         rig.rows = { { id + 1, price } }
