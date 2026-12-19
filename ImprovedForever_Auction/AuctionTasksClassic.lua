@@ -303,8 +303,8 @@ local function RenderRight()
     if GameTooltip:GetOwner() == BY.window and not BY.Hovering() then GameTooltip:Hide() end
     local mouse = BY.Mouse()
     if #TK.Tasks() == 0 then
-        blank.text:SetText(mouse and "No tasks. In a profession window, pick a recipe and click + Add Task at the recipe."
-            or ("No tasks. In a profession window, hold " .. IF.ButtonName("RT") .. " and press " .. IF.ButtonName("A") .. " on a recipe (Add Task)."))
+        blank.text:SetText(mouse and "No tasks. In a profession window, pick a recipe and click Add Task under the window."
+            or ("No tasks. In a profession window, hold " .. IF.ButtonName("A") .. " on a recipe of its list (Add Task)."))
     elseif not e then
         blank.text:SetText("Nothing to buy at the auction house" .. (vendorCount > 0
             and (".|n|cffb9ab8cThe rest is sold by vendors: at one, " .. (mouse and "click Tasks under its window"
