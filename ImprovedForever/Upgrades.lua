@@ -9,7 +9,8 @@
 -- Only what the character can wear: no red line in its tooltip (armor
 -- type, weapon skill, class), its level reached, and the class's main
 -- armor type or the type already worn in that slot (no cloth for a
--- warrior). Rings, trinkets and one-hand weapons are compared with the
+-- warrior). For another character too (UP.AltUpgrade): armor, cloaks, jewelry
+-- and the weapon types he has learned. Rings, trinkets and one-hand weapons are compared with the
 -- weaker of the two; a two-hand weapon with both hands.
 -- The arrows are textures of ours on the bag buttons: nothing written in
 -- the game's frames. The Destroy panel never offers an upgrade.
@@ -19,6 +20,7 @@ local UP = {}
 IF.Upgrades = UP
 
 local ARMOR = Enum and Enum.ItemClass and Enum.ItemClass.Armor or 4
+local WEAPON = Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2
 UP.ARROW_ATLAS = "bags-greenarrow"
 
 local DEFAULTS = {
@@ -222,8 +224,28 @@ end
 local function PlayerProfile()
     return {
         class = select(2, UnitClass("player")), level = UnitLevel("player") or 1, tree = MainTree(),
+        dual = CanDualWield and CanDualWield() or false,
         Worn = function(s) return GetInventoryItemLink("player", s) end,
     }
+end
+
+-- The slots a weapon is weighed against for the character p: one hand
+-- without dual wield, or with a shield or an off-hand item worn, or a
+-- two-hand weapon worn (which a one-hand weapon, a shield or an off-hand
+-- item has to beat whole)
+local function HandSlots(equipLoc, slots, p)
+    local getInstant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+    if equipLoc == "INVTYPE_WEAPON" and not p.dual then slots = { 16 } end
+    if equipLoc == "INVTYPE_WEAPON" and #slots == 2 and getInstant then
+        local off = p.Worn(17)
+        local offLoc = off and select(4, getInstant(off))
+        if offLoc == "INVTYPE_SHIELD" or offLoc == "INVTYPE_HOLDABLE" then slots = { 16 } end
+    end
+    local mainHand = p.Worn(16)
+    if mainHand and getInstant and select(4, getInstant(mainHand)) == "INVTYPE_2HWEAPON" and ONE_HAND[equipLoc] then
+        slots = { 16 }
+    end
+    return slots
 end
 
 -- The comparison itself, for a character p = { class, level, tree,
@@ -293,22 +315,8 @@ local function Compare(link, bag, slot, later)
     local level = UnitLevel("player") or 1
     local needLevel = (reqLevel or 0) > level and reqLevel or nil
     if needLevel and not later then return false, nil, T("needs level " .. reqLevel) end
-    if equipLoc == "INVTYPE_WEAPON" and not (CanDualWield and CanDualWield()) then slots = { 16 } end
-    local getInstant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
-    -- A shield or an off-hand item worn: a one-hand weapon is weighed
-    -- against the weapon only
-    if equipLoc == "INVTYPE_WEAPON" and #slots == 2 and getInstant then
-        local off = GetInventoryItemLink("player", 17)
-        local offLoc = off and select(4, getInstant(off))
-        if offLoc == "INVTYPE_SHIELD" or offLoc == "INVTYPE_HOLDABLE" then slots = { 16 } end
-    end
-    -- A two-hand weapon worn holds both hands: a one-hand weapon, a shield or
-    -- an off-hand item has to beat it whole
-    local mainHand = GetInventoryItemLink("player", 16)
-    if mainHand and getInstant and select(4, getInstant(mainHand)) == "INVTYPE_2HWEAPON" and ONE_HAND[equipLoc] then
-        slots = { 16 }
-    end
-    local better, unknown, gain = Better(link, PlayerProfile(), slots, needLevel)
+    local p = PlayerProfile()
+    local better, unknown, gain = Better(link, p, HandSlots(equipLoc, slots, p), needLevel)
     if not better then return false, unknown end
     if not Wearable(link, bag, slot, needLevel ~= nil) then return false, nil, T("a red line in its tooltip (can't use)") end
     T("an upgrade")
@@ -333,8 +341,16 @@ local function Check(link, bag, slot, later)
     return known
 end
 
--- What another character can use: armor, cloaks, necks, rings, trinkets
--- (no weapons: no table of class to weapon type yet)
+-- The proficiency spell of each weapon type (Enum.ItemWeaponSubclass): a
+-- character can wield the type once he knows it (GameData's RecordSkills
+-- stores them as alt.weapons)
+UP.WEAPON_SPELLS = {
+    [0] = 196, [1] = 197, [2] = 264, [3] = 266, [4] = 198, [5] = 199, [6] = 200, [7] = 201, [8] = 202,
+    [10] = 227, [13] = 15590, [15] = 1180, [16] = 2567, [18] = 5011, [19] = 5009,
+}
+
+-- What another character can use: armor, cloaks, necks, rings, trinkets,
+-- and the weapon types he has learned
 local ALT_SLOTS = {
     INVTYPE_CLOAK = true, INVTYPE_NECK = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
 }
@@ -353,13 +369,14 @@ function UP.AltUpgrade(link)
         if hit then return hit.name, hit.class, hit.gain, hit.needLevel end
         return nil
     end
-    local _, _, _, _, reqLevel, _, _, _, equipLoc, _, _, classID = ItemInfo(link)
+    local _, _, _, _, reqLevel, _, _, _, equipLoc, _, _, classID, subclassID = ItemInfo(link)
     if not equipLoc then
         UP.waiting = true
         return nil
     end
     local slots = SLOTS[equipLoc]
-    if classID ~= ARMOR or not slots or not (ARMOR_SLOTS[equipLoc] or ALT_SLOTS[equipLoc]) then
+    local weapon = classID == WEAPON and UP.WEAPON_SPELLS[subclassID]
+    if not slots or not (weapon or (classID == ARMOR and (ARMOR_SLOTS[equipLoc] or ALT_SLOTS[equipLoc]))) then
         altCache[link] = false
         return nil
     end
@@ -368,10 +385,13 @@ function UP.AltUpgrade(link)
         if alt.class and alt.level and alt.worn then
             local needLevel = (reqLevel or 0) > alt.level and reqLevel or nil
             local p = {
-                class = alt.class, level = alt.level, tree = alt.tree,
+                class = alt.class, level = alt.level, tree = alt.tree, dual = alt.dual,
                 Worn = function(s) return alt.worn[s] end,
             }
-            local better, unknown, gain = Better(link, p, slots, needLevel)
+            local better, unknown, gain
+            if not weapon or (alt.weapons and alt.weapons[subclassID]) then
+                better, unknown, gain = Better(link, p, HandSlots(equipLoc, slots, p), needLevel)
+            end
             if unknown then
                 UP.waiting, complete = true, false
             elseif better then

@@ -135,6 +135,19 @@ def check_code():
         if found != expected:
             problems.append(f"Journal.lua {table}: spells name {sorted(n or '?' for n in found)}, not {sorted(expected)} ({build})")
 
+    # Upgrades: the weapon proficiency spells (type -> spell), by their English names
+    src = (ROOT / "ImprovedForever" / "Upgrades.lua").read_text()
+    m = re.search(r"WEAPON_SPELLS = \{(.*?)\n\}", src, re.S)
+    proficiency = {196: "One-Handed Axes", 197: "Two-Handed Axes", 264: "Bows", 266: "Guns", 198: "One-Handed Maces",
+                   199: "Two-Handed Maces", 200: "Polearms", 201: "One-Handed Swords", 202: "Two-Handed Swords",
+                   227: "Staves", 15590: "Fist Weapons", 1180: "Daggers", 2567: "Thrown", 5011: "Crossbows", 5009: "Wands"}
+    found = {int(sid) for sid in re.findall(r"=\s*(\d+)", m.group(1))} if m else set()
+    if found != set(proficiency):
+        problems.append(f"Upgrades.lua WEAPON_SPELLS: spells {sorted(found)}, not {sorted(proficiency)}")
+    for sid, want_name in proficiency.items():
+        if names.get(sid) != want_name:
+            problems.append(f"Upgrades.lua WEAPON_SPELLS: spell {sid} is {names.get(sid)!r}, not {want_name!r} ({build})")
+
     # Wiki: herb and ore nodes Forever has that the Wiki's Kind doesn't know
     src = (ROOT / "ImprovedForever_Wiki" / "Wiki.lua").read_text()
     known = set()

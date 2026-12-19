@@ -11,7 +11,8 @@
 --     the character has, or its class's tool (RecipeData.lua); not bound,
 --     a reagent or a recipe for a profession of another character it can
 --     mail to (same realm and faction: GameData.lua's AltSkills), or armor, a
---     cloak, a neck, a ring or a trinket that is an upgrade for one of them
+--     cloak, a neck, a ring, a trinket or a weapon of a type he has learned
+--     that is an upgrade for one of them
 --     (entry.alt, entry.altClass: whom for); can't be sold;
 --   junk: marked "junk" by the player; grey, unless worth more at the
 --     auction house (as below); gear and odds and ends that

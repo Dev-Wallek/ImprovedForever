@@ -654,10 +654,21 @@ end
 -- Every character's professions, account-wide, for the item verdict:
 -- IF.db.charSkills = { ["<realm>-<name>"] = { realm, faction, name,
 -- skills (PlayerSkills'), seen (time()), class (token), level, tree (the
--- talent tree with most points), worn ({ [slot] = link }: slots 1 to 19) } };
+-- talent tree with most points), worn ({ [slot] = link }: slots 1 to 19),
+-- weapons ({ [Enum.ItemWeaponSubclass] = true }: the types he has learned),
+-- dual (he can dual wield) } };
 -- one not logged in for ALT_DAYS is dropped (a character deleted)
 local ALT_DAYS = 90
 local LAST_WORN = INVSLOT_LAST_EQUIPPED or 19
+
+-- The weapon types the character has learned
+local function ReadWeapons()
+    local known, weapons = IsPlayerSpell or IsSpellKnown, {}
+    for subclass, spell in pairs(IF.Upgrades and IF.Upgrades.WEAPON_SPELLS or {}) do
+        if known and known(spell) then weapons[subclass] = true end
+    end
+    return weapons
+end
 
 local function ReadWorn()
     local worn = {}
@@ -687,6 +698,7 @@ function GD.RecordSkills(level)
         realm = realm, faction = UnitFactionGroup("player"), name = name, skills = GD.PlayerSkills(), seen = now,
         class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
         tree = IF.Upgrades and IF.Upgrades.MainTree(), worn = worn,
+        weapons = ReadWeapons(), dual = CanDualWield and CanDualWield() or false,
     }
 end
 

@@ -5923,10 +5923,12 @@ local CHECKS = {
         if not (IV and IV.Judge and IV.Settings and GD and UP and UP.AltUpgrade) then return end
         local bound, itemID = false, 11
         -- id and link of each item: name, link, quality, item level, min level, -, -, -, equip slot, -, price, class, subclass, bind type
-        local function gear(id, subclass, int)
-            return { id = id, subclass = subclass, int = int, link = "|Hitem:" .. id .. "|h[Item" .. id .. "]|h" }
+        local function gear(id, subclass, int, weaponLoc)
+            return { id = id, subclass = subclass, int = int, loc = weaponLoc, link = "|Hitem:" .. id .. "|h[Item" .. id .. "]|h" }
         end
-        local items = { gear(11, 1, 20), gear(12, 4, 20), gear(98, 1, 5), gear(97, 1, 10), gear(99, 1, 100) }
+        -- (21: a one-hand sword, 22: a polearm)
+        local items = { gear(11, 1, 20), gear(12, 4, 20), gear(98, 1, 5), gear(97, 1, 10), gear(99, 1, 100),
+            gear(21, 7, 20, "INVTYPE_WEAPON"), gear(22, 6, 20, "INVTYPE_2HWEAPON") }
         local byKey = {}
         for _, it in ipairs(items) do byKey[it.id], byKey[it.link] = it, it end
         local saved = { GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, GD.Recipes, C_Container.GetContainerItemInfo,
@@ -5942,7 +5944,8 @@ local CHECKS = {
             C_Item.GetItemInfo = function(x)
                 local it = byKey[x]
                 if it then
-                    return "Item" .. it.id, it.link, 2, 20, 10, nil, nil, nil, "INVTYPE_CHEST", nil, 100, Enum.ItemClass.Armor, it.subclass, 2
+                    return "Item" .. it.id, it.link, 2, 20, 10, nil, nil, nil, it.loc or "INVTYPE_CHEST", nil, 100,
+                        it.loc and Enum.ItemClass.Weapon or Enum.ItemClass.Armor, it.subclass, 2
                 elseif x == 13 then
                     return "Pattern", "|Hitem:13|h[Pattern]|h", 1, 1, 1, nil, nil, nil, "", nil, 100, 9, 0, 2
                 elseif x == 14 then
@@ -5956,7 +5959,7 @@ local CHECKS = {
                 return it and { ITEM_MOD_INTELLECT_SHORT = it.int, ITEM_MOD_STRENGTH_SHORT = it.int } or {}
             end
             -- (the player wears a better chest than any: never an upgrade for him)
-            GetInventoryItemLink = function(_, slot) return slot == 5 and byKey[99].link or nil end
+            GetInventoryItemLink = function(_, slot) return (slot == 5 or slot == 16 or slot == 17) and byKey[99].link or nil end
             C_Container.GetContainerItemInfo = function(_, slot)
                 local id = slot == 2 and 14 or itemID
                 return { itemID = id, stackCount = 1, isBound = bound, quality = id == 14 and 0 or 2,
@@ -6015,6 +6018,31 @@ local CHECKS = {
             local reagent = judge(15)
             assert(reagent.verdict == "keep" and reagent.tag == "Reagent" and reagent.alt == "Aria" and reagent.altClass == "MAGE",
                 "a reagent names the twink and class: " .. tostring(reagent.tag) .. " " .. tostring(reagent.alt))
+            -- a weapon of a type the twink has learned (S-300)
+            local function sworder(worn, extra)
+                local t = twink("Swen", "WARRIOR", worn)
+                t.weapons, t.dual = { [7] = true }, false
+                for k, v in pairs(extra or {}) do t[k] = v end
+                return t
+            end
+            set(sworder({ [16] = byKey[98].link }))
+            local sword = judge(21)
+            assert(sword.verdict == "keep" and sword.alt == "Swen" and sword.why:find("An upgrade for Swen", 1, true),
+                "a learned weapon type, better: kept for him: " .. tostring(sword.verdict .. sword.why))
+            assert(judge(22).alt == nil, "a polearm he has not learned is not kept for him")
+            set(sworder({ [16] = byKey[98].link }, { weapons = false }))
+            assert(judge(21).alt == nil, "a twink recorded without weapon types gets no weapon")
+            set(sworder({ [16] = byKey[98].link }, { weapons = { [6] = true } }))
+            assert(judge(22).alt == "Swen" and judge(21).alt == nil, "a polearm kept for who learned it, a sword not")
+            -- (no dual wield: the sword is weighed against slot 16 alone, gain (20 - 5) / 5)
+            set(sworder({ [16] = byKey[98].link }))
+            local _, _, gain = UP.AltUpgrade(byKey[21].link)
+            assert(gain == 300, "one hand, gain against the main hand only: " .. tostring(gain))
+            -- (dual wield and an empty off hand: any sword beats it, no gain to tell)
+            set(sworder({ [16] = byKey[98].link }, { dual = true }))
+            _, _, gain = UP.AltUpgrade(byKey[21].link)
+            assert(gain == nil and UP.AltUpgrade(byKey[21].link) == "Swen", "dual wield: the empty off hand")
+            set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
             -- the marks on the bag slots
             local J = IF.Junk
             if J and J.RefreshBags then
@@ -6052,8 +6080,12 @@ local CHECKS = {
             -- what is stored of the character playing
             GetInventoryItemLink = function(_, slot) return "L" .. slot end
             IF.db.charSkills = {}
+            local known, dual = rawget(_G, "IsPlayerSpell"), rawget(_G, "CanDualWield")
+            _G.IsPlayerSpell, _G.CanDualWield = function(id) return id == 201 end, function() return true end
             GD.RecordSkills()
+            _G.IsPlayerSpell, _G.CanDualWield = known, dual
             local me = IF.db.charSkills["Realm-Player"]
+            assert(me.weapons[7] and not me.weapons[6] and me.dual == true, "weapon types and dual wield are stored")
             assert(me and me.class == "MAGE" and me.level == 60, "class and level are stored")
             assert(me.worn[1] == "L1" and me.worn[15] == "L15" and me.worn[4] == "L4" and me.worn[16] == "L16" and me.worn[19] == "L19" and me.worn[20] == nil, "slots 1 to 19 are stored")
         end)
