@@ -1266,18 +1266,43 @@ function A.Sold(itemID, days, house)
     return units, watched / 3600
 end
 
--- How fast it sells here, sold a day against how many are up: "sells fast"
--- (a day sells what is up), "sells steadily" (a quarter of it), "sells
--- slowly", in its colour; nil: scans watched it under WATCH_MIN hours
-local WATCH_MIN, FAST, STEADY = 2, 1, 0.25
-function A.SaleText(itemID, house)
+-- How fast it sells here: units a day and the hours the scans watched,
+-- "≈ 40 sold a day · watched 6 h"; nil: watched under WATCH_MIN hours.
+-- With at = { listings, price, qty }: the time until the cheapest one goes
+-- (no qty, price the lowest) or until `qty` of the player's own go at `price`;
+-- the units listed at that price or under it (own ones too) sell first
+local WATCH_MIN = 2
+local function Duration(hours)
+    if hours < 1 then return "≈ " .. math.max(1, math.floor(hours * 60 + 0.5)) .. " min" end
+    if hours < 48 then return "≈ " .. math.floor(hours + 0.5) .. " h" end
+    return "≈ " .. math.floor(hours / 24 + 0.5) .. " days"
+end
+function A.SaleText(itemID, house, at)
     local units, hours = A.Sold(itemID, nil, house)
     if not units or hours < WATCH_MIN then return nil end
-    local _, _, _, up = A.Latest(itemID, house)
-    local share = units * 24 / hours / math.max(1, up or 0)
-    if share >= FAST then return "|cff5fd35fsells fast|r" end
-    if share >= STEADY then return "|cffd8ccb0sells steadily|r" end
-    return "|cff9d917asells slowly|r"
+    local perHour = units / hours
+    local perDay = perHour * 24
+    local text
+    if units == 0 then
+        text = "none sold"
+    elseif perDay < 1 then
+        text = "< 1 sold a day"
+    else
+        text = "≈ " .. math.floor(perDay + 0.5) .. " sold a day"
+    end
+    text = text .. " · watched " .. math.floor(hours) .. " h"
+    if units > 0 and at and at.listings and at.price then
+        local ahead = 0
+        for _, l in ipairs(at.listings) do
+            if l.unit <= at.price then ahead = ahead + l.count end
+        end
+        if at.qty then
+            text = text .. " · yours in " .. Duration((ahead + at.qty) / perHour) .. " at this price"
+        else
+            text = text .. " · one at the lowest price in " .. Duration((ahead + 1) / perHour)
+        end
+    end
+    return "|cffd8ccb0" .. text .. "|r"
 end
 
 local function FinishScan()

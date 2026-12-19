@@ -1945,11 +1945,29 @@ local CHECKS = {
             assert(A.Sold(-3) == 4, "scans 9 h apart compared")
             -- (4 sold in 2 h watched, 1 up: fast; 4 a day of 20 up: slowly)
             Scan(T + 11 * 3600, { { 1, 150, 150, "Fay", -3, 3 } })
-            assert(A.SaleText(-3):find("sells fast", 1, true), "fast: " .. tostring(A.SaleText(-3)))
+            local fast = A.SaleText(-3)
+            assert(fast:find("≈ 48 sold a day", 1, true) and fast:find("watched 2 h", 1, true), "fast: " .. tostring(fast))
             local prices = A.Store()
             prices.watched = { [A.Today()] = 24 * 3600 }
             prices.items[-3] = { [A.Today()] = "80:80:20" }
-            assert(A.SaleText(-3):find("sells slowly", 1, true), "slowly: " .. tostring(A.SaleText(-3)))
+            assert(A.SaleText(-3):find("≈ 4 sold a day · watched 24 h", 1, true), "slowly: " .. tostring(A.SaleText(-3)))
+            -- (the time to a sale: 2 sold an hour, ahead = units listed at the price or under it, own ones too)
+            local sold, sale = A.Sold, A.SaleText
+            A.Sold = function() return 4, 2 end
+            local at = { listings = { { unit = 100, count = 3 }, { unit = 120, count = 5 } }, price = 100 }
+            assert(sale(-3, nil, at):find("one at the lowest price in ≈ 2 h", 1, true), "lowest: " .. sale(-3, nil, at))
+            at.price, at.qty = 120, 2
+            assert(sale(-3, nil, at):find("yours in ≈ 5 h at this price", 1, true), "yours: " .. sale(-3, nil, at))
+            at.listings, at.price, at.qty = { { unit = 100, count = 8, own = 5 } }, 100, nil
+            assert(sale(-3, nil, at):find("in ≈ 5 h", 1, true), "own counted: " .. sale(-3, nil, at))
+            at.listings[1].count = 0
+            assert(sale(-3, nil, at):find("in ≈ 30 min", 1, true), "under an hour: " .. sale(-3, nil, at))
+            at.listings[1].count = 200
+            assert(sale(-3, nil, at):find("days", 1, true), "over 48 h: " .. sale(-3, nil, at))
+            A.Sold = function() return 0, 6 end
+            local none = sale(-3, nil, at)
+            assert(none:find("none sold · watched 6 h", 1, true) and not none:find(" in ", 1, true), "none: " .. none)
+            A.Sold = sold
             -- (the age of an auction over scans: kept from the first scan, none for a new one,
             -- a seller given or not given either time still the same, none after over 24 h)
             local T2 = T + 12 * 3600
