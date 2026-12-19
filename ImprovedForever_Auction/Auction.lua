@@ -1952,7 +1952,7 @@ local function TooltipPrices(tooltip, data)
     if not (IF.db and A.Settings().tooltip) then return end
     if tooltip ~= GameTooltip and tooltip ~= _G.ItemRefTooltip then return end
     local itemID = data and data.id
-    if not itemID or (issecretvalue and issecretvalue(itemID)) or type(itemID) ~= "number" then return end
+    if not itemID or IF.Secret(itemID) or type(itemID) ~= "number" then return end
     local day = A.Latest(itemID)
     local none = A.NoneListed(itemID)
     -- A bag stack: what it all brings, a unit's after it

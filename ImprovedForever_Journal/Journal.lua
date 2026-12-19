@@ -49,9 +49,7 @@ local J = {}
 IF.Journal = J
 
 -- A value the game hides from addons (Forever's secrets): never read
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local MAX_EVENTS = 400         -- a day's events kept (its counts go on)
 local MAX_FOES = 60            -- foes counted by name a day

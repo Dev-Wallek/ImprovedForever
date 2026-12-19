@@ -50,7 +50,7 @@ local function Story(id)
         return GetQuestLogQuestText()
     end)
     if before and before ~= id then pcall(C_QuestLog.SetSelectedQuest, before) end
-    if ok and type(text) == "string" and text ~= "" and not (type(issecretvalue) == "function" and issecretvalue(text)) then
+    if ok and type(text) == "string" and text ~= "" and not IF.Secret(text) then
         stories[id] = text
         return text
     end
@@ -78,9 +78,9 @@ local function Reserve()
     local keep = RESERVE_MIN + TipRoom()
     local chat = _G.ChatFrame1
     local top = chat and chat:GetTop()
-    if top and not (issecretvalue and issecretvalue(top)) then
+    if top and not IF.Secret(top) then
         local k = chat:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        if not (issecretvalue and issecretvalue(k)) then
+        if not IF.Secret(k) then
             keep = math.max(RESERVE_MIN, (top * k + CHAT_TAB + CHAT_GAP) / scale + TipRoom())
         end
     end

@@ -26,9 +26,7 @@ local TURN = HS.TILE_TURN
 local SLIDE = 10                        -- (the name comes up from this far down)
 local MAP_ICON = "Interface\\Icons\\INV_Misc_Map_01"
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local function Words(v)
     return type(v) == "string" and not Secret(v) and v ~= "" and v or nil

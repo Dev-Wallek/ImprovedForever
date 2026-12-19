@@ -877,15 +877,14 @@ local function ShowCooldown(cooldown, entry)
     -- SetCooldown from here, throws and stops RefreshVisuals half way. A
     -- spell's goes through its duration object, which isn't secret; an item
     -- gets no swipe)
-    if entry and start and duration and type(issecretvalue) == "function"
-        and (issecretvalue(start) or issecretvalue(duration)) then
+    if entry and start and duration and (IF.Secret(start) or IF.Secret(duration)) then
         local get = C_Spell and C_Spell.GetSpellCooldownDuration
         local ok, object = false, nil
         if entry.spellID and get and cooldown.SetCooldownFromDurationObject then
             ok, object = pcall(get, entry.spellID, true)
         end
         -- (pcall: an error here must not reach the game's error handler)
-        if ok and object and not issecretvalue(object)
+        if ok and object and not IF.Secret(object)
             and pcall(cooldown.SetCooldownFromDurationObject, cooldown, object, true) then
             cooldown:Show()
         else

@@ -1371,7 +1371,7 @@ local function Build(d)
         face:Hide()
         sf:Show()
         local guid = UnitExists(unit) and UnitGUID(unit) or nil
-        if guid and issecretvalue and issecretvalue(guid) then guid = nil end
+        if guid and IF.Secret(guid) then guid = nil end
         local id = guid and tonumber((select(6, strsplit("-", guid))))
         pcall(sf.SetSpeaker, sf, { creatureID = id, guid = guid, bullet = BULLETS[d.kind] })
         shownFace = sf

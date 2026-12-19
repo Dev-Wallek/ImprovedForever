@@ -76,9 +76,7 @@ local WATER_ART = "Interface\\AddOns\\ImprovedForever\\textures\\fishing_water"
 local MODEL_VIEW, MODEL_FOV = math.rad(25), math.rad(30)   -- (seen from a little above)
 local BOBBER_COLOR = { 0.1, 1, 0.15 }
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 local function Clamp(x) return math.max(0, math.min(1, x)) end
 local function Ease(x) x = Clamp(x) return 1 - (1 - x) ^ 3 end
 local function Lerp(a, b, t) return a + (b - a) * t end

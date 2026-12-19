@@ -943,7 +943,7 @@ end
 function LB.OpenTarget()
     if IF.InCombat() then return IF.Print("the Wiki opens after combat.") end
     local guid = UnitGUID("target")
-    if issecretvalue and issecretvalue(guid) then guid = nil end
+    if IF.Secret(guid) then guid = nil end
     -- ("Creature-0-server-instance-zone-npcID-spawn")
     local kind, _, _, _, _, npc = strsplit("-", guid or "")
     if kind ~= "Creature" then return IF.Print("Wiki: target a creature first.") end

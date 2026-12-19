@@ -178,11 +178,11 @@ end
 function IN.DisplayName(unit)
     local name = UnitName(unit)
     if not IF.db or not IN.Settings().fullNames then return name end
-    if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return name end
+    if type(name) ~= "string" or IF.Secret(name) then return name end
     local ok, isPlayer = pcall(UnitIsPlayer, unit)
-    if not ok or (issecretvalue and issecretvalue(isPlayer)) or not isPlayer then return name end
+    if not ok or IF.Secret(isPlayer) or not isPlayer then return name end
     local ok2, _, last = pcall(UnitFullName, unit)
-    if ok2 and type(last) == "string" and last ~= "" and not (issecretvalue and issecretvalue(last)) then
+    if ok2 and type(last) == "string" and last ~= "" and not IF.Secret(last) then
         return name .. " " .. last
     end
     return name

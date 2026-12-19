@@ -80,9 +80,7 @@ local URGENT_POINTS = { { 0, 1 }, { URGENT, 1 }, { URGENT + 0.001, 0 }, { 1, 0 }
 local L_UNDER, L_FILL, L_OVER, L_MARKS = 1, 2, 3, 4
 local Try, Flag = UF.Try, UF.Flag
 local SI = Enum.StatusBarInterpolation
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 -- (both lines in one frame: it peeks, they're placed in it)
 local holder = CreateFrame("Frame", "ImprovedForeverPlayerHealth", UIParent)

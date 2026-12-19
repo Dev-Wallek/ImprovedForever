@@ -16,9 +16,7 @@ local DESC_WIDTH, DESC_LINES = 44, 5      -- (the words (the stats) in lines thi
 local UP, DOWN = { 0.35, 0.9, 0.35 }, { 0.95, 0.3, 0.25 }
 local MAX_QUEUE = 6
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local card = IN.Card.New("ImprovedForeverAuraNotice", { always = true, strata = "LOW" })
 AN.card = card

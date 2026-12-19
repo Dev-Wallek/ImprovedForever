@@ -37,9 +37,7 @@ local function Try(fn, ...)
     return pcall(fn, ...)
 end
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 -- A yes / no about the unit (false when the API has none or says a
 -- secret). A secret is never compared, even in a pcall: the attempt is
@@ -506,7 +504,7 @@ local function Cover(native, on)
     -- (a rect can be secret just as a fight starts, before the lockdown:
     -- then kept as last placed)
     local l, b, w, h = native:GetRect()
-    if issecretvalue and (issecretvalue(l) or issecretvalue(b) or issecretvalue(w) or issecretvalue(h)) then
+    if Secret(l) or Secret(b) or Secret(w) or Secret(h) then
         return
     end
     if not (l and b and w and h) then
@@ -514,7 +512,7 @@ local function Cover(native, on)
         return
     end
     local k = native:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    if issecretvalue and issecretvalue(k) then return end
+    if Secret(k) then return end
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, b * k)
     f:SetSize(w * k, h * k)

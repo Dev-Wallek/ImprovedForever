@@ -32,9 +32,7 @@ local UF = IN.UnitFrames
 local BT = {}
 IN.BuffTimeline = BT
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local LINE_H = IN.MP_H          -- (the power line, PlayerHealth.lua)
 local START_GAP = 20            -- (after the minion card or the player frame)

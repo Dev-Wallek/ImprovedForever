@@ -51,9 +51,7 @@ local POLL = 0.1                        -- (the player's place read this often)
 -- shadow or bob), the header gone)
 local CALM_SIZE = 0.6
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local function Number(v)
     return type(v) == "number" and not Secret(v)

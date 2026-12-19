@@ -43,9 +43,7 @@ local COLORS = {
     interrupted = { 0.9, 0.15, 0.15 },
 }
 
-local Try, Secret = UF.Try, function(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Try, Secret = UF.Try, IF.Secret
 
 -- A spell icon's main colour ({ r, g, b }, shared: read only), or nil (not listed, or secret)
 local iconColors = {}

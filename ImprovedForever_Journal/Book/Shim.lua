@@ -50,16 +50,13 @@ function ns.DayStart(t)
     return time(d)
 end
 
-local issecretvalue = issecretvalue
-
 function ns.IsSecret(value)
-    if not issecretvalue then return false end
-    return issecretvalue(value)
+    return IF.Secret(value)
 end
 
 -- `value` when it's safe to use, else `fallback`
 function ns.Plain(value, fallback)
-    if issecretvalue and issecretvalue(value) then return fallback end
+    if IF.Secret(value) then return fallback end
     return value
 end
 

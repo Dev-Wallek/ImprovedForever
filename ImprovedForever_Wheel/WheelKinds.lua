@@ -538,7 +538,7 @@ local function PlayerBuffs()
     for i = 1, 40 do
         local aura = get("player", i, "HELPFUL")
         if not aura then break end
-        if issecretvalue and issecretvalue(aura.name) then return nil end
+        if IF.Secret(aura.name) then return nil end
         buffs[aura.name] = aura.icon
     end
     return buffs

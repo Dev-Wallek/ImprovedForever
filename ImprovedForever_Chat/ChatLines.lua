@@ -42,9 +42,7 @@ end
 ---------------------------------------------------------------------------
 -- What's read
 ---------------------------------------------------------------------------
-local function Secret(v)
-    return issecretvalue ~= nil and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 -- (a value of the game's we can use: not secret, of its type)
 local function Plain(v, kind)

@@ -125,9 +125,7 @@ end
 -- (right after a kill the game can hand these sizes back secret: never compared, the
 -- caller's default size used instead; a compare of a secret errors and taints, and the
 -- timelines' redraw repeats it until the client freezes: issue #10)
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v) or false
-end
+local Secret = IF.Secret
 
 local measured = {}
 local function IconSize(frame)

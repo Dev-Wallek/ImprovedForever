@@ -5256,6 +5256,25 @@ local CHECKS = {
         IF.InCombat, IF.db.squareAttack = combat, square
         if not ok then error(e, 0) end
     end },
+    -- (S-148: the one secret test every module uses)
+    { name = "core: IF.Secret", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not IF then return end
+        local SECRET = {}
+        local was = rawget(_G, "issecretvalue")
+        local ok, e = pcall(function()
+            _G.issecretvalue = function(v) return v == SECRET end
+            assert(IF.Secret(SECRET) == true, "a secret value is secret")
+            assert(IF.Secret(5) == false and IF.Secret("x") == false, "plain values are not")
+            _G.issecretvalue = nil
+            assert(IF.Secret(SECRET) == false, "without the game's function nothing is secret")
+            -- (the stand-in's globals answer a missing name with a stub: a non-function is the bare case)
+            _G.issecretvalue = "none"
+            assert(IF.Secret(SECRET) == false, "a non-function issecretvalue is never called")
+        end)
+        _G.issecretvalue = was
+        if not ok then error(e, 0) end
+    end },
     -- (S-229: bookings over days and characters sum up the same before and after compaction)
     { name = "ledger: sums", fn = function()
         local IF = rawget(_G, "ImprovedForever")

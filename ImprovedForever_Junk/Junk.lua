@@ -507,7 +507,7 @@ local function TooltipQuest(tooltip, data)
     if not (IF.db and J.Settings().tooltip) then return end
     if tooltip ~= GameTooltip and tooltip ~= _G.ItemRefTooltip then return end
     local itemID = data and data.id
-    if not itemID or (issecretvalue and issecretvalue(itemID)) or type(itemID) ~= "number" then return end
+    if not itemID or IF.Secret(itemID) or type(itemID) ~= "number" then return end
     local classID = C_Item and C_Item.GetItemInfoInstant and select(6, C_Item.GetItemInfoInstant(itemID))
     -- (the game's quest items say so already; one a vendor sells is no worry)
     if classID == QUEST_CLASS or IF.GameData.SoldByVendor(itemID) then return end

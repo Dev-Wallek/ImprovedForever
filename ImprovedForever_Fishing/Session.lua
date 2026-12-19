@@ -123,7 +123,7 @@ end
 -- from its event and from the error line itself, once)
 local escapedAt = 0
 local function Escape(message)
-    if (issecretvalue and issecretvalue(message)) or type(message) ~= "string" then return end
+    if IF.Secret(message) or type(message) ~= "string" then return end
     local kind = (message == ERR_FISH_ESCAPED and "escaped") or (message == ERR_FISH_NOT_HOOKED and "early") or nil
     if not kind or GetTime() - escapedAt < 0.5 then return end
     escapedAt = GetTime()
@@ -151,7 +151,7 @@ events:SetScript("OnEvent", function(_, event, a1, a2, spellID)
     elseif event == "LOOT_CLOSED" then
         looted = false
     elseif event == "UNIT_SPELLCAST_CHANNEL_START" and type(spellID) ~= "nil" then
-        if issecretvalue and issecretvalue(spellID) then return end
+        if IF.Secret(spellID) then return end
         local name = type(spellID) == "number" and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
         if name and name == FishingName() and session and session.active then
             session.casts = session.casts + 1

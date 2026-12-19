@@ -13,9 +13,7 @@ local TT = {}
 IN.Tooltip = TT
 TT.LINES = 9
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local card = IN.Card.New("ImprovedForeverTooltip", { seamless = true, grace = 0.15, always = true, strata = "LOW" })
 TT.card = card     -- (the buff notice sits under it while it shows: Card.Dock)

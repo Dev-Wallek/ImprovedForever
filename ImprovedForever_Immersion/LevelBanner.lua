@@ -20,9 +20,7 @@ local TILE = 34
 local SLIDE = 10
 local DOT = "  |cff808080\194\183|r  "
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local function Words(v)
     return type(v) == "string" and not Secret(v) and v ~= "" and v or nil

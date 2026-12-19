@@ -31,9 +31,7 @@ local GOLD = HS.GOLD
 local ERRORS_UNDER = 125                -- (the copy of the game's notices: this far under the rule)
 local MARK, CHECK = "QuestNormal", "QuestLog-icon-checkmark-yellow"
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local function On()
     return IF.db and IN.Settings().questProgress and true or false

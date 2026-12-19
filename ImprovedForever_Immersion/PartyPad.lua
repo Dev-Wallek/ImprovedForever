@@ -214,9 +214,7 @@ local function SetMembers()
     end
 end
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 -- What a member's casts go on now: its unit, or at a tank the monster it
 -- is fighting (UnitExists, UnitCanAttack, not UnitIsDead: the cast's
@@ -365,7 +363,7 @@ local function Usable(standIn)
     if not id then return end
     local get = C_Spell and C_Spell.IsSpellUsable or IsUsableSpell
     local ok, usable, noPower = pcall(get, id)
-    if not ok or issecretvalue and (issecretvalue(usable) or issecretvalue(noPower)) then return end
+    if not ok or Secret(usable) or Secret(noPower) then return end
     if noPower then
         icon.r, icon.g, icon.b = 0.5, 0.5, 1
     elseif not usable then

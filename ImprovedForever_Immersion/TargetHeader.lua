@@ -125,7 +125,7 @@ local function Mark(unit)
     if set then
         -- (in combat the name's width can be secret: the mark stays where it was placed)
         local w, scale = name:GetStringWidth(), name.GetTextScale and name:GetTextScale() or 1
-        if issecretvalue and (issecretvalue(w) or issecretvalue(scale)) then return end
+        if Secret(w) or Secret(scale) then return end
         local width = (w or 0) * scale
         mark:ClearAllPoints()
         mark:SetPoint("LEFT", name, "CENTER", width / 2 + 12, 0)
@@ -250,7 +250,7 @@ local function Combo(instant)
     end
     local ok, n = pcall(GetComboPoints, "player", "target")
     if comboDemo then ok, n = true, comboDemo end
-    if not ok or type(n) ~= "number" or (issecretvalue and issecretvalue(n)) then return end
+    if not ok or type(n) ~= "number" or Secret(n) then return end
     if n == comboShown then return end
     if instant or not look:IsShown() then return ComboSet(n) end
     local before = comboShown
@@ -282,7 +282,7 @@ function IN.ComboCount()
     if not (s and s.comboPoints) then return nil end
     if comboDemo then return comboDemo end
     local ok, n = pcall(GetComboPoints, "player", "target")
-    if ok and type(n) == "number" and not (issecretvalue and issecretvalue(n)) then return n end
+    if ok and type(n) == "number" and not Secret(n) then return n end
     return nil
 end
 -- /if combotest [0-5]: that many gems for 10 seconds, to see them (on a target)

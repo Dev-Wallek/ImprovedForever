@@ -109,9 +109,7 @@ local function Animate(now, dt)
     water:SetAlpha(0.85 + 0.15 * math.sin(now * 1.1))
 end
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 -- The game's mirror timers' frames, faded while the breath is the only one
 local function Natives()

@@ -30,9 +30,7 @@ local UF = IN.UnitFrames
 local GB = {}
 IN.GamepadBar = GB
 
-local function Secret(v)
-    return type(issecretvalue) == "function" and issecretvalue(v)
-end
+local Secret = IF.Secret
 
 local function PageUnit()
     local main = GamepadMainActionBarFrame
@@ -282,7 +280,7 @@ local function Button(center, d, dir, key, parent)
     hooksecurefunc(b.count, "SetText", function(self, text)
         -- (a secret text: compared by nothing, its badge shown at the least
         -- width; an error here would flood the game's handler)
-        if issecretvalue and issecretvalue(text) then
+        if Secret(text) then
             b.countBg:Show()
             b.countBg:SetSize(COUNT_BADGE, COUNT_BADGE)
             return
@@ -291,7 +289,7 @@ local function Button(center, d, dir, key, parent)
         b.countBg:SetShown(on)
         if on then
             local width = self:GetStringWidth()
-            if issecretvalue and issecretvalue(width) then width = 0 end
+            if Secret(width) then width = 0 end
             b.countBg:SetSize(math.max(COUNT_BADGE, width + 10), COUNT_BADGE)
         end
     end)

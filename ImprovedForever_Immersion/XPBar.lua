@@ -157,7 +157,7 @@ local function Gaining()
     local ok, yes = pcall(function()
         if IsXPUserDisabled and IsXPUserDisabled() then return false end
         local level = UnitLevel("player")
-        if issecretvalue and issecretvalue(level) then return true end
+        if IF.Secret(level) then return true end
         return not max or level < max
     end)
     return ok and yes
@@ -168,7 +168,7 @@ local function Values()
     local ok, cur, max, rest = pcall(function()
         return UnitXP("player"), UnitXPMax("player"), GetXPExhaustion()
     end)
-    if not ok or issecretvalue and (issecretvalue(cur) or issecretvalue(max) or issecretvalue(rest)) then return end
+    if not ok or IF.Secret(cur) or IF.Secret(max) or IF.Secret(rest) then return end
     if type(cur) ~= "number" or type(max) ~= "number" then return end
     return cur, max, rest or 0
 end
