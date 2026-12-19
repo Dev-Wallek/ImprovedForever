@@ -56,11 +56,14 @@ local function DayStart(day)
     return time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 0 })
 end
 
--- (two seconds after the last change: a source booked a moment late still counts)
+-- (after the last change: a source booked a moment late still counts. J.Claim takes
+-- a claim up to 3 s after the money, in whole seconds, so the wait is longer)
+local WAIT = 4
+
 local function Arm()
     moneyToken = moneyToken + 1
     local mine = moneyToken
-    C_Timer.After(2, function()
+    C_Timer.After(WAIT, function()
         if mine == moneyToken then L.Reconcile() end
     end)
 end

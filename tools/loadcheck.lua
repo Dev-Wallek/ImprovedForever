@@ -5364,6 +5364,58 @@ local CHECKS = {
         IF.db.ledger = wasLedger
         if not ok then error(e, 0) end
     end },
+    -- (S-229: the wait outlasts a late claim, a new booking re-arms it, an old timer does nothing, a reload keeps the pending)
+    { name = "ledger: window", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Ledger) then return end
+        local L = IF.Ledger
+        local wasMoney, wasLedger, wasAfter = GetMoney, IF.db.ledger, C_Timer.After
+        IF.db.ledger = nil
+        local ok, e = pcall(function()
+            local money, timers = 1000, {}
+            rawset(_G, "GetMoney", function() return money end)
+            C_Timer.After = function(delay, fn) timers[#timers + 1] = { delay = delay, fn = fn } end
+            local onMoney
+            for _, f in ipairs(frames) do
+                local fn = f.__scripts.OnEvent
+                if f.__events.PLAYER_MONEY and fn and Up(fn, "moneyToken", 0) then onMoney = { f, fn } end
+            end
+            assert(onMoney, "the ledger listens to PLAYER_MONEY")
+            local login
+            for _, cb in ipairs(Up(IF.OnLogin, "loginCallbacks", 0)) do
+                if Up(cb, "L", 0) == L then login = cb end
+            end
+            assert(login, "the ledger's login callback")
+            local function Unknown()
+                local n = 0
+                for _, s in ipairs(IF.db.ledger.e) do
+                    if s:find(";unknown;", 1, true) then n = n + tonumber(s:match(";unknown;(-?%d+);")) end
+                end
+                return n
+            end
+            login()
+            assert(IF.db.ledger.bal[1] == 1000, "login sets the balance")
+            onMoney[2](onMoney[1], "PLAYER_MONEY")
+            assert(#timers == 1 and timers[1].delay > 3, "money change waits longer than a claim window (3 s)")
+            L.Book("sell", 200)
+            assert(#timers == 2, "a booking re-arms the wait")
+            money = 1150
+            timers[1].fn()
+            assert(Unknown() == 0 and IF.db.ledger.pend[1] == 200, "an old timer does nothing")
+            -- (reload inside the window: the saved pending is what the login reconcile reads)
+            money = 1200
+            login()
+            assert(Unknown() == 0 and IF.db.ledger.bal[1] == 1200, "a reload keeps the pending: unknown " .. Unknown())
+            L.Book("sell", 100)
+            money = 1300
+            timers[#timers].fn()
+            assert(Unknown() == 0 and IF.db.ledger.pend[1] == 0, "the last timer reconciles")
+        end)
+        rawset(_G, "GetMoney", wasMoney)
+        C_Timer.After = wasAfter
+        IF.db.ledger = wasLedger
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: a secret cooldown in combat never reaches SetCooldown; a spell's goes through its duration object)
     { name = "wheel: secret cooldowns", fn = function()
         local IF = rawget(_G, "ImprovedForever")
