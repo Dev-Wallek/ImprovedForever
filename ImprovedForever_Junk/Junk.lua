@@ -2,8 +2,10 @@
 -- ItemValue.lua: quests in the log or still to start, the recipes of the
 -- character's professions, auction prices, the class's armor and weapons,
 -- soulbound or not) and the player's own word:
---   the game's junk coin on each junk bag slot (a texture of ours: nothing
---     written in the game's frames);
+--   the game's junk coin on each junk bag slot, and, in the same place, a
+--     dot in the class colour with the initial of the other character an
+--     item is kept for (their upgrade, reagent or recipe): never both
+--     (textures of ours: nothing written in the game's frames);
 --   a vendor's Sell All Junk sells it too, after the game's greys (its
 --     button lit while there is only ours to sell; 12 at most a press, all
 --     of it bought back if need be, unless the player lets it sell all);
@@ -25,7 +27,7 @@ local SELL_BATCH = 10          -- sold at a time, then a pause (the server's pac
 local SELL_PAUSE = 0.25
 
 local DEFAULTS = {
-    icons = true,              -- the junk coin on the bag slots
+    icons = true,              -- the junk coin and the other character's dot on the bag slots
     sell = true,               -- the vendor's Sell All Junk sells ours too
     sellBuyback = true,        -- 12 at most a press: all of it can be bought back
     mark = true,               -- the mark press, while a bag is open
@@ -78,13 +80,49 @@ local function Coin(button)
     return coin
 end
 
+-- A dot of the other character's class colour with his initial, where the
+-- coin sits (an item has one or the other)
+local dots = setmetatable({}, { __mode = "k" })
+
+local function Dot(button)
+    local dot = dots[button]
+    if dot then return dot end
+    -- (the dot a layer below its letter: a font string has no sublevel)
+    dot = button:CreateTexture(nil, "ARTWORK", nil, 7)
+    dot:SetTexture("Interface\\AddOns\\ImprovedForever\\textures\\ic_dot")
+    dot:SetSize(14, 14)
+    dot:SetPoint("TOPLEFT", 1, 0)
+    dot.letter = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    dot.letter:SetPoint("CENTER", dot, "CENTER", 0, 0)
+    dot.letter:SetShadowOffset(1, -1)
+    dot.letter:SetTextColor(1, 1, 1)
+    dot:Hide()
+    dot.letter:Hide()
+    dots[button] = dot
+    return dot
+end
+
+local function ShowDot(dot, name, class)
+    local color = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if name then
+        dot:SetVertexColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
+        -- (the first character, a multi-byte one whole)
+        dot.letter:SetText(name:match("^[%z\1-\127\194-\244][\128-\191]*") or "")
+    end
+    dot:SetShown(name ~= nil)
+    dot.letter:SetShown(name ~= nil)
+end
+
 local function UpdateCoins(frame)
     if not (frame and frame.EnumerateValidItems and frame:IsShown()) then return end
     local on = IF.db and J.Settings().icons
     for _, button in IF.BagButtons(frame) do
         local bag, slot = button.GetBagID and button:GetBagID(), button:GetID()
-        local junk = on and bag and IV.IsJunk(bag, slot) or false
+        local e = on and bag and IV.Judge(bag, slot)
+        local junk = e and e.verdict == "junk" or false
+        local alt = e and e.verdict == "keep" and e.alt or nil
         if junk or coins[button] then Coin(button):SetShown(junk) end
+        if alt or dots[button] then ShowDot(Dot(button), alt, e and e.altClass) end
     end
 end
 

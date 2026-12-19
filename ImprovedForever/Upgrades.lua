@@ -143,10 +143,10 @@ local function MainTree()
     return best
 end
 
+UP.MainTree = MainTree
+
 -- The class's weights
-local function Scale()
-    local _, class = UnitClass("player")
-    local tree = MainTree()
+local function Scale(class, tree)
     local variant = tree and TREE_SCALE[class] and TREE_SCALE[class][tree]
     return SCALES[variant or class]
 end
@@ -172,12 +172,10 @@ local function Score(link, scale)
     return score
 end
 
--- (level: the one it is worn at; now by default)
-local function MainArmor(level)
-    local _, class = UnitClass("player")
+-- (level: the one it is worn at)
+local function MainArmor(class, level)
     local list = CLASS_ARMOR[class]
     if not list then return nil end
-    level = level or UnitLevel("player") or 1
     return (#list > 1 and level >= 40) and list[2] or list[1]
 end
 
@@ -221,6 +219,72 @@ local function T(msg)
     if trace then trace[#trace + 1] = msg end
 end
 
+local function PlayerProfile()
+    return {
+        class = select(2, UnitClass("player")), level = UnitLevel("player") or 1, tree = MainTree(),
+        Worn = function(s) return GetInventoryItemLink("player", s) end,
+    }
+end
+
+-- The comparison itself, for a character p = { class, level, tree,
+-- Worn(slot) -> link }: the item against the weaker of what p wears in
+-- slots (needLevel: the level it needs when above p's). false, true: a
+-- worn item's data isn't there yet; else better, false, gain (percent;
+-- nil: nothing worn)
+local function Better(link, p, slots, needLevel)
+    local _, _, _, _, _, _, _, _, equipLoc, _, _, classID, subclassID = ItemInfo(link)
+    -- The score when the client gives stats, else the item level
+    local scale = Scale(p.class, p.tree)
+    local byScore = scale ~= nil and Score(link, scale) ~= nil
+    T(byScore and "scored by stats for your class" or "scored by item level (no stats or no weights)")
+    local function Measure(l)
+        if not l then return 0 end
+        -- (a worn item not cached yet isn't an empty slot: told later)
+        if not ItemInfo(l) then return nil end
+        if byScore then return Score(l, scale) end
+        return ItemLevel(l)
+    end
+    -- The weaker of what is worn there (nothing: anything is better); a
+    -- two-hand weapon takes both hands' place
+    local weakest, worn
+    for _, s in ipairs(slots) do
+        local equipped = p.Worn(s)
+        local v = Measure(equipped)
+        if v == nil then return false, true end
+        if not weakest or v < weakest then weakest, worn = v, equipped end
+    end
+    if equipLoc == "INVTYPE_2HWEAPON" and byScore then
+        local offHand = Measure(p.Worn(17))
+        if offHand == nil then return false, true end
+        weakest = weakest + offHand
+    end
+    if classID == ARMOR and ARMOR_SLOTS[equipLoc] and subclassID and subclassID >= 1 and subclassID <= 4 then
+        local wornType = worn and SubclassOf(worn)
+        if subclassID ~= MainArmor(p.class, needLevel or p.level) and subclassID ~= wornType then
+            return false, nil, T("not your armour type")
+        end
+    end
+    -- Clearly better: a score above by a little more than nothing
+    local new, old = Measure(link), weakest or 0
+    T(format("this %.1f, worn %.1f (%s)", new or 0, old, worn or "nothing"))
+    if byScore then
+        local margin = math.max(0.5, old * 0.02)
+        if new <= old + margin then
+            -- Scores alike, never lower: the item level decides (on an empty
+            -- slot, a score of nothing only for armour, as plain white pieces)
+            if new < old - 1e-6 then return false, nil, T("lower score") end
+            if not worn and new == 0 and not ARMOR_SLOTS[equipLoc] then return false, nil, T("no stats, empty slot") end
+            if ItemLevel(link) <= (worn and ItemLevel(worn) or 0) then
+                return false, nil, T("about the same score, not a higher item level")
+            end
+        end
+    elseif new <= old then
+        return false, nil, T("not a higher item level")
+    end
+    -- How much better: a share of what is worn (nothing worn: none to tell)
+    return true, false, (worn and old > 0) and (new - old) / old * 100 or nil
+end
+
 local function Compare(link, bag, slot, later)
     local name, _, _, _, reqLevel, _, _, _, equipLoc, _, _, classID, subclassID = ItemInfo(link)
     if not name then return false, true, T("item data not loaded yet") end
@@ -244,58 +308,11 @@ local function Compare(link, bag, slot, later)
     if mainHand and getInstant and select(4, getInstant(mainHand)) == "INVTYPE_2HWEAPON" and ONE_HAND[equipLoc] then
         slots = { 16 }
     end
-    -- The score when the client gives stats, else the item level
-    local scale = Scale()
-    local byScore = scale ~= nil and Score(link, scale) ~= nil
-    T(byScore and "scored by stats for your class" or "scored by item level (no stats or no weights)")
-    local function Measure(l)
-        if not l then return 0 end
-        -- (a worn item not cached yet isn't an empty slot: told later)
-        if not ItemInfo(l) then return nil end
-        if byScore then return Score(l, scale) end
-        return ItemLevel(l)
-    end
-    -- The weaker of what is worn there (nothing: anything is better); a
-    -- two-hand weapon takes both hands' place
-    local weakest, worn
-    for _, s in ipairs(slots) do
-        local equipped = GetInventoryItemLink("player", s)
-        local v = Measure(equipped)
-        if v == nil then return false, true end
-        if not weakest or v < weakest then weakest, worn = v, equipped end
-    end
-    if equipLoc == "INVTYPE_2HWEAPON" and byScore then
-        local offHand = Measure(GetInventoryItemLink("player", 17))
-        if offHand == nil then return false, true end
-        weakest = weakest + offHand
-    end
-    if classID == ARMOR and ARMOR_SLOTS[equipLoc] and subclassID and subclassID >= 1 and subclassID <= 4 then
-        local wornType = worn and SubclassOf(worn)
-        if subclassID ~= MainArmor(needLevel) and subclassID ~= wornType then
-            return false, nil, T("not your armour type")
-        end
-    end
-    -- Clearly better: a score above by a little more than nothing
-    local new, old = Measure(link), weakest or 0
-    T(format("this %.1f, worn %.1f (%s)", new or 0, old, worn or "nothing"))
-    if byScore then
-        local margin = math.max(0.5, old * 0.02)
-        if new <= old + margin then
-            -- Scores alike, never lower: the item level decides (on an empty
-            -- slot, a score of nothing only for armour, as plain white pieces)
-            if new < old - 1e-6 then return false, nil, T("lower score") end
-            if not worn and new == 0 and not ARMOR_SLOTS[equipLoc] then return false, nil, T("no stats, empty slot") end
-            if ItemLevel(link) <= (worn and ItemLevel(worn) or 0) then
-                return false, nil, T("about the same score, not a higher item level")
-            end
-        end
-    elseif new <= old then
-        return false, nil, T("not a higher item level")
-    end
+    local better, unknown, gain = Better(link, PlayerProfile(), slots, needLevel)
+    if not better then return false, unknown end
     if not Wearable(link, bag, slot, needLevel ~= nil) then return false, nil, T("a red line in its tooltip (can't use)") end
     T("an upgrade")
-    -- How much better: a share of what is worn (nothing worn: none to tell)
-    return true, false, (worn and old > 0) and (new - old) / old * 100 or nil, needLevel
+    return true, false, gain, needLevel
 end
 
 -- Kept until the gear, the level or the talents change
@@ -314,6 +331,62 @@ local function Check(link, bag, slot, later)
     known = { better = better and true or false, gain = gain, needLevel = needLevel }
     cache[key] = known
     return known
+end
+
+-- What another character can use: armor, cloaks, necks, rings, trinkets
+-- (no weapons: no table of class to weapon type yet)
+local ALT_SLOTS = {
+    INVTYPE_CLOAK = true, INVTYPE_NECK = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true,
+}
+
+local altCache = {}   -- link -> { name, class, gain, needLevel } or false
+
+-- The other character (same realm and faction, not the one playing) the
+-- item is an upgrade for, the one it gains most (an empty slot above any
+-- gain) -> name, class, gain, needLevel; nil: none. From what the account
+-- DB holds of them (class, level, talent tree, worn items); a worn item's
+-- data missing: that one is left out this time (UP.waiting)
+function UP.AltUpgrade(link)
+    if not link then return nil end
+    local hit = altCache[link]
+    if hit ~= nil then
+        if hit then return hit.name, hit.class, hit.gain, hit.needLevel end
+        return nil
+    end
+    local _, _, _, _, reqLevel, _, _, _, equipLoc, _, _, classID = ItemInfo(link)
+    if not equipLoc then
+        UP.waiting = true
+        return nil
+    end
+    local slots = SLOTS[equipLoc]
+    if classID ~= ARMOR or not slots or not (ARMOR_SLOTS[equipLoc] or ALT_SLOTS[equipLoc]) then
+        altCache[link] = false
+        return nil
+    end
+    local best, complete = nil, true
+    for _, alt in ipairs(IF.GameData.AltSkills()) do
+        if alt.class and alt.level and alt.worn then
+            local needLevel = (reqLevel or 0) > alt.level and reqLevel or nil
+            local p = {
+                class = alt.class, level = alt.level, tree = alt.tree,
+                Worn = function(s) return alt.worn[s] end,
+            }
+            local better, unknown, gain = Better(link, p, slots, needLevel)
+            if unknown then
+                UP.waiting, complete = true, false
+            elseif better then
+                local first = not best
+                local larger = best and gain and best.gain and gain > best.gain
+                local empty = best and best.gain and not gain
+                if first or larger or empty then
+                    best = { name = alt.name, class = alt.class, gain = gain, needLevel = needLevel }
+                end
+            end
+        end
+    end
+    -- (not kept while a worn item's data is missing: asked again once it comes)
+    if complete then altCache[link] = best or false end
+    if best then return best.name, best.class, best.gain, best.needLevel end
 end
 
 -- Usable by the character (no red line in its tooltip, its level apart)
@@ -418,6 +491,7 @@ end
 
 function UP.Refresh()
     wipe(cache)
+    wipe(altCache)
     UP.waiting = false
     for _, frame in ipairs(bagFrames) do UpdateArrows(frame) end
     for _, fn in ipairs(listeners) do fn() end

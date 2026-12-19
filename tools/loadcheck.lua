@@ -5695,6 +5695,136 @@ local CHECKS = {
         IV.Changed()
         if not ok then error(e, 0) end
     end },
+    -- (S-281: an upgrade for another character is kept and names him; a bag slot shows his initial in a dot, never with the junk coin)
+    { name = "item verdict: for a twink", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local IV, GD, UP = IF and IF.ItemValue, IF and IF.GameData, IF and IF.Upgrades
+        if not (IV and IV.Judge and IV.Settings and GD and UP and UP.AltUpgrade) then return end
+        local bound, itemID = false, 11
+        -- id and link of each item: name, link, quality, item level, min level, -, -, -, equip slot, -, price, class, subclass, bind type
+        local function gear(id, subclass, int)
+            return { id = id, subclass = subclass, int = int, link = "|Hitem:" .. id .. "|h[Item" .. id .. "]|h" }
+        end
+        local items = { gear(11, 1, 20), gear(12, 4, 20), gear(98, 1, 5), gear(97, 1, 10), gear(99, 1, 100) }
+        local byKey = {}
+        for _, it in ipairs(items) do byKey[it.id], byKey[it.link] = it, it end
+        local saved = { GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, GD.Recipes, C_Container.GetContainerItemInfo,
+            C_Item.GetItemInfo, C_Item.GetItemStats, rawget(_G, "GetInventoryItemLink"), IF.db.charSkills,
+            IV.Settings().alts }
+        local ok, e = pcall(function()
+            GD.ItemQuests = function() return nil, {} end
+            GD.QuestOpen = function() return true end
+            GD.SoldByVendor = function() return false end
+            GD.Recipes = function() return { teaches = { [13] = 500 }, uses = {}, rows = { [500] = { "Tailoring" } } } end
+            C_Item.GetItemInfo = function(x)
+                local it = byKey[x]
+                if it then
+                    return "Item" .. it.id, it.link, 2, 20, 10, nil, nil, nil, "INVTYPE_CHEST", nil, 100, Enum.ItemClass.Armor, it.subclass, 2
+                elseif x == 13 then
+                    return "Pattern", "|Hitem:13|h[Pattern]|h", 1, 1, 1, nil, nil, nil, "", nil, 100, 9, 0, 2
+                elseif x == 14 then
+                    return "Fang", "|Hitem:14|h[Fang]|h", 0, 1, 1, nil, nil, nil, "", nil, 10, 15, 0, 0
+                end
+            end
+            C_Item.GetItemStats = function(link)
+                local it = byKey[link]
+                return it and { ITEM_MOD_INTELLECT_SHORT = it.int, ITEM_MOD_STRENGTH_SHORT = it.int } or {}
+            end
+            -- (the player wears a better chest than any: never an upgrade for him)
+            GetInventoryItemLink = function(_, slot) return slot == 5 and byKey[99].link or nil end
+            C_Container.GetContainerItemInfo = function(_, slot)
+                local id = slot == 2 and 14 or itemID
+                return { itemID = id, stackCount = 1, isBound = bound, quality = id == 14 and 0 or 2,
+                    hyperlink = (byKey[id] or { link = "|Hitem:" .. id .. "|h[X]|h" }).link }
+            end
+            IV.Settings().alts = true
+            local function twink(name, class, worn)
+                return { realm = "Realm", faction = "Alliance", name = name, class = class, level = 20,
+                    worn = worn, skills = { Tailoring = 100 }, seen = time() }
+            end
+            local function set(...)
+                IF.db.charSkills = {}
+                for _, t in ipairs({ ... }) do IF.db.charSkills["Realm-" .. t.name] = t end
+                UP.Refresh()
+                IV.Changed()
+            end
+            local function judge(id, isBound)
+                itemID, bound = id, isBound or false
+                IV.Changed()
+                UP.Refresh()
+                return IV.Judge(0, 1)
+            end
+            set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
+            local up = judge(11)
+            assert(up and up.verdict == "keep" and up.tag == "Upgrade", "an upgrade for a twink is kept: " .. tostring(up and up.verdict .. up.tag))
+            assert(up.why:find("Aria", 1, true), "the reason names the twink: " .. up.why)
+            assert(up.alt == "Aria" and up.altClass == "MAGE", "the entry says whom for")
+            assert(judge(11, true).alt == nil, "a soulbound item is not kept for a twink")
+            assert(judge(12).alt == nil, "plate is no upgrade for a mage")
+            set(twink("Wulf", "WARRIOR", { [5] = byKey[98].link }))
+            assert(judge(11).alt == nil, "cloth is no upgrade for a warrior (his own class's armor type)")
+            set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
+            IV.Settings().alts = false
+            assert(judge(11).alt == nil, "the switch off: not kept for a twink")
+            IV.Settings().alts = true
+            -- (best of several)
+            set(twink("Aria", "MAGE", { [5] = byKey[98].link }), twink("Bora", "MAGE", { [5] = byKey[97].link }))
+            assert(judge(11).alt == "Aria", "the larger gain wins")
+            set(twink("Aria", "MAGE", { [5] = byKey[98].link }), twink("Bora", "MAGE", {}))
+            assert(judge(11).alt == "Bora", "an empty slot beats any gain")
+            -- a recipe of a twink's profession (S-112)
+            set(twink("Aria", "MAGE", {}))
+            local recipe = judge(13)
+            assert(recipe.verdict == "keep" and recipe.alt == "Aria" and recipe.altClass == "MAGE", "a recipe names the twink and class")
+            -- the marks on the bag slots
+            local J = IF.Junk
+            if J and J.RefreshBags then
+                local made = {}
+                local function button(slot)
+                    local b = Frame()
+                    b.GetBagID, b.GetID = function() return 0 end, function() return slot end
+                    b.CreateTexture = function(self) local t = Frame(nil, self); made[slot] = made[slot] or {}; table.insert(made[slot], t); return t end
+                    b.CreateFontString = function(self) local t = Frame(nil, self); made[slot] = made[slot] or {}; table.insert(made[slot], t); return t end
+                    return b
+                end
+                local buttons = { button(1), button(2) }
+                local frame = Frame()
+                frame:Show()
+                frame.EnumerateValidItems = function()
+                    return function(_, last) if (last or 0) < #buttons then return (last or 0) + 1, buttons[(last or 0) + 1] end end
+                end
+                local savedIcons = IV.Settings().icons
+                IV.Settings().icons = true
+                local bagButtons = IF.BagButtons
+                IF.BagButtons = function(f) local it, s, c = f:EnumerateValidItems(); return it, s, c end
+                local update = Up(J.RefreshBags, "UpdateCoins", 0)
+                itemID, bound = 11, false
+                IV.Changed()
+                UP.Refresh()
+                local run = pcall(update, frame)
+                IF.BagButtons, IV.Settings().icons = bagButtons, savedIcons
+                assert(run, "UpdateCoins ran")
+                local dot, letter = made[1] and made[1][1], made[1] and made[1][2]
+                assert(dot and dot.__shown and letter and letter.__shown and letter.__text == "A", "the twink's slot shows a dot with his initial")
+                assert(not made[1][3], "no coin on the twink's slot")
+                local coin = made[2] and made[2][1]
+                assert(coin and coin.__shown and not made[2][2], "a junk slot shows the coin and no dot")
+            end
+            -- what is stored of the character playing
+            GetInventoryItemLink = function(_, slot) return "L" .. slot end
+            IF.db.charSkills = {}
+            GD.RecordSkills()
+            local me = IF.db.charSkills["Realm-Player"]
+            assert(me and me.class == "MAGE" and me.level == 60, "class and level are stored")
+            assert(me.worn[1] == "L1" and me.worn[15] == "L15" and me.worn[4] == nil and me.worn[16] == nil, "armor slots only are stored")
+        end)
+        GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, GD.Recipes = unpack(saved, 1, 4)
+        C_Container.GetContainerItemInfo, C_Item.GetItemInfo, C_Item.GetItemStats = saved[5], saved[6], saved[7]
+        _G.GetInventoryItemLink, IF.db.charSkills, IV.Settings().alts = saved[8], saved[9], saved[10]
+        IV.Changed()
+        UP.Refresh()
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: our settings panel open stands for a game window, but never in combat)
     { name = "B.InGame with the settings panel open", fn = function()
         local IF = rawget(_G, "ImprovedForever")

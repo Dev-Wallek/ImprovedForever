@@ -10,7 +10,9 @@
 --     ammunition, a key; a reagent, a recipe or a tool for a profession
 --     the character has, or its class's tool (RecipeData.lua); not bound,
 --     a reagent or a recipe for a profession of another character it can
---     mail to (same realm and faction: GameData.lua's AltSkills); can't be sold;
+--     mail to (same realm and faction: GameData.lua's AltSkills), or armor, a
+--     cloak, a neck, a ring or a trinket that is an upgrade for one of them
+--     (entry.alt, entry.altClass: whom for); can't be sold;
 --   junk: marked "junk" by the player; grey, unless worth more at the
 --     auction house (as below); gear and odds and ends that
 --     are white (or green and bound) and unusable for the class, of an
@@ -253,7 +255,7 @@ end
 
 -- Another character the item can be mailed to whose profession uses it
 -- (teaches: a recipe's profession, had by that one) -> its name, the
--- profession's; or nil
+-- profession's, its class; or nil
 local function AltNeed(itemID, teaches)
     local GD = IF.GameData
     if not (GD and IV.Settings().alts) then return nil end
@@ -264,7 +266,7 @@ local function AltNeed(itemID, teaches)
         else
             skill = UsedBy(itemID, alt.skills)
         end
-        if skill then return alt.name, SkillName(skill) end
+        if skill then return alt.name, SkillName(skill), alt.class end
     end
 end
 
@@ -415,6 +417,13 @@ function IV.Judge(bag, slot, opts)
         return done("keep", needLevel and ("An upgrade for you at level " .. needLevel) or "An upgrade for you",
             "Upgrade")
     end
+    if not bound and IF.Upgrades and e.link and IV.Settings().alts then
+        local alt, class, _, needLevel = IF.Upgrades.AltUpgrade(e.link)
+        if alt then
+            e.alt, e.altClass = alt, class
+            return done("keep", "An upgrade for " .. alt .. (needLevel and (" at level " .. needLevel) or ""), "Upgrade")
+        end
+    end
     e.ah = auctionable and AuctionNet(id, count, forced) or nil
     local profit = e.ah and e.ah > e.value * (1 + auction.share() / 100) and e.ah - e.value >= auction.minGain()
     if quality == 0 and not profit then return done("junk", "Grey: worth only what a vendor pays", "Junk", 0) end
@@ -447,8 +456,11 @@ function IV.Judge(bag, slot, opts)
         end
         if mine then return done("keep", "A recipe for your " .. SkillName(skill), "Recipe") end
         if skill and not bound then
-            local alt, altSkill = AltNeed(id, skill)
-            if alt then return done("keep", "A recipe for " .. alt .. "'s " .. altSkill, "Recipe") end
+            local alt, altSkill, altClass = AltNeed(id, skill)
+            if alt then
+                e.alt, e.altClass = alt, altClass
+                return done("keep", "A recipe for " .. alt .. "'s " .. altSkill, "Recipe")
+            end
         end
         return sell("Recipe", 4)
     end
@@ -457,8 +469,11 @@ function IV.Judge(bag, slot, opts)
     local skill = UsedBy(id)
     if skill then return done("keep", "Used by your " .. SkillName(skill), "Reagent") end
     if not bound then
-        local alt, altSkill = AltNeed(id)
-        if alt then return done("keep", "Used by " .. alt .. "'s " .. altSkill, "Reagent") end
+        local alt, altSkill, altClass = AltNeed(id)
+        if alt then
+            e.alt, e.altClass = alt, altClass
+            return done("keep", "Used by " .. alt .. "'s " .. altSkill, "Reagent")
+        end
     end
     -- A tool: kept for the character's professions or class; another's sold,
     -- never junk by itself

@@ -653,11 +653,16 @@ end
 
 -- Every character's professions, account-wide, for the item verdict:
 -- IF.db.charSkills = { ["<realm>-<name>"] = { realm, faction, name,
--- skills (PlayerSkills'), seen (time()) } }; one not logged in for
+-- skills (PlayerSkills'), seen (time()), class (token), level, tree (the
+-- talent tree with most points), worn ({ [slot] = link }: armor, cloak,
+-- neck, rings and trinkets; no shirt, no weapons) } }; one not logged in for
 -- ALT_DAYS is dropped (a character deleted)
 local ALT_DAYS = 90
+local WORN_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }
 
-function GD.RecordSkills()
+-- (level: the one an event gives, the game's may lag behind it)
+function GD.RecordSkills(level)
+    if type(level) ~= "number" then level = nil end
     local db = IF.db
     if not db then return end
     db.charSkills = db.charSkills or {}
@@ -667,8 +672,12 @@ function GD.RecordSkills()
     end
     local realm, name = GetRealmName(), UnitName("player")
     if not (realm and name) then return end
+    local worn = {}
+    for _, s in ipairs(WORN_SLOTS) do worn[s] = GetInventoryItemLink("player", s) end
     db.charSkills[realm .. "-" .. name] = {
         realm = realm, faction = UnitFactionGroup("player"), name = name, skills = GD.PlayerSkills(), seen = now,
+        class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
+        tree = IF.Upgrades and IF.Upgrades.MainTree(), worn = worn,
     }
 end
 
@@ -684,11 +693,16 @@ function GD.AltSkills()
 end
 
 local skillEvents = CreateFrame("Frame")
-for _, event in ipairs({ "SKILL_LINES_CHANGED", "TRADE_SKILL_LIST_UPDATE", "LEARNED_SPELL_IN_TAB" }) do
+local SKILL_EVENTS = { SKILL_LINES_CHANGED = true, TRADE_SKILL_LIST_UPDATE = true, LEARNED_SPELL_IN_TAB = true }
+for event in pairs(SKILL_EVENTS) do
     pcall(skillEvents.RegisterEvent, skillEvents, event)
 end
-skillEvents:SetScript("OnEvent", function()
-    skills = nil
-    GD.RecordSkills()
+-- (what an upgrade for them is measured by)
+for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
+    pcall(skillEvents.RegisterEvent, skillEvents, event)
+end
+skillEvents:SetScript("OnEvent", function(_, event, level)
+    if SKILL_EVENTS[event] then skills = nil end
+    GD.RecordSkills(event == "PLAYER_LEVEL_UP" and level or nil)
 end)
 IF.OnLogin(GD.RecordSkills)

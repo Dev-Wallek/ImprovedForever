@@ -28,7 +28,8 @@ local ITEMS = {
     Item({
         key = "alts", group = "junk", label = "Other characters",
         tip = "Keeps what your other characters on this realm and faction can use for their professions:"
-            .. " reagents and recipes they could get by mail (not soulbound). A character counts once it has"
+            .. " reagents and recipes, and armor, cloaks, necks, rings and trinkets that are an upgrade for them"
+            .. " (all they could get by mail, so not soulbound). A character counts once it has"
             .. " logged in with Improved Forever, and drops out after 90 days without a login.",
     }, OnOff(function() return S().alts end, function(on)
         S().alts = on
@@ -43,12 +44,13 @@ local ITEMS = {
         IV.Changed()
     end, "Keep for quests to come")),
     Item({
-        key = "icons", group = "junk", label = "Bag coins",
-        tip = "The game's junk coin on every junk item in the bags.",
+        key = "icons", group = "junk", label = "Bag marks",
+        tip = "The game's junk coin on every junk item in the bags, and the initial of the other character"
+            .. " in a dot (in their class colour) on every item kept for one.",
     }, OnOff(function() return S().icons end, function(on)
         S().icons = on
         J.RefreshBags()
-    end, "Bag coins")),
+    end, "Bag marks")),
     Item({
         key = "tooltip", group = "junk", label = "Tooltips",
         tip = "An ordinary item a quest needs (meat, cloth...) says so in its tooltip, in orange: the quest in"
