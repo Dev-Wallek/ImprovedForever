@@ -1709,27 +1709,7 @@ do
     BY.searchBox = box
 end
 
--- The Chat module's keyboard, when it's here and on (else the pad's
--- search is the box, typed into by the Steam or a real keyboard)
-local function Keyboard()
-    local CK = IF.ChatKeyboard
-    return CK and CK.Settings().enabled and CK or nil
-end
-
--- Select (as the game's bag window): a search box's text typed on the
--- keyboard (Start sets it, box.apply(text) takes it: a hidden box's
--- OnTextChanged waits until it shows), else the box shown and focused
-function BY.TypeInto(box, current)
-    local CK = Keyboard()
-    if CK then
-        return CK.Edit("Search", current, function(text)
-            box:SetText(text)
-            box.apply(text)
-        end, "Type to search")
-    end
-    box:Show()
-    box:SetFocus()
-end
+BY.TypeInto = IF.UI.TypeInto
 
 -- Select in the list: its search
 function BY.Search()
@@ -1742,7 +1722,7 @@ end
 local function RenderSide()
     local mains = Mains()
     -- (with the mouse, or the pad without the keyboard: the search box in its place)
-    local box = Mouse() or not Keyboard()
+    local box = Mouse() or not IF.UI.Keyboard()
     sideTitle:SetText(box and ""
         or Searching() and (Glyph("BACK", 18) .. " |cffd8ccb0\"" .. BY.search .. "\"|r")
         or (Glyph("LS", 18) .. " Category"))

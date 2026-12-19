@@ -132,6 +132,28 @@ function UI.Window(name, width, height, opaque)
     return win
 end
 
+-- The Chat module's keyboard, when it's here and on (else the pad's
+-- search is the box, typed into by the Steam or a real keyboard)
+function UI.Keyboard()
+    local CK = IF.ChatKeyboard
+    return CK and CK.Settings().enabled and CK or nil
+end
+
+-- A search box's text typed on the keyboard (Start sets it, box.apply(text)
+-- takes it: a hidden box's OnTextChanged waits until it shows), else the box
+-- shown and focused
+function UI.TypeInto(box, current)
+    local CK = UI.Keyboard()
+    if CK then
+        return CK.Edit("Search", current, function(text)
+            box:SetText(text)
+            box.apply(text)
+        end, "Type to search")
+    end
+    box:Show()
+    box:SetFocus()
+end
+
 -- A window's own pad: a catcher handing keys[button] to press(key, down)
 -- (legend:SetPress(pad.catcher) gives the mouse the same presses), and Esc
 -- running onEscape on its release. pad:Set(on): the pad and Esc taken or

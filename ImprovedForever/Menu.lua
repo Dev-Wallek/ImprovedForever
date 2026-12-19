@@ -5,6 +5,8 @@
 -- settings as flat rows (SettingsPage.lua), or a page of its own (the wheel
 -- editor, the controller drawing), scaled down when it needs more room than
 -- the container has (page.minWidth / page.minHeight).
+-- A search box over the container narrows the list and the pages to the
+-- settings that hold the text; the pad reaches it with Up from a page's top.
 -- The pad's hints sit in the band under the list, left of "Close". While it is
 -- open the pad is bound to hidden buttons of ours, out of combat only, and
 -- released when it closes (or combat starts).
@@ -160,16 +162,21 @@ end
 
 -- The module list: a head per tab, the categories of a settings page under
 -- it (page:Nodes()); a page of its own is a selectable head without them
+-- While the search has text (menu.search, lower-cased): only the modules with
+-- a hit (a page of its own: its label), "No results" when there is none
 function menu.Entries()
-    local out = {}
+    local out, q = {}, menu.search
     for _, def in ipairs(menu.TABS) do
-        out[#out + 1] = { tab = def.key, label = def.label, head = true, pick = not def.page.Nodes }
-        if def.page.Nodes then
-            for i, node in ipairs(def.page:Nodes()) do
+        local nodes = def.page.Nodes and def.page:Nodes()
+        local hit = not q or (nodes and #nodes > 0) or (not nodes and def.label:lower():find(q, 1, true))
+        if hit then
+            out[#out + 1] = { tab = def.key, label = def.label, head = true, pick = not nodes }
+            for i, node in ipairs(nodes or {}) do
                 out[#out + 1] = { tab = def.key, node = i, label = node.label, pick = true }
             end
         end
     end
+    if #out == 0 then out[1] = { label = "No results", none = true } end
     return out
 end
 
@@ -197,14 +204,54 @@ function menu.StepEntry(dir)
             if Chosen(e) then at = #picks end
         end
     end
-    menu.Select(picks[(at - 1 + dir) % #picks + 1])
+    if #picks > 0 then menu.Select(picks[(at - 1 + dir) % #picks + 1]) end
 end
 
--- L1 / R1: the next / previous module, on its first category
+-- L1 / R1: the next / previous module of the list (the search's hits only), on its first category
 function menu.JumpModule(dir)
-    menu.StepTab(dir)
+    local heads, at = {}, dir > 0 and 0 or 1
+    for _, e in ipairs(menu.Entries()) do
+        if e.head then
+            heads[#heads + 1] = e
+            if e.tab == menu.tab then at = #heads end
+        end
+    end
+    if #heads == 0 then return end
+    menu.SetTab(heads[(at - 1 + dir) % #heads + 1].tab)
     local page = CurrentPage()
     if page.SetNode then page:SetNode(1) end
+    menu.Render()
+end
+
+-- The search box's text (trimmed, lower-cased): every settings page narrows to it,
+-- the chosen entry moves to the first hit when it has none
+function menu.SetSearch(text)
+    text = strtrim(text or ""):lower()
+    if text == (menu.search or "") then return end
+    menu.search = text ~= "" and text or nil
+    for _, def in ipairs(menu.TABS) do
+        if def.page.SetFilter then def.page:SetFilter(text) end
+    end
+    if menu.search then
+        local first, kept
+        for _, e in ipairs(menu.Entries()) do
+            if e.pick then
+                first = first or e
+                local page = CurrentPage()
+                local node = e.node and page:Nodes()[e.node]
+                if Chosen(e) and (not node or (node.group == page.group and node.section == page.section)) then
+                    kept = true
+                end
+            end
+        end
+        if first and not kept then menu.Select(first) end
+    end
+    menu.Render()
+end
+
+-- The pad on the search box (UP from the page's top): A types, DOWN or B back
+function menu.FocusSearch()
+    menu.searchFocus = true
     menu.Render()
 end
 
@@ -255,13 +302,27 @@ local function Build()
         r.text:SetPoint("RIGHT", -4, 0)
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
-        r:SetScript("OnClick", function(self) if self.entry then menu.Select(self.entry) end end)
+        r:SetScript("OnClick", function(self) if self.entry and not self.entry.none then menu.Select(self.entry) end end)
         menu.rows[i] = r
     end
     local stage = K.NewFrame("Frame", nil, f)
     stage:SetSize(CONT_W, CONT_H)
     stage:SetPoint("TOPLEFT", list, "TOPRIGHT", 16, 0)
     menu.stage = stage
+
+    -- The search box over the container's top right, as Forever's options window has it
+    local made, box = pcall(K.NewFrame, "EditBox", "ImprovedForeverConfigSearch", f, "SearchBoxTemplate")
+    if not (made and box) then box = K.NewFrame("EditBox", "ImprovedForeverConfigSearch", f, "InputBoxTemplate") end
+    box:SetSize(350, 22)
+    box:SetPoint("BOTTOMRIGHT", stage, "TOPRIGHT", 4, 20)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(64)
+    if box.Instructions then box.Instructions:SetText("Search") end
+    box.apply = menu.SetSearch
+    box:HookScript("OnTextChanged", function(self) self.apply(self:GetText()) end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    menu.searchBox = box
+    menu.searchCursor = IF.Focus.Cursor(f)
 
     -- "Close" (the only button: a change applies as it is made)
     local closed, close = pcall(K.NewFrame, "Button", nil, f, "UIPanelButtonTemplate")
@@ -358,7 +419,8 @@ local function RenderList()
         if e then
             local on = top + i - 1 == chosen
             r.text:SetText(e.label)
-            r.text:SetFontObject(e.head and "GameFontHighlightMedium" or on and "GameFontHighlight" or "GameFontNormal")
+            r.text:SetFontObject(e.none and "GameFontDisable" or e.head and "GameFontHighlightMedium"
+                or on and "GameFontHighlight" or "GameFontNormal")
             r.text:ClearAllPoints()
             r.text:SetPoint("LEFT", e.head and 6 or 16, 0)
             r.text:SetPoint("RIGHT", -4, 0)
@@ -378,6 +440,13 @@ function menu.Render()
 
     -- The legend: the page's buttons, then L1 / R1 for the modules unless the page uses them
     local hints = page:Help() or {}
+    local searching = menu.searchFocus and IF.Input.Pad()
+    if searching then
+        hints = { K.H({ "DPAD_UD" }, "Move"), K.H({ "A" }, "Search", "A"), K.H({ "B" }, "Back", "B") }
+        menu.searchCursor:Point(menu.searchBox)
+    else
+        menu.searchCursor:Hide()
+    end
     local shoulders = page.HoldsShoulders and page:HoldsShoulders() or false
     for _, hint in ipairs(hints) do
         for _, key in ipairs(hint.keys or {}) do
@@ -470,6 +539,19 @@ function menu.Press(name)
         end
         if name == "LB" or name == "RB" then return end
         if name ~= "A" then menu.Disarm() end
+    end
+    -- (the search's keyboard up: the pad is its alone)
+    if IF.ChatKeyboard and IF.ChatKeyboard.IsOpen() then return end
+    -- (the pad on the search box: A types, Down / Circle go back to the page, the shoulders and triggers as ever)
+    if menu.searchFocus then
+        if name == "A" then return UI.TypeInto(menu.searchBox, menu.search or "") end
+        if name == "DOWN" or name == "B" then
+            menu.searchFocus = nil
+            if page.HasDefaults and page:HasDefaults() then page.zone = "defaults" end
+            return menu.Render()
+        end
+        if not (name == "LB" or name == "RB" or name == "LT" or name == "RT") then return end
+        if name == "LT" or name == "RT" then menu.searchFocus = nil end
     end
     if page:Press(name) then return end
     -- (a page that leaves L1 / R1 alone: the next / previous module)
@@ -616,6 +698,12 @@ function menu.OnUpdate(elapsed)
             frame:SetAlpha(want)
         end
     end
+    -- (the keyboard up, the search's: the pad is its alone, ours back as it closes)
+    local typing = IF.ChatKeyboard and IF.ChatKeyboard.IsOpen() or false
+    if typing ~= (menu.typing or false) then
+        menu.typing = typing
+        if typing then menu.UnbindPad() elseif not menu.Behind() then menu.BindPad() end
+    end
     if menu.Behind() then
         -- (behind one of ours opened over it, or a game's window)
         if menu.sw.front or IF.Focus.Shown(menu.behind) then menu.sw:Update() else menu.sw:Set("ours") end
@@ -691,6 +779,9 @@ end
 function menu.Close()
     if not menu.IsOpen() then return end
     menu.behind = nil
+    menu.searchFocus = nil
+    menu.searchBox:SetText("")
+    menu.SetSearch("")
     menu.Disarm()
     menu.UnbindPad()
     IF.Focus.DimNative(frame, false)

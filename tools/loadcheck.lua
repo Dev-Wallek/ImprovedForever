@@ -968,6 +968,8 @@ local CHECKS = {
             if page.StickSide then page:StickSide(1) M.Render() end
         end
         M.Close()
+        -- (a page's A may have opened the Chat keyboard: it takes the panel's presses while up)
+        if IF.ChatKeyboard then IF.ChatKeyboard.Close() end
     end },
     -- (the config window as Forever's options window: 920 x 724 and centred, not docked, no side
     -- tabs, no Apply, a Close button; every module a head in the list with its categories under it;
@@ -1149,6 +1151,137 @@ local CHECKS = {
         end)
         for _, n in ipairs(names) do GameTooltip[n] = saved[n] end
         IF.Input.Pad = pad
+        RemoveConfigTab(M)
+        check(ok, err)
+    end },
+    -- (the config window's search: rows of every module narrowed by name, note or tip, the
+    -- list showing the modules and categories with a hit; L1 / R1 over those; the pad reaches
+    -- the box with Up and types into it; closing clears it)
+    { name = "config window search", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Menu and #IF.Menu.TABS > 0) then return end
+        local M = IF.Menu
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        local page1, _, key1 = ConfigTestPage(IF)
+        local page2, _, key2 = ConfigTestPage(IF)
+        local pad, CK = IF.Input.Pad, IF.ChatKeyboard
+        local ok, err = pcall(function()
+            M.Open()
+            M.SetTab(key1)
+            page1:SetNode(1)
+            local function entries(tab)
+                local out = {}
+                for _, e in ipairs(M.Entries()) do
+                    if e.tab == tab then out[#out + 1] = (e.head and "#" or "") .. e.label end
+                end
+                return table.concat(out, ",")
+            end
+            local function labels(page)
+                local out = {}
+                for _, it in ipairs(page:Fields()) do out[#out + 1] = it.label end
+                return table.concat(out, ",")
+            end
+            local function all()
+                local out = {}
+                for _, e in ipairs(M.Entries()) do out[#out + 1] = tostring(e.tab) .. ":" .. e.label end
+                return table.concat(out, "|")
+            end
+            local before = all()
+            check(entries(key1) == "#Zz test,One,Two", "unfiltered list: " .. entries(key1))
+
+            -- (a word in two modules' names)
+            M.SetSearch("Size")
+            for _, p in ipairs({ page1, page2 }) do
+                p:SetNode(2)
+                check(labels(p) == "Delta size", "'size' keeps Delta size, not Gamma: " .. labels(p))
+            end
+            check(entries(key1) == "#Zz test,One,Two" and entries(key2) == "#Zz test,One,Two",
+                "both modules keep their heads and categories: " .. entries(key1) .. " / " .. entries(key2))
+            -- (a word only in a tip: the category without a hit goes)
+            M.SetSearch("gamma tip")
+            check(entries(key1) == "#Zz test,Two" and entries(key2) == "#Zz test,Two",
+                "'gamma tip' keeps only category Two: " .. entries(key1))
+            check(labels(page1) == "Gamma", "the chosen category shows its hit: " .. labels(page1))
+            M.Render()
+            -- (emptied: the full list, the chosen category kept)
+            M.SetSearch("")
+            check(all() == before, "an empty box gives back the list")
+            check(page1:Node() == 2, "the chosen category stays: " .. page1:Node())
+
+            -- (no hit: one grey line, nothing to pick, the page draws no rows)
+            M.SetSearch("qqqq")
+            local list = M.Entries()
+            check(#list == 1 and list[1].label == "No results" and not list[1].pick, "No results line")
+            M.Render()
+            check(#page1:Fields() == 0, "no rows without a hit")
+            M.StepEntry(1)
+            M.SetSearch("")
+
+            -- (L1 / R1 over the modules with a hit only)
+            M.SetSearch("delta")
+            local heads = 0
+            for _, e in ipairs(M.Entries()) do if e.head then heads = heads + 1 end end
+            check(heads >= 2 and heads < #M.TABS, "heads with a hit: " .. heads .. " of " .. #M.TABS)
+            M.SetTab(key1)
+            local seen = {}
+            for _ = 1, heads do
+                M.Press("RB")
+                seen[M.tab] = true
+            end
+            local count = 0
+            for tab in pairs(seen) do
+                count = count + 1
+                local hit
+                for _, e in ipairs(M.Entries()) do if e.head and e.tab == tab then hit = true end end
+                check(hit, "R1 landed on a module without a hit: " .. tab)
+            end
+            check(count == heads and M.tab == key1, "R1 cycles through the hits: " .. count .. " / " .. heads)
+            M.SetSearch("")
+
+            -- (the pad: up to "Defaults", up to the box; A types on the keyboard, Down leaves)
+            IF.Input.Pad = function() return true end
+            M.SetTab(key1)
+            page1:SetNode(1)
+            M.Render()
+            M.Press("UP")
+            check(page1.zone == "defaults" and not M.searchFocus, "up from the first row reaches Defaults")
+            M.Press("UP")
+            check(M.searchFocus, "up from Defaults reaches the box")
+            local done, edits = nil, 0
+            IF.ChatKeyboard = { Settings = function() return { enabled = true } end,
+                Edit = function(_, _, fn) done, edits = fn, edits + 1 end, IsOpen = function() return false end }
+            M.Press("A")
+            check(edits == 1, "A opens the keyboard")
+            done("beta")
+            check(labels(page1) == "Beta size" and M.search == "beta", "the typed word filters: " .. labels(page1))
+            check(entries(key1) == "#Zz test,One", "only the category with a hit stays: " .. entries(key1))
+            M.Press("DOWN")
+            check(not M.searchFocus and page1.zone == "defaults", "down leaves the box for the page")
+            -- (without the keyboard: the box itself focused)
+            IF.ChatKeyboard = nil
+            M.Press("UP")
+            check(M.searchFocus, "up reaches the box again")
+            local focused = 0
+            M.searchBox.SetFocus = function() focused = focused + 1 end
+            M.Press("A")
+            check(focused == 1 and edits == 1, "A focuses the box without the keyboard")
+            M.Press("B")
+            check(not M.searchFocus and M.IsOpen(), "Circle leaves the box, the window stays")
+
+            -- (the box inside the window, clear of the container)
+            local point, _, _, x, y = M.searchBox:GetPoint(1)
+            check(point == "BOTTOMRIGHT" and x <= 22 - 8 and y >= 20, "the box's place: " .. tostring(x) .. ", " .. tostring(y))
+
+            -- (closing empties the box and the filter)
+            M.searchBox:SetText("beta")
+            M.Close()
+            check(M.searchBox:GetText() == "" and M.search == nil and #page1:Fields() == 2, "closing clears the search")
+        end)
+        IF.Input.Pad, IF.ChatKeyboard = pad, CK
+        M.searchBox.SetFocus = nil
+        M.searchFocus = nil
+        M.SetSearch("")
+        RemoveConfigTab(M)
         RemoveConfigTab(M)
         check(ok, err)
     end },
