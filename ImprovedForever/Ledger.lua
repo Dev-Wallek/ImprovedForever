@@ -4,6 +4,7 @@
 --   e = { "time;char;src;amount;item;qty", ... }   single bookings, oldest first
 --   d = { "day;char;src;item;amount;qty", ... }    sums per day after 90 days
 --   bal = { [char] = copper }           the purse as last reconciled
+--   pend = { [char] = copper }          booked since then, kept so a reload inside the window loses nothing
 -- What the purse shows but nothing booked is booked as "unknown", never dropped.
 local IF = ImprovedForever
 
@@ -15,7 +16,6 @@ local DAY = "%Y-%m-%d"
 -- Sources whose bookings of one day, character and item are one entry (coins from enemies, per zone)
 L.DAILY = { coin = true }
 
-local booked = 0 -- booked for this character since the last reconcile
 local moneyToken = 0
 
 local function Store()
@@ -24,6 +24,7 @@ local function Store()
         db = { chars = {}, e = {}, d = {}, bal = {} }
         IF.db.ledger = db
     end
+    db.pend = db.pend or {}
     return db
 end
 
@@ -55,10 +56,20 @@ local function DayStart(day)
     return time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 0 })
 end
 
+-- (two seconds after the last change: a source booked a moment late still counts)
+local function Arm()
+    moneyToken = moneyToken + 1
+    local mine = moneyToken
+    C_Timer.After(2, function()
+        if mine == moneyToken then L.Reconcile() end
+    end)
+end
+
 function L.Book(src, amount, item, qty)
     local db = Store()
     local c, now = Me(), time()
-    booked = booked + amount
+    db.pend[c] = (db.pend[c] or 0) + amount
+    Arm()
     local last = db.e[#db.e]
     if L.DAILY[src] and last then
         local t, lc, lsrc, lamount, litem, lqty = ParseEntry(last)
@@ -144,10 +155,11 @@ function L.Reconcile()
     if not IF.db then return end
     local db = Store()
     local c, money = Me(), GetMoney()
+    if IF.Secret(money) then return end
     local was = db.bal[c]
     db.bal[c] = money
-    local diff = was and money - (was + booked) or 0
-    booked = 0
+    local diff = was and money - (was + (db.pend[c] or 0)) or 0
+    db.pend[c] = 0
     if diff ~= 0 then
         db.e[#db.e + 1] = table.concat({ time(), c, "unknown", diff, "", "" }, ";")
     end
@@ -158,13 +170,6 @@ IF.OnLogin(function()
     L.Reconcile()
 end)
 
--- (two seconds after the last change: a source booked a moment late still counts)
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_MONEY")
-f:SetScript("OnEvent", function()
-    moneyToken = moneyToken + 1
-    local mine = moneyToken
-    C_Timer.After(2, function()
-        if mine == moneyToken then L.Reconcile() end
-    end)
-end)
+f:SetScript("OnEvent", Arm)
