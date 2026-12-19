@@ -4057,14 +4057,19 @@ local CHECKS = {
                 A.MarketPrice = function() return 110 end
                 left.GetTop = function() return 534 end
                 left.info.GetTop = function(self) return 262 + self:GetHeight() end
-                -- (a one-line sale speed: some bars; the longest, wrapped to three lines: no room for any)
-                for _, case in ipairs({ { "yours in 5 h at this price", true },
-                    { "yours in 5 h at this price|nwraps on|nto a third line", false } }) do
+                -- (the steps the room leaves, of the twelve up: the 206 px between the info and the chart's top
+                -- hold 2 beside a one-line sale speed, none beside the longest, wrapped to three lines;
+                -- ten take AC.OffersHeight(10, true) = 151 px, which the panel does not have)
+                for _, case in ipairs({ { "yours in 5 h at this price", 2 },
+                    { "yours in 5 h at this price|nwraps on|nto a third line", 0 } }) do
                     A.SaleText = function() return case[1] end
                     ST.Render()
                     local infoTop = 262 + left.info:GetHeight()
                     local offH = left.offers:GetHeight()
-                    assert(left.offers:IsShown() == case[2], "bars shown: " .. tostring(left.offers:IsShown()) .. " for " .. case[1])
+                    -- (the steps drawn: the rows of the height, less the usual row)
+                    local n = offH > 1 and (offH - 8) / 13 - 1 or 0
+                    assert(n == case[2], n .. " steps for " .. case[1] .. ", not " .. case[2])
+                    assert(left.offers:IsShown() == (case[2] > 0), "bars shown: " .. tostring(left.offers:IsShown()))
                     assert(offH <= AC.OffersHeight(AC.OFFER_MAX, true), "more rows than the cap")
                     -- (the chart sits on the offers frame, 1 px high when hidden)
                     assert(534 - 66 - (infoTop + 4 + offH + 4) >= 80, "the chart has less than 80 px: " .. offH)
