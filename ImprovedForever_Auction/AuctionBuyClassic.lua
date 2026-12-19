@@ -1023,7 +1023,6 @@ function BY.Sweep()
     local filters = {}
     for q = 0, 5 do filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
     BY.swept, BY.sweeping, BY.sweepMore, BY.backAt = true, true, false, GetTime()
-    BY.nextFrom = BY.backAt
     AH.SendBrowseQuery({ searchString = "", filters = filters, minLevel = 0, maxLevel = 0,
         sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } })
     A.lastQuery = "browse"
@@ -1047,7 +1046,7 @@ function BY.Swept()
     local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
     A.BrowseHouse(AH.GetBrowseResults() or {}, full)
     BY.sweeping, BY.sweepMore = not full, not full
-    if full then BY.passFrom = BY.nextFrom end
+    if full then BY.passAt = GetTime() end
     BY.RemakeOurs(true)
 end
 
@@ -1866,12 +1865,10 @@ local function RenderResults()
     local path = (main and main.name or "") .. (sub and (" › " .. sub.name) or "") .. (subsub and (" › " .. subsub.name) or "")
     RenderChips()
     if Searching() then path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories" end
-    local badge = ours and A.AgeBadge(BY.passFrom and GetTime() - (BY.backAt or 0) < math.min(SWEEP_LOST, A.LIVE_STALE)
-        and BY.passFrom or nil)
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
         .. (ours and ("   ·   " .. (A.Scanning() and "scanning"
             or "|cffd8ccb0checking the whole house all the time|r"
-                .. (badge and ("   ·   " .. badge) or ""))) or "")
+                .. (BY.passAt and ", last through " .. math.floor(GetTime() - BY.passAt) .. " s ago" or ""))) or "")
     ShowStatus()
 end
 
@@ -2523,7 +2520,7 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "AUCTION_HOUSE_SHOW" then
         BY.results = {}
-        BY.swept, BY.sweeping, BY.sweepMore, BY.passFrom = false, false, false, nil
+        BY.swept, BY.sweeping, BY.sweepMore, BY.passAt = false, false, false, nil
         -- (after the game's own window has settled, and its own first query)
         C_Timer.After(0.4, function()
             if IF.db and S().buy then BY.Show() end

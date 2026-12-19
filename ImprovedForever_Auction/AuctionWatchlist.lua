@@ -366,20 +366,14 @@ local function Tip()
 end
 
 local function RenderStatus()
-    local on, oldest, newest = 0, nil, 0
+    local on, oldest = 0, nil
     for _, e in ipairs(List()) do
         local all = e.on and A.Listed(e.id)
         if e.on then on = on + 1 end
-        if all then
-            oldest = math.min(oldest or all.at, all.at)
-            newest = math.max(newest, all.at)
-        end
+        if all then oldest = math.min(oldest or all.at, all.at) end
     end
     local text = on .. " of " .. #List() .. " searched"
-    -- (live while the round's newest answer is young)
-    local live = oldest and GetTime() - newest < A.LIVE_STALE and oldest or nil
-    local badge = A.AgeBadge(live)
-    if badge then text = text .. "   ·   " .. badge end
+    if oldest then text = text .. "   ·   prices at most " .. math.ceil(GetTime() - oldest) .. " s old" end
     status:SetText(DT.Said() or text)
 end
 

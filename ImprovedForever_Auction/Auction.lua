@@ -648,18 +648,6 @@ function A.Ago(at)
     return math.floor(s / 86400) .. " days ago"
 end
 
--- Where a view's prices come from: "live · ≤ 3 s" while it is being refreshed
--- (liveSince: the GetTime() of its oldest price), else the last full scan's age
--- (nil: never scanned, no badge)
-A.LIVE_STALE = 5    -- an answer older than this (s): the refresh is not running
-function A.AgeBadge(liveSince)
-    if liveSince then
-        return "|cff5fd35flive · ≤ " .. math.max(1, math.ceil(GetTime() - liveSince)) .. " s|r"
-    end
-    local _, at = A.Stats()
-    return at and ("|cff9d917ascan " .. A.Ago(at) .. "|r") or nil
-end
-
 ---------------------------------------------------------------------------
 -- Listeners: told when prices change (a scan done, a search in)
 ---------------------------------------------------------------------------
@@ -1670,16 +1658,6 @@ end
 
 function A.StopWatch(w)
     if w and watch == w then watch = nil end
-end
-
-function A.Watching(w)
-    return w ~= nil and watch == w
-end
-
--- The item's answer time while watch w runs and its newest answer is young (else nil)
-function A.LiveSince(w, listings)
-    local at = listings and listings.at
-    if at and A.Watching(w) and GetTime() - at < A.LIVE_STALE then return at end
 end
 
 local function WatchTick(now)

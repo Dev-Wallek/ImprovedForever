@@ -3233,50 +3233,6 @@ local CHECKS = {
         rig.restore()
         if not ok then error(err, 0) end
     end },
-    -- (the age of the prices: "live" only while the view's refresh answers, else the scan's age)
-    { name = "auction age badge", fn = function()
-        if not (ImprovedForever and ImprovedForever.AuctionDetail) then return end
-        local rig = AuctionRig(true)
-        local DT, A = rig.DT, rig.A
-        local savedTime, savedStats = time, A.Stats
-        local ok, err = pcall(function()
-            local now = rig.now
-            A.Stats = function() return 1, nil end
-            assert(A.AgeBadge(nil) == nil, "a badge with no scan")
-            time = function() return 100000 end
-            A.Stats = function() return 1, 100000 - 14 * 60 end
-            assert(A.AgeBadge(nil):find("scan 14 min ago", 1, true), tostring(A.AgeBadge(nil)))
-            assert(A.AgeBadge(now - 0.4):find("live · ≤ 1 s", 1, true), tostring(A.AgeBadge(now - 0.4)))
-            local function Info()
-                for _, f in ipairs(frames) do
-                    local t = rawget(f, "__text")
-                    if type(t) == "string" and t:find("Lowest", 1, true) and not t:find("Sold", 1, true) and f:IsVisible() then return t end
-                end
-            end
-            rig.rows = { { 601, 18, 12 } }
-            local D = rig.open(5)
-            rig.now = rig.now + 1
-            rig.poll()
-            rig.answer()
-            DT.Render()
-            assert(A.LiveSince(D.watch, A.Listed(D.itemID)), "not live while it answers")
-            assert(Info() and Info():find("live", 1, true), "item screen: no live badge: " .. tostring(Info()))
-            -- (no answer past LIVE_STALE: the scan's age)
-            rig.now = rig.now + A.LIVE_STALE + 1
-            assert(not A.LiveSince(D.watch, A.Listed(D.itemID)), "live without an answer")
-            DT.Render()
-            assert(Info() and not Info():find("live", 1, true), "stale: still live: " .. tostring(Info()))
-            -- (the watch stopped right after an answer)
-            rig.poll()
-            rig.answer()
-            assert(A.LiveSince(D.watch, A.Listed(D.itemID)), "not live after the answer")
-            A.StopWatch(D.watch)
-            assert(not A.LiveSince(D.watch, A.Listed(D.itemID)), "live with the watch stopped")
-        end)
-        time, A.Stats = savedTime, savedStats
-        rig.restore()
-        if not ok then error(err, 0) end
-    end },
     -- (a price that rose in the 500 ms before a press is asked about, a later one is bought)
     { name = "auction price jump", fn = function()
         if not (ImprovedForever and ImprovedForever.AuctionDetail) then return end
