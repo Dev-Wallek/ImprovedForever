@@ -1482,7 +1482,9 @@ events:SetScript("OnEvent", function(_, event, ...)
         if auctionID then A.MarkBought(auctionID) end
         -- (a commodity's buy has its own event)
         if D and D.commodity then return end
-        if D and D.state == "buying" then Bought(D.info.itemName or "item") else BY.Query(true) end
+        -- (a late answer to an earlier bid is not this one's buy)
+        local mine = D and D.state == "buying" and not (auctionID and D.bought and D.bought.auctionID ~= auctionID)
+        if mine then Bought(D.info.itemName or "item") else BY.Query(true) end
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
         -- (the server's queue full: what was sent never goes; said, press again.
         -- The event doesn't say which message: a bid counts as dropped only
