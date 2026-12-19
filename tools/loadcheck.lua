@@ -3291,7 +3291,7 @@ local CHECKS = {
             -- (no answer past LIVE_STALE: the scan's age)
             rig.now = rig.now + A.LIVE_STALE + 1
             assert(not A.LiveSince(D.watch, A.Listed(D.itemID)), "live without an answer")
-            DT.Update(rig.now)
+            DT.Render()
             assert(Info() and not Info():find("live", 1, true), "stale: still live: " .. tostring(Info()))
             -- (the watch stopped right after an answer)
             rig.poll()
