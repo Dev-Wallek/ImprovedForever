@@ -1422,6 +1422,82 @@ local CHECKS = {
         rawset(meter, "SetPoint", nil)
         assert(ok, err)
     end },
+    -- (party casting: L1 held, the D-pad picks member 1 to 4 and the face buttons X, Y, B, A cast slot 1 to 4 on
+    -- it; a tank's picked card names what the casts go on)
+    { name = "party pad: pick a member, cast four slots", fn = function()
+        local IN = rawget(_G, "ImprovedForever") and ImprovedForever.Interface
+        local PP = IN and IN.PartyPad
+        local layer = rawget(_G, "ImprovedForeverPartyLayer")
+        if not (PP and layer and PP.TargetLine and PP.Apply) then return end
+        local names = { "GetBindingKey", "strsub", "IsInGroup", "UnitExists", "UnitCanAttack", "UnitIsDead", "UnitName" }
+        local saved = {}
+        for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+        local settings, focus, picked = IN.Settings(), IN.PartyCards.Focus, layer:GetAttribute("picked")
+        local had = settings.partyPad
+        local ok, err = pcall(function()
+            rawset(_G, "GetBindingKey", function(action) return "KEY:" .. action end)
+            rawset(_G, "strsub", string.sub)
+            local Keys = Up(Up(PP.Apply, "Bind", 0), "Keys", 0)
+            assert(Keys, "no Keys")
+            Keys()
+            for member = 1, 4 do
+                for slot = 1, 4 do layer:SetAttribute("text" .. member .. "-" .. slot, "m" .. member .. "s" .. slot) end
+            end
+            local binds, cleared = {}, 0
+            local self = { GetAttribute = function(_, k) return layer:GetAttribute(k) end,
+                SetAttribute = function(_, k, v) layer:SetAttribute(k, v) end,
+                SetBindingClick = function(s, _, key, target, button)
+                    binds[key] = (target == s and "layer" or target) .. ":" .. button
+                end,
+                ClearBindings = function() cleared = cleared + 1 end,
+                GetFrameRef = function(_, n) return rawget(_G, "ImprovedForeverParty" .. n:gsub("^%l", string.upper)) end }
+            local run = assert(loadstring("local self, button, down = ...\n" .. layer:GetAttribute("_onclick")))
+            run(self, "LeftButton", true)
+            -- (left, up, right, down pick 1 to 4; X, Y, B, A (bar places 5 to 8) are slots 1 to 4)
+            local want = { ["KEY:GAMEPADACTIONBUTTON1"] = "layer:pick1", ["KEY:GAMEPADACTIONBUTTON2"] = "layer:pick2",
+                ["KEY:GAMEPADACTIONBUTTON3"] = "layer:pick3", ["KEY:GAMEPADACTIONBUTTON4"] = "layer:pick4",
+                ["KEY:GAMEPADACTIONBUTTON5"] = "ImprovedForeverPartySlot1:LeftButton",
+                ["KEY:GAMEPADACTIONBUTTON6"] = "ImprovedForeverPartySlot2:LeftButton",
+                ["KEY:GAMEPADACTIONBUTTON7"] = "ImprovedForeverPartySlot3:LeftButton",
+                ["KEY:GAMEPADACTIONBUTTON8"] = "ImprovedForeverPartySlot4:LeftButton" }
+            for key, target in pairs(want) do assert(binds[key] == target, key .. " bound to " .. tostring(binds[key])) end
+            assert(layer:GetAttribute("held") == true, "L1 down not held")
+            run(self, "pick3", true)
+            for slot = 1, 4 do
+                local text = _G["ImprovedForeverPartySlot" .. slot]:GetAttribute("macrotext")
+                assert(text == "m3s" .. slot, "slot " .. slot .. " after picking member 3: " .. tostring(text))
+            end
+            run(self, "LeftButton", false)
+            assert(cleared == 1 and layer:GetAttribute("held") == false, "L1 up did not clear the bindings")
+
+            -- the tank's target line
+            settings.partyPad = true
+            rawset(_G, "IsInGroup", function() return true end)
+            IN.PartyCards.Focus = function() return "tank" end
+            local foe = { exists = true, attack = true, dead = false }
+            rawset(_G, "UnitExists", function(u) return u ~= "party3target" or foe.exists end)
+            rawset(_G, "UnitCanAttack", function() return foe.attack end)
+            rawset(_G, "UnitIsDead", function() return foe.dead end)
+            rawset(_G, "UnitName", function(u) return u == "party3target" and "Boss" or "Ally3" end)
+            assert(PP.Member() == 3, "member picked: " .. tostring(PP.Member()))
+            assert(PP.TargetLine(3) == "on Boss", "a living enemy: " .. tostring(PP.TargetLine(3)))
+            foe.dead = true
+            assert(PP.TargetLine(3) == "on Ally3", "a dead enemy: " .. tostring(PP.TargetLine(3)))
+            foe.dead, foe.attack = false, false
+            assert(PP.TargetLine(3) == "on Ally3", "a friendly target: " .. tostring(PP.TargetLine(3)))
+            foe.attack, foe.exists = true, false
+            assert(PP.TargetLine(3) == "on Ally3", "no target: " .. tostring(PP.TargetLine(3)))
+            foe.exists = true
+            assert(PP.TargetLine(2) == nil, "a member not picked has a line")
+            IN.PartyCards.Focus = function() return "healer" end
+            assert(PP.TargetLine(3) == nil, "a healer's card has a target line")
+        end)
+        settings.partyPad, IN.PartyCards.Focus = had, focus
+        layer:SetAttribute("picked", picked)
+        for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+        for slot = 1, 4 do _G["ImprovedForeverPartySlot" .. slot]:SetAttribute("macrotext", nil) end
+        if not ok then error(err, 0) end
+    end },
     -- (the Immersion module: its settings filled once)
     { name = "immersion settings", fn = function()
         local IF = rawget(_G, "ImprovedForever")

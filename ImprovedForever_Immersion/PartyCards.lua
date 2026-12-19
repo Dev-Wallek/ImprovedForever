@@ -37,9 +37,12 @@ local NAME_H = 14
 -- (the cards' bottom: the HUD's shared bottom line, Module.lua)
 local BOTTOM = IN.BOTTOM
 local PAD_GLYPH = 20             -- (a party card's face button, PartyPad.lua)
--- (L1 held, picking: each party card grown by PICK_GROW, its face button
--- PICK_GLYPH big in the middle of its picture, eased over PICK_TIME)
-local PICK_GROW, PICK_GLYPH, PICK_TIME = 1.15, 44, 0.15
+-- (L1 held, picking: each party card grown by PICK_GROW, eased over
+-- PICK_TIME; the picked one's four slots (SLOT_ICON big, their face buttons
+-- SLOT_GLYPH) in a diamond SLOT_DX / SLOT_DY apart round SLOT_Y up from its
+-- foot)
+local PICK_GROW, PICK_TIME = 1.15, 0.15
+local SLOT_ICON, SLOT_GLYPH, SLOT_DX, SLOT_DY, SLOT_Y = 14, 12, 18, 13, 64
 -- (the member to see to, a tank's or a healer's (Highlight): while
 -- picking, its card in the game's spell alert (a proc's glow), behind it
 -- and ALERT_OUT past each edge, so only its outer part shows; its burst
@@ -386,27 +389,35 @@ function PC.Picking()
     return PC.PadShown() and IN.PartyPad.Held()
 end
 
--- (its face button shown, at its corner; picking, big in its middle)
+-- (its D-pad direction shown, at its corner: the button that picks it)
 local function PadGlyph(b)
     if not b.padGlyph then return end
     local atlas = PC.PadShown() and IN.PartyPad.Glyph(b.member)
-    if atlas then
-        b.padGlyph:SetAtlas(atlas)
-        b.pickGlyph:SetAtlas(atlas)
-    end
+    if atlas then b.padGlyph:SetAtlas(atlas) end
     b.padGlyph:SetShown(atlas and true or false)
-    b.pickGlyph:SetShown(atlas and true or false)
 end
 
--- Picking, the picked party spell out of a member's reach (PartyPad.lua):
--- its card grey and fainter (b.far, looked at by the picker below)
+-- Picking, the picked member's card: each slot's face button with its
+-- icon, dimmed when that slot is out of the member's reach (PartyPad.lua);
+-- on the other cards, none. A tank's picked card names what the casts
+-- go on (PP.TargetLine)
 local FAR_ALPHA = 0.4
-local function Far(b)
-    return b.isParty and not b.sample and PC.Picking() and IN.PartyPad.OutOfRange(b.member) == true
+local function SlotLook(b)
+    local PP = IN.PartyPad
+    local mine = b.isParty and not b.sample and PC.PadShown() and PP.Member() == b.member
+    for slot, s in ipairs(b.slots.list) do
+        local atlas, icon = mine and PP.SlotGlyph(slot), mine and PP.SlotIcon(slot)
+        if atlas then s.glyph:SetAtlas(atlas) end
+        s.icon:SetTexture(icon or nil)
+        local far = mine and PC.Picking() and PP.OutOfRange(b.member, slot) == true
+        s.icon:SetDesaturated(far and true or false)
+        s:SetAlpha(far and FAR_ALPHA or 1)
+    end
+    b.slots.mine = mine and true or false
+    b.padTarget:SetText(mine and PP.TargetLine(b.member) or "")
 end
 
 local function CardAlpha(b)
-    if b.far then return FAR_ALPHA end
     return (b.sample or Near(b.unit)) and 1 or 0.55
 end
 
@@ -415,7 +426,6 @@ local function Refresh(b)
     if not UnitExists(unit) then return end
     b.targetMark:SetShown(b.sample and b.sample.target or (not b.sample and Flag(UnitIsUnit, unit, "target")))
     PadGlyph(b)
-    if b.pickGlyph then b.pickGlyph:SetDesaturated(b.far and true or false) end
     Focus(b)
     if b.sample then
         UF.AvatarUnit(b.avatar, unit)
@@ -428,7 +438,7 @@ local function Refresh(b)
     UF.AvatarUnit(b.avatar, unit)
     Try(b.name.SetText, b.name, IN.DisplayName(unit))
     UF.NameColor(b)
-    local c = b.far and UF.GREY or CardColor(b)
+    local c = CardColor(b)
     UF.AvatarLook(b.avatar, unit, c, c == UF.GREY)
     UF.FillHealth(b)
     UF.FillPower(b)
@@ -476,10 +486,30 @@ for i = 1, 4 do
     b.padGlyph:SetSize(PAD_GLYPH, PAD_GLYPH)
     b.padGlyph:SetPoint("CENTER", b.avatar, "TOPRIGHT", -6, -6)
     b.padGlyph:Hide()
-    b.pickGlyph = b.avatar.badge:CreateTexture(nil, "OVERLAY", nil, 2)
-    b.pickGlyph:SetSize(PICK_GLYPH, PICK_GLYPH)
-    b.pickGlyph:SetPoint("CENTER", b.avatar, "CENTER", 0, 8)
-    b.pickGlyph:SetAlpha(0)
+    -- (picking, its four slots' face buttons over their icons, in a
+    -- diamond above its name band, inside its border; the picked member's
+    -- card only, SlotLook; the tank's target line along its top, left of
+    -- the role's icon)
+    b.slots = CreateFrame("Frame", nil, b.avatar.badge)
+    b.slots:SetAllPoints(b.avatar)
+    b.slots:SetAlpha(0)
+    b.slots.list = {}
+    for slot, dir in ipairs({ { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }) do
+        local s = CreateFrame("Frame", nil, b.slots)
+        s:SetSize(SLOT_ICON, SLOT_ICON)
+        s:SetPoint("CENTER", b.avatar, "BOTTOM", dir[1] * SLOT_DX, SLOT_Y + dir[2] * SLOT_DY)
+        s.icon = s:CreateTexture(nil, "OVERLAY", nil, 1)
+        s.icon:SetAllPoints()
+        s.glyph = s:CreateTexture(nil, "OVERLAY", nil, 2)
+        s.glyph:SetSize(SLOT_GLYPH, SLOT_GLYPH)
+        s.glyph:SetPoint("CENTER", s, "BOTTOMRIGHT", -2, 2)
+        b.slots.list[slot] = s
+    end
+    b.padTarget = Text(b.avatar.over, "GameFontNormalSmall")
+    b.padTarget:SetPoint("TOPLEFT", b.avatar, "TOPLEFT", INSET + 2, -INSET - 1)
+    b.padTarget:SetPoint("TOPRIGHT", b.avatar, "TOPRIGHT", -INSET - ROLE_SIZE - 6, -INSET - 1)
+    b.padTarget:SetJustifyH("LEFT")
+    b.padTarget:SetWordWrap(false)
     b.pick = 0
     -- (the highlight, round the whole card while picking: the game's
     -- spell alert template, a frame of ours (not its alert manager's),
@@ -667,7 +697,7 @@ local function Highlight()
         end
         if lowest then lit[lowest] = true end
     end
-    for _, b in ipairs(party) do b.hl:SetAlpha(lit[b] and 1 or 0) end
+    for _, b in ipairs(party) do b.hl:SetAlpha((lit[b] or b.slots.mine) and 1 or 0) end
 end
 
 local function Watch()
@@ -702,29 +732,27 @@ end
 IN.Watcher("cards", 0.2, Watch)
 
 
--- Picking (L1 held, party targeting): each party card grown, its button
--- big in its middle, eased in and out (its picture scaled from its foot:
--- the secure button stays as it is)
+-- Picking (L1 held, party targeting): each party card grown, the picked
+-- one's slots shown, eased in and out (its picture scaled from its foot:
+-- the secure button stays as it is). The picked card is lit at rest too.
 local picker = CreateFrame("Frame")
 local RANGE_EVERY, rangeSince = 0.1, 0
 IN.Script(picker, "OnUpdate", "PartyCards picker", function(_, elapsed)
     if not IF.db then return end
     local want = PC.Picking() and 1 or 0
-    -- (each member out of the picked spell's reach greyed, a few times a second)
+    -- (each slot out of the picked member's reach dimmed, its target line: a few times a second)
     rangeSince = rangeSince + elapsed
     if rangeSince >= RANGE_EVERY then
         rangeSince = 0
         for _, b in ipairs(party) do
-            local far = b:IsShown() and Far(b) or false
-            if far ~= (b.far or false) then
-                b.far = far
-                Refresh(b)
-            end
+            if b:IsShown() then SlotLook(b) end
         end
     end
     for _, b in ipairs(party) do
-        -- (the highlight's glow: shown, its birth played, as picking starts)
-        local glow = want == 1 and b:IsShown() and b.pickGlyph:IsShown() and b.alertGlow ~= nil
+        -- (the highlight's glow: shown, its birth played, as picking starts;
+        -- at rest on the picked card alone)
+        local lit = b.slots.mine
+        local glow = (want == 1 or lit) and b:IsShown() and b.padGlyph:IsShown() and b.alertGlow ~= nil
         if b.glowing ~= glow then
             b.glowing = glow
             b.hl:SetShown(glow)
@@ -738,10 +766,11 @@ IN.Script(picker, "OnUpdate", "PartyCards picker", function(_, elapsed)
             b.pick = want > b.pick and math.min(want, b.pick + step) or math.max(want, b.pick - step)
             local e = b.pick * b.pick * (3 - 2 * b.pick)
             b.avatar:SetScale(1 + (PICK_GROW - 1) * e)
-            b.pickGlyph:SetAlpha(e)
             b.padGlyph:SetAlpha(1 - e)
-            if b.alertGlow then b.alertGlow:SetAlpha(e) end
         end
+        local e = b.pick * b.pick * (3 - 2 * b.pick)
+        b.slots:SetAlpha(lit and e or 0)
+        if b.alertGlow then b.alertGlow:SetAlpha(lit and 1 or e) end
     end
 end)
 
