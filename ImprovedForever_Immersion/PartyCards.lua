@@ -404,7 +404,7 @@ end
 local FAR_ALPHA = 0.4
 local function SlotLook(b)
     local PP = IN.PartyPad
-    local mine = b.isParty and not b.sample and PC.PadShown() and PP.Member() == b.member
+    local mine = b.isParty and PC.PadShown() and PP.Member() == b.member
     for slot, s in ipairs(b.slots.list) do
         local atlas, icon = mine and PP.SlotGlyph(slot), mine and PP.SlotIcon(slot)
         if atlas then s.glyph:SetAtlas(atlas) end
