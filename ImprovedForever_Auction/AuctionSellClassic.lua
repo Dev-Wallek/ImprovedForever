@@ -796,8 +796,9 @@ local function RenderLeft()
     local text = table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
         .. (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
     left.info:SetText(text)
-    -- (a line of 12 px text takes 15 with its spacing; the chart above takes what is left)
-    left.info:SetHeight(15 * select(2, text:gsub("|n", "")) + 15)
+    -- (a line of 12 px text takes 15 with its spacing, a wrapped line counted
+    -- by the string's own height; the chart above takes what is left)
+    left.info:SetHeight(math.max(15 * select(2, text:gsub("|n", "")) + 15, math.ceil(left.info:GetStringHeight())))
     local below = UnderVendor(e) and ("|cffff7a5cBelow the vendor price: a vendor pays " .. A.Money(e.vendor) .. " each|r")
     left.warn:SetText(P.message or below or P.warn or "")
     local total = P.price * P.qty

@@ -2019,7 +2019,7 @@ local CHECKS = {
             assert(A.SaleText(-3) == nil, "a speed from 1 h watched")
             Scan(T + 3600 + 9 * 3600, { { 1, 150, 150, "Fay", -3, 3 } })
             assert(A.Sold(-3) == 4, "scans 9 h apart compared")
-            -- (4 sold in 2 h watched, 1 up: fast; 4 a day of 20 up: slowly)
+            -- (4 sold in 2 h watched: 48 a day; then 24 h watched: 4 a day)
             Scan(T + 11 * 3600, { { 1, 150, 150, "Fay", -3, 3 } })
             local fast = A.SaleText(-3)
             assert(fast:find("≈ 48 sold a day", 1, true) and fast:find("watched 2 h", 1, true), "fast: " .. tostring(fast))
@@ -2036,9 +2036,13 @@ local CHECKS = {
             assert(sale(-3, nil, at):find("yours in ≈ 5 h at this price", 1, true), "yours: " .. sale(-3, nil, at))
             at.listings, at.price, at.qty = { { unit = 100, count = 8, own = 5 } }, 100, nil
             assert(sale(-3, nil, at):find("in ≈ 5 h", 1, true), "own counted: " .. sale(-3, nil, at))
-            at.listings[1].count = 0
+            at.listings = { { unit = 100, count = 0 }, { unit = 200, count = 2 } }
             assert(sale(-3, nil, at):find("in ≈ 30 min", 1, true), "under an hour: " .. sale(-3, nil, at))
-            at.listings[1].count = 200
+            -- (gear, no listing over one: its sales count every version, no time)
+            at.listings = { { unit = 100, count = 1 }, { unit = 90, count = 1 } }
+            local gear = sale(-3, nil, at)
+            assert(gear:find("≈ 48 sold a day", 1, true) and not gear:find(" in ", 1, true), "gear: " .. gear)
+            at.listings = { { unit = 100, count = 200 } }
             assert(sale(-3, nil, at):find("days", 1, true), "over 48 h: " .. sale(-3, nil, at))
             A.Sold = function() return 0, 6 end
             local none = sale(-3, nil, at)
@@ -4296,6 +4300,18 @@ local CHECKS = {
             panel:Hide()
             watch()
             assert(button:IsShown(), "button not back")
+            local inCombat = ImprovedForever.InCombat
+            ImprovedForever.InCombat = function() return true end
+            watch()
+            ImprovedForever.InCombat = inCombat
+            assert(not button:IsShown(), "button up in combat")
+            watch()
+            assert(button:IsShown(), "button not back after combat")
+            -- (the recipe page hidden on another tab: no recipe shown)
+            window.CraftingPage.IsShown = function() return false end
+            watch()
+            window.CraftingPage.IsShown = function() return true end
+            assert(not button:IsShown(), "button up with the recipe page on another tab")
             shownID = nil
             watch()
             assert(not button:IsShown(), "button up without a recipe")

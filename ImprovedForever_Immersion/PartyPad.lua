@@ -239,7 +239,7 @@ function PP.TargetLine(member)
     if Mode() ~= "tank" or member ~= Picked() then return nil end
     local unit = CastUnit(member)
     local name = UnitName(unit)
-    return "on " .. (name == nil and "?" or Secret(name) and "<hidden>" or name)
+    return "on " .. (Secret(name) and "<hidden>" or name == nil and "?" or name)
 end
 
 local function RangeOf(action)

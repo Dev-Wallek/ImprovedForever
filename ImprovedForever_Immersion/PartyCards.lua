@@ -402,12 +402,14 @@ end
 -- on the other cards, none. A tank's picked card names what the casts
 -- go on (PP.TargetLine)
 local FAR_ALPHA = 0.4
+local REST_ALPHA = 0.5     -- the picked card's slots while L1 is up
 local function SlotLook(b)
     local PP = IN.PartyPad
     local mine = b.isParty and PC.PadShown() and PP.Member() == b.member
     for slot, s in ipairs(b.slots.list) do
         local atlas, icon = mine and PP.SlotGlyph(slot), mine and PP.SlotIcon(slot)
         if atlas then s.glyph:SetAtlas(atlas) end
+        s.glyph:SetShown(atlas and true or false)
         s.icon:SetTexture(icon or nil)
         local far = mine and PC.Picking() and PP.OutOfRange(b.member, slot) == true
         s.icon:SetDesaturated(far and true or false)
@@ -697,7 +699,7 @@ local function Highlight()
         end
         if lowest then lit[lowest] = true end
     end
-    for _, b in ipairs(party) do b.hl:SetAlpha((lit[b] or b.slots.mine) and 1 or 0) end
+    for _, b in ipairs(party) do b.hl:SetAlpha(lit[b] and 1 or 0) end
 end
 
 local function Watch()
@@ -750,9 +752,10 @@ IN.Script(picker, "OnUpdate", "PartyCards picker", function(_, elapsed)
     end
     for _, b in ipairs(party) do
         -- (the highlight's glow: shown, its birth played, as picking starts;
-        -- at rest on the picked card alone)
+        -- the picked card is marked by its slots, faint at rest, not the glow,
+        -- which stays the member to see to)
         local lit = b.slots.mine
-        local glow = (want == 1 or lit) and b:IsShown() and b.padGlyph:IsShown() and b.alertGlow ~= nil
+        local glow = want == 1 and b:IsShown() and b.padGlyph:IsShown() and b.alertGlow ~= nil
         if b.glowing ~= glow then
             b.glowing = glow
             b.hl:SetShown(glow)
@@ -769,8 +772,8 @@ IN.Script(picker, "OnUpdate", "PartyCards picker", function(_, elapsed)
             b.padGlyph:SetAlpha(1 - e)
         end
         local e = b.pick * b.pick * (3 - 2 * b.pick)
-        b.slots:SetAlpha(lit and e or 0)
-        if b.alertGlow then b.alertGlow:SetAlpha(lit and 1 or e) end
+        b.slots:SetAlpha(lit and math.max(e, REST_ALPHA) or 0)
+        if b.alertGlow then b.alertGlow:SetAlpha(e) end
     end
 end)
 

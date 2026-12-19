@@ -1268,8 +1268,8 @@ end
 
 -- How fast it sells here: units a day and the hours the scans watched,
 -- "≈ 40 sold a day · watched 6 h"; nil: watched under WATCH_MIN hours.
--- With at = { listings, price, qty }: the time until the cheapest one goes
--- (no qty, price the lowest) or until `qty` of the player's own go at `price`;
+-- With at = { listings, price, qty }: the time until one more listed at the
+-- lowest price goes (no qty) or until `qty` of the player's own go at `price`;
 -- the units listed at that price or under it (own ones too) sell first
 local WATCH_MIN = 2
 local function Duration(hours)
@@ -1292,11 +1292,16 @@ function A.SaleText(itemID, house, at)
     end
     text = text .. " · watched " .. math.floor(hours) .. " h"
     if units > 0 and at and at.listings and at.price then
-        local ahead = 0
+        -- (goods that stack only, as SoldBetween: gear's sales count every
+        -- version at any price, so they say nothing of a time at this one)
+        local ahead, stacks = 0, false
         for _, l in ipairs(at.listings) do
             if l.unit <= at.price then ahead = ahead + l.count end
+            stacks = stacks or l.count > 1
         end
-        if at.qty then
+        if not stacks then
+            -- no time part
+        elseif at.qty then
             text = text .. " · yours in " .. Duration((ahead + at.qty) / perHour) .. " at this price"
         else
             text = text .. " · one at the lowest price in " .. Duration((ahead + 1) / perHour)
