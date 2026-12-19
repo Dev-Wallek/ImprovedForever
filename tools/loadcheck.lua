@@ -195,6 +195,7 @@ function GetCVarBool() return false end
 function SetCVar() end
 function GetLocale() return "enUS" end
 function GetRealmName() return "Realm" end
+CONTAINER_SLOTS = "%d Slot %s"
 function UnitName() return "Player", "Realm" end
 function UnitLevel() return 60 end
 function UnitClass() return "Mage", "MAGE", 8 end
@@ -5948,6 +5949,8 @@ local CHECKS = {
                         it.loc and Enum.ItemClass.Weapon or Enum.ItemClass.Armor, it.subclass, 2
                 elseif x == 13 then
                     return "Pattern", "|Hitem:13|h[Pattern]|h", 1, 1, 1, nil, nil, nil, "", nil, 100, 9, 0, 2
+                elseif x == 23 then
+                    return "Satchel", "|Hitem:23|h[Satchel]|h", 1, 1, 1, nil, nil, nil, "", nil, 100, 1, 0, 0
                 elseif x == 14 then
                     return "Fang", "|Hitem:14|h[Fang]|h", 0, 1, 1, nil, nil, nil, "", nil, 10, 15, 0, 0
                 elseif x == 15 then
@@ -6043,6 +6046,35 @@ local CHECKS = {
             _, _, gain = UP.AltUpgrade(byKey[21].link)
             assert(gain == nil and UP.AltUpgrade(byKey[21].link) == "Swen", "dual wield: the empty off hand")
             set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
+            -- an item a twink's quest asks for, a bigger bag than his smallest (S-301)
+            local function logged(name, extra)
+                local t = twink(name, "MAGE", {})
+                for k, v in pairs(extra) do t[k] = v end
+                return t
+            end
+            local tips, bagSlots = rawget(_G, "C_TooltipInfo"), 10
+            _G.C_TooltipInfo = { GetBagItem = function() return { lines = { { leftText = bagSlots .. " Slot Bag" } } } end }
+            set(logged("Quin", { quests = { ["fang: 2/8"] = "Wolves" } }))
+            local fang = judge(14)
+            assert(fang.verdict == "keep" and fang.tag == "Quest" and fang.alt == "Quin" and fang.altClass == "MAGE"
+                and fang.why:find("Quin", 1, true) and fang.why:find("Wolves", 1, true), "a quest item for a twink: " .. tostring(fang.why))
+            assert(judge(14, true).alt == nil, "a soulbound quest item is not kept for a twink")
+            set(logged("Quin", { smallestBag = 6 }))
+            assert(judge(14).alt == nil, "no quest of his: Fang is as any item")
+            local bag = judge(23)
+            assert(bag.verdict == "keep" and bag.alt == "Quin" and bag.altClass == "MAGE" and bag.why == "A bigger bag for Quin",
+                "a bigger bag for a twink: " .. tostring(bag.why))
+            bagSlots = 6
+            assert(judge(23).alt == nil, "a bag as large as his smallest is no gain")
+            bagSlots = 10
+            set(logged("Quin", { smallestBag = 12 }))
+            assert(judge(23).alt == nil, "a bag smaller than his smallest")
+            set(logged("Quin", { smallestBag = 8 }), logged("Bora", { smallestBag = 6 }))
+            assert(judge(23).alt == "Bora", "the twink with the smallest bag gets it")
+            set(logged("Quin", {}))
+            assert(judge(23).alt == nil, "a twink without bag data is skipped")
+            _G.C_TooltipInfo = tips
+            set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
             -- the marks on the bag slots
             local J = IF.Junk
             if J and J.RefreshBags then
@@ -6081,10 +6113,22 @@ local CHECKS = {
             GetInventoryItemLink = function(_, slot) return "L" .. slot end
             IF.db.charSkills = {}
             local known, dual = rawget(_G, "IsPlayerSpell"), rawget(_G, "CanDualWield")
+            local numSlots, log = C_Container.GetContainerNumSlots, {}
+            for _, k in ipairs({ "GetNumQuestLogEntries", "GetInfo", "GetQuestObjectives" }) do log[k] = C_QuestLog[k] end
             _G.IsPlayerSpell, _G.CanDualWield = function(id) return id == 201 end, function() return true end
-            GD.RecordSkills()
-            _G.IsPlayerSpell, _G.CanDualWield = known, dual
+            C_Container.GetContainerNumSlots = function(b) return b == 3 and 0 or 8 + b end
+            C_QuestLog.GetNumQuestLogEntries = function() return 1 end
+            C_QuestLog.GetInfo = function() return { questID = 1, title = "Wolves" } end
+            C_QuestLog.GetQuestObjectives = function() return { { type = "item", text = "Fang: 2/8" } } end
+            -- (a logout writes it down too)
+            IF.db.charSkills = {}
+            fire("PLAYER_LOGOUT")
             local me = IF.db.charSkills["Realm-Player"]
+            _G.IsPlayerSpell, _G.CanDualWield = known, dual
+            C_Container.GetContainerNumSlots = numSlots
+            for k, v in pairs(log) do C_QuestLog[k] = v end
+            assert(me and me.quests["fang: 2/8"] == "Wolves", "the open quests' items are stored at logout")
+            assert(me.smallestBag == 0, "the smallest bag: an empty bag slot is 0")
             assert(me.weapons[7] and not me.weapons[6] and me.dual == true, "weapon types and dual wield are stored")
             assert(me and me.class == "MAGE" and me.level == 60, "class and level are stored")
             assert(me.worn[1] == "L1" and me.worn[15] == "L15" and me.worn[4] == "L4" and me.worn[16] == "L16" and me.worn[19] == "L19" and me.worn[20] == nil, "slots 1 to 19 are stored")

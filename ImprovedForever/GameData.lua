@@ -656,10 +656,38 @@ end
 -- skills (PlayerSkills'), seen (time()), class (token), level, tree (the
 -- talent tree with most points), worn ({ [slot] = link }: slots 1 to 19),
 -- weapons ({ [Enum.ItemWeaponSubclass] = true }: the types he has learned),
--- dual (he can dual wield) } };
+-- dual (he can dual wield), quests (QuestItemNeeds, as of his last logout),
+-- smallestBag (the slots of his smallest bag) } };
 -- one not logged in for ALT_DAYS is dropped (a character deleted)
 local ALT_DAYS = 90
 local LAST_WORN = INVSLOT_LAST_EQUIPPED or 19
+
+-- The items the open quests ask for: { [lowercased objective text] = quest title }
+function GD.QuestItemNeeds()
+    local needs, log = {}, C_QuestLog
+    if not (log and log.GetNumQuestLogEntries and log.GetInfo and log.GetQuestObjectives) then return needs end
+    for i = 1, log.GetNumQuestLogEntries() or 0 do
+        local info = log.GetInfo(i)
+        if info and not info.isHeader and info.questID then
+            for _, objective in ipairs(log.GetQuestObjectives(info.questID) or {}) do
+                if objective.type == "item" and objective.text then
+                    needs[objective.text:lower()] = info.title or "a quest"
+                end
+            end
+        end
+    end
+    return needs
+end
+
+-- The slots of the smallest bag worn (0: a bag slot empty)
+local function SmallestBag()
+    local smallest
+    for bag = 1, 4 do
+        local size = C_Container.GetContainerNumSlots(bag) or 0
+        smallest = math.min(smallest or size, size)
+    end
+    return smallest
+end
 
 -- The weapon types the character has learned
 local function ReadWeapons()
@@ -699,6 +727,7 @@ function GD.RecordSkills(level)
         class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
         tree = IF.Upgrades and IF.Upgrades.MainTree(), worn = worn,
         weapons = ReadWeapons(), dual = CanDualWield and CanDualWield() or false,
+        quests = GD.QuestItemNeeds(), smallestBag = SmallestBag(),
     }
 end
 
@@ -718,6 +747,8 @@ local SKILL_EVENTS = { SKILL_LINES_CHANGED = true, TRADE_SKILL_LIST_UPDATE = tru
 for event in pairs(SKILL_EVENTS) do
     pcall(skillEvents.RegisterEvent, skillEvents, event)
 end
+-- (his quests and bags matter to the others once he is logged out)
+pcall(skillEvents.RegisterEvent, skillEvents, "PLAYER_LOGOUT")
 -- (what an upgrade for them is measured by)
 for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
     pcall(skillEvents.RegisterEvent, skillEvents, event)

@@ -13,7 +13,8 @@
 --     mail to (same realm and faction: GameData.lua's AltSkills), or armor, a
 --     cloak, a neck, a ring, a trinket or a weapon of a type he has learned
 --     that is an upgrade for one of them
---     (entry.alt, entry.altClass: whom for); can't be sold;
+--     (entry.alt, entry.altClass: whom for), or a quest item or a bigger bag
+--     for one of them; can't be sold;
 --   junk: marked "junk" by the player; grey, unless worth more at the
 --     auction house (as below); gear and odds and ends that
 --     are white (or green and bound) and unusable for the class, of an
@@ -132,20 +133,7 @@ end
 local questNeeds   -- { [lowercased objective text] = quest title }
 
 local function QuestNeeds()
-    if questNeeds then return questNeeds end
-    questNeeds = {}
-    local log = C_QuestLog
-    if not (log and log.GetNumQuestLogEntries and log.GetInfo and log.GetQuestObjectives) then return questNeeds end
-    for i = 1, log.GetNumQuestLogEntries() or 0 do
-        local info = log.GetInfo(i)
-        if info and not info.isHeader and info.questID then
-            for _, objective in ipairs(log.GetQuestObjectives(info.questID) or {}) do
-                if objective.type == "item" and objective.text then
-                    questNeeds[objective.text:lower()] = info.title or "a quest"
-                end
-            end
-        end
-    end
+    questNeeds = questNeeds or IF.GameData.QuestItemNeeds()
     return questNeeds
 end
 
@@ -358,6 +346,40 @@ local Money = IV.Money
 
 local cache = {}               -- "bag:slot" -> { key, entry }
 
+-- The slots of a bag in a bag slot, from its tooltip's "N Slot Bag" line
+-- (the client's own text); nil when it can't be read
+local SLOTS_LINE = CONTAINER_SLOTS and ("^" .. CONTAINER_SLOTS:gsub("%%d", "(%%d+)"):gsub("%%s", ".+") .. "$")
+local function BagSize(bag, slot)
+    local tips = C_TooltipInfo
+    if not (SLOTS_LINE and tips and tips.GetBagItem) then return nil end
+    local ok, data = pcall(tips.GetBagItem, bag, slot)
+    if not ok or type(data) ~= "table" then return nil end
+    for _, line in ipairs(data.lines or {}) do
+        local size = line.leftText and line.leftText:match(SLOTS_LINE)
+        if size then return tonumber(size) end
+    end
+end
+
+-- What another character needs of the item: a quest item of his log, or a
+-- bag larger than his smallest (the one with the smallest gets it) ->
+-- name, class, why, tag; nil: none. Only a character logged out since the
+-- update has the data (GameData.lua's RecordSkills)
+local function TwinkNeed(name, classID, subclassID, bag, slot)
+    local lower, bagSize, best = name:lower(), nil, nil
+    for _, alt in ipairs(IF.GameData.AltSkills()) do
+        for text, title in pairs(alt.quests or {}) do
+            if text:find(lower, 1, true) then
+                return alt.name, alt.class, "Needed for " .. alt.name .. "'s \"" .. title .. "\"", "Quest"
+            end
+        end
+        if classID == 1 and subclassID == 0 and alt.smallestBag then
+            bagSize = bagSize or BagSize(bag, slot) or false
+            if bagSize and bagSize > alt.smallestBag and (not best or alt.smallestBag < best.smallestBag) then best = alt end
+        end
+    end
+    if best then return best.name, best.class, "A bigger bag for " .. best.name, "Kept" end
+end
+
 -- A bag slot's verdict -> entry { bag, slot, itemID, link, name, icon,
 -- quality, count, vendor (one's pay), value (the stack's), sellable,
 -- bound, auctionable, ah (the stack after the cut, or nil), verdict, why,
@@ -423,6 +445,11 @@ function IV.Judge(bag, slot, opts)
         if alt then
             e.alt, e.altClass = alt, class
             return done("keep", "An upgrade for " .. alt .. (needLevel and (" at level " .. needLevel) or ""), "Upgrade")
+        end
+        local who, whoClass, why, tag = TwinkNeed(name, classID, subclassID, bag, slot)
+        if who then
+            e.alt, e.altClass = who, whoClass
+            return done("keep", why, tag)
         end
     end
     e.ah = auctionable and AuctionNet(id, count, forced) or nil
