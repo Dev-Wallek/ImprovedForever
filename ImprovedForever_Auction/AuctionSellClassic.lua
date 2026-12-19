@@ -781,7 +781,7 @@ local function RenderLeft()
         b:SetOn(P.duration == i)
     end
     local market = A.MarketPrice(e.itemID)
-    local parts = {}
+    local parts = { A.AgeBadge(A.LiveSince(P.watch, A.Listed(e.itemID, e.itemLevel))) }
     if P.lowestNow then
         parts[#parts + 1] = "Lowest " .. A.Money(P.lowestNow) .. (P.searching and " |cff9d917a(checking...)|r" or "")
     elseif P.searching then

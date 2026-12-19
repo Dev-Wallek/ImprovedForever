@@ -1136,7 +1136,7 @@ local function RenderDetail()
     end
     dChart:Draw({ itemID = D.itemID, lowestNow = lowest, price = pay, searching = D.searching })
     local usual = A.MarketPrice(D.itemID)
-    local parts = {}
+    local parts = { A.AgeBadge(A.LiveSince(D.watch, A.Listed(D.itemID))) }
     if lowest then
         parts[#parts + 1] = "Lowest " .. A.Money(lowest)
         local plain = {}
