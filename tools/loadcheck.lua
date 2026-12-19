@@ -4159,7 +4159,7 @@ local CHECKS = {
                     local at, right = anchors.offers.TOPLEFT, anchors.offers.TOPRIGHT
                     assert(at.rel == left.chart and at.rp == "TOPRIGHT" and at.x == 8 and at.y == 0, "bars not beside the chart")
                     assert(right.rel == left and right.x == -10 and right.y == -60, "bars' right edge")
-                    assert(10 + 136 + 8 >= 10 + 136 and 10 + 136 + 8 < 430 - 10, "bars outside the column")
+                    assert(10 + left.chart:GetWidth() + at.x < 430 + right.x, "bars outside the column")
                     -- (nothing of the bars' block repeated in the info)
                     assert(not info:find("Lowest", 1, true) and not info:find("offers,", 1, true) and not info:find("usually", 1, true)
                         and not info:find("scan 14", 1, true), "info repeats the bars: " .. info)
@@ -4174,10 +4174,33 @@ local CHECKS = {
                     assert(status and status:IsShown(), "the age badge is not in the bars' block")
                     assert(usual and usual:IsShown(), "no usual row")
                 end
+                -- (a re-search over the listings: the bars' status row says so)
+                P2.searching = true
+                Render("yours in 5 h at this price")
+                local checking
+                for _, t in ipairs(frames) do
+                    local s = rawget(t, "__text")
+                    if t.__parent == left.offers and type(s) == "string" and s:find("checking...", 1, true) then checking = t end
+                end
+                assert(checking and checking:IsShown(), "no (checking...) in the bars' status")
+                P2.searching = nil
+                -- (bars wanted but no room: the info takes back its line 1)
+                left.GetTop = function() return nil end
+                Render("yours in 5 h at this price")
+                assert(not left.offers:IsShown() and tostring(left.info:GetText()):find("scan 14 min ago", 1, true),
+                    "no room: info line 1 gone: " .. tostring(left.info:GetText()))
+                left.GetTop = function() return 534 end
                 -- (no listings: the old look, full-width chart, line 1 back in the info)
                 P2.listings = {}
+                P2.searched = true
                 Render("yours in 5 h at this price")
                 assert(not left.offers:IsShown(), "bars with nothing up")
+                assert(tostring(left.info:GetText()):find("None listed now", 1, true), "no 'None listed now'")
+                P2.searched, P2.searching = nil, true
+                Render("yours in 5 h at this price")
+                assert(tostring(left.info:GetText()):find("Checking", 1, true), "no 'Checking'")
+                P2.searching = nil
+                Render("yours in 5 h at this price")
                 assert(anchors.narrow == false and anchors.chart.TOPRIGHT and anchors.chart.TOPRIGHT.rel == -10, "chart not full width")
                 assert(tostring(left.info:GetText()):find("scan 14 min ago", 1, true), "info line 1 gone: " .. tostring(left.info:GetText()))
                 A.SaleText, A.ElsewhereText, A.MarketPrice, A.WatchBadge = Asale, Aelse, Amarket, Abadge

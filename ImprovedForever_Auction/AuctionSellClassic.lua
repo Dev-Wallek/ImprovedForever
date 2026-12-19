@@ -800,36 +800,41 @@ local function RenderLeft()
     end
     local market = A.MarketPrice(e.itemID)
     P.badge = A.WatchBadge(P.watch, e.itemID, e.itemLevel)
-    local parts = { P.badge }
-    if P.lowestNow then
-        parts[#parts + 1] = "Lowest " .. A.Money(P.lowestNow) .. (P.searching and " |cff9d917a(checking...)|r" or "")
-    elseif P.searching then
-        parts[#parts + 1] = "Checking the auction house..."
-    elseif P.searched then
-        parts[#parts + 1] = "None listed now"
-    end
-    if market then parts[#parts + 1] = "usually " .. A.Money(market) end
     local sales = A.SaleText(e.itemID, nil, { listings = P.listings, price = P.price, qty = P.qty })
     local elsewhere = A.ElsewhereText(e.itemID, true)
     -- (with price steps the bars say the lowest, the usual, the badge and the offers: the info keeps the rest)
     local bars = P.listings and #P.listings > 0
-    local text
-    if bars then
-        text = (sales or "") .. (elsewhere and ((sales and "|n" or "") .. elsewhere) or "")
-    else
-        local offers = A.OffersText(P.listings)
-        text = table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
-            .. (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
+    local function SetInfo(withLine1)
+        local text
+        if withLine1 then
+            local parts = { P.badge }
+            if P.lowestNow then
+                parts[#parts + 1] = "Lowest " .. A.Money(P.lowestNow) .. (P.searching and " |cff9d917a(checking...)|r" or "")
+            elseif P.searching then
+                parts[#parts + 1] = "Checking the auction house..."
+            elseif P.searched then
+                parts[#parts + 1] = "None listed now"
+            end
+            if market then parts[#parts + 1] = "usually " .. A.Money(market) end
+            local offers = A.OffersText(P.listings)
+            text = table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
+                .. (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
+        else
+            text = (sales or "") .. (elsewhere and ((sales and "|n" or "") .. elsewhere) or "")
+        end
+        left.info:SetText(text)
+        -- (a line of 12 px text takes 15 with its spacing, a wrapped line counted
+        -- by the string's own height; the chart and offers above take what is left)
+        left.info:SetHeight(math.max(15 * select(2, text:gsub("|n", "")) + (text == "" and 0 or 15),
+            math.ceil(left.info:GetStringHeight())))
     end
-    left.info:SetText(text)
-    -- (a line of 12 px text takes 15 with its spacing, a wrapped line counted
-    -- by the string's own height; the chart and offers above take what is left)
-    left.info:SetHeight(math.max(15 * select(2, text:gsub("|n", "")) + (text == "" and 0 or 15),
-        math.ceil(left.info:GetStringHeight())))
+    SetInfo(not bars)
     local top, infoTop = left:GetTop(), left.info:GetTop()
     local room = (top and infoTop) and (top - CHART_TOP - (infoTop + 4)) or 0
     local steps = bars and A.OfferSteps(P.listings, IF.AuctionChart.OffersFit(room, 0)) or {}
     steps = #steps > 0 and steps or nil
+    -- (no room for bars: the info takes back the lowest, the usual, the badge and the offers)
+    if bars and not steps then SetInfo(true) end
     DrawChart(steps ~= nil)
     left.offers:SetShown(steps ~= nil)
     if steps then
@@ -837,7 +842,8 @@ local function RenderLeft()
         left.offers:SetPoint("TOPLEFT", left.chart, "TOPRIGHT", 8, 0)
         left.offers:SetPoint("TOPRIGHT", left, "TOPRIGHT", -10, -CHART_TOP)
         left.offers:SetHeight(left.offers:Height(#steps, true))
-        left.offers:Draw(steps, A.MarketPrice(e.itemID), { usualBelow = true, status = P.badge })
+        local status = (P.badge or "") .. (P.searching and " |cff9d917a(checking...)|r" or "")
+        left.offers:Draw(steps, market, { usualBelow = true, status = status ~= "" and status or nil })
     end
     local below = UnderVendor(e) and ("|cffff7a5cBelow the vendor price: a vendor pays " .. A.Money(e.vendor) .. " each|r")
     left.warn:SetText(P.message or below or P.warn or "")
