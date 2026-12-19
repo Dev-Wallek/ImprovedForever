@@ -14,7 +14,7 @@ local function Signed(gain)
 end
 
 IF.Panel.Add({
-    key = "money", label = "Money",
+    key = "money", label = "Money", side = "right", icon = "Interface\\MoneyFrame\\UI-GoldIcon",
     events = { "PLAYER_ENTERING_WORLD", "PLAYER_MONEY" },
     text = function(event, isInitialLogin)
         if event == "PLAYER_ENTERING_WORLD" and isInitialLogin then IF.charDB.moneyAtLogin = GetMoney() end

@@ -16,6 +16,7 @@ local function Gaining()
     return not (rules and rules.CanShowExperienceBar) or rules.CanShowExperienceBar()
 end
 IF.Panel.Gaining = Gaining
+IF.Panel.XPValues = Values
 
 -- Rested experience at its cap (150% of the level) while experience is gained
 function IF.Panel.RestFull()
@@ -24,7 +25,7 @@ function IF.Panel.RestFull()
 end
 
 IF.Panel.Add({
-    key = "xp", label = "Experience",
+    key = "xp", label = "Experience", icon = "Interface\\Icons\\INV_Misc_Book_11",
     events = { "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION" },
     text = function()
         if not Gaining() then return nil end

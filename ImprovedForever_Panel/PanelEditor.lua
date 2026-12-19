@@ -1,5 +1,5 @@
 -- The Panel tab, a tab of settings (IF.SettingsPage, SettingsPage.lua):
--- each block shown or hidden and its place in the row, the experience as
+-- each block shown or hidden and its place among those of its side, the experience as
 -- numbers, the money's session gain. Module.lua does the work.
 local IF = ImprovedForever
 
@@ -20,7 +20,7 @@ for _, b in ipairs(P.Blocks()) do
         key = "block_" .. key, group = "blocks", label = label,
         tip = "Shows or hides " .. label:lower() .. ", or moves it a place along the panel.",
         text = function()
-            local at, all = 1, P.Blocks()
+            local at, all = 1, P.Blocks(b.def.side or "left")
             for i, other in ipairs(all) do
                 if other == b then at = i end
             end

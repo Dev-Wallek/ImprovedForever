@@ -22,12 +22,12 @@ local function Color(share)
 end
 
 IF.Panel.Add({
-    key = "gear", label = "Gear",
+    key = "gear", label = "Gear", side = "right", icon = "Interface\\Icons\\Trade_BlackSmithing",
     events = { "PLAYER_ENTERING_WORLD", "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED" },
     text = function()
         local worst = Worn()[1]
         if not worst then return nil end
-        return ("Gear %s%d%%|r"):format(Color(worst[2]), math.floor(worst[2] * 100))
+        return ("%s%d%%|r"):format(Color(worst[2]), math.floor(worst[2] * 100))
     end,
     tip = function(tip)
         tip:AddLine("Gear")

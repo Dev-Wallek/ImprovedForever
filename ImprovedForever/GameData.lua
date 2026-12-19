@@ -689,6 +689,35 @@ local function SmallestBag()
     return smallest
 end
 
+-- A skill line the character has: rank, its most, the bonus on it (a lure's,
+-- a buff's), its name, or nil (not learnt). Forever's C_SkillInfo by the line's ID,
+-- else by its name among those listed (name: the game's locale, optional).
+function GD.SkillLine(id, name)
+    local info = C_SkillInfo
+    if not info then return end
+    local function Of(skill)
+        if type(skill) ~= "table" or skill.isHeader or type(skill.rank) ~= "number"
+            or type(skill.maxRank) ~= "number" or skill.maxRank <= 0 then
+            return nil
+        end
+        return skill.rank, skill.maxRank, (tonumber(skill.tempPoints) or 0) + (tonumber(skill.modifier) or 0),
+            skill.skillName or skill.name
+    end
+    if info.GetSkillLineInfoByID then
+        local ok, skill = pcall(info.GetSkillLineInfoByID, id)
+        local rank, max, plus, label = Of(ok and skill)
+        if rank then return rank, max, plus, label end
+    end
+    if not (info.GetNumSkillLines and info.GetSkillLineInfo) then return end
+    for i = 1, tonumber(info.GetNumSkillLines()) or 0 do
+        local ok, skill = pcall(info.GetSkillLineInfo, i)
+        if ok and type(skill) == "table" and (skill.skillID == id or (name and skill.name == name)) then
+            local rank, max, plus, label = Of(skill)
+            if rank then return rank, max, plus, label end
+        end
+    end
+end
+
 -- The weapon types the character has learned
 local function ReadWeapons()
     local known, weapons = IsPlayerSpell or IsSpellKnown, {}

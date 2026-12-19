@@ -136,33 +136,12 @@ local function FishingName()
     return name or (GetSpellInfo and GetSpellInfo(FISHING)) or "Fishing"
 end
 
--- (the line itself: { rank, max, plus }, or nil: Forever's C_SkillInfo,
--- by the Fishing skill line's ID, else by its name among those listed)
+-- (the line itself: { rank, max, plus }, or nil: the Fishing skill line's ID,
+-- else its name, read by the core)
 local SKILL_LINE = 356
 local function Read()
-    local info = C_SkillInfo
-    if not info then return end
-    local function Of(skill)
-        if type(skill) ~= "table" or skill.isHeader or type(skill.rank) ~= "number"
-            or type(skill.maxRank) ~= "number" or skill.maxRank <= 0 then
-            return nil
-        end
-        return { skill.rank, skill.maxRank, (tonumber(skill.tempPoints) or 0) + (tonumber(skill.modifier) or 0) }
-    end
-    if info.GetSkillLineInfoByID then
-        local ok, skill = pcall(info.GetSkillLineInfoByID, SKILL_LINE)
-        local found = ok and Of(skill)
-        if found then return found end
-    end
-    if not (info.GetNumSkillLines and info.GetSkillLineInfo) then return end
-    local want = FishingName()
-    for i = 1, tonumber(info.GetNumSkillLines()) or 0 do
-        local ok, skill = pcall(info.GetSkillLineInfo, i)
-        if ok and type(skill) == "table" and (skill.skillID == SKILL_LINE or skill.name == want) then
-            local found = Of(skill)
-            if found then return found end
-        end
-    end
+    local rank, max, plus = IF.GameData.SkillLine(SKILL_LINE, FishingName())
+    if rank then return { rank, max, plus } end
 end
 
 -- rank, its most, the bonus on it (a lure's), or nil (not learnt): read

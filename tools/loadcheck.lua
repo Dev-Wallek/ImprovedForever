@@ -6344,6 +6344,245 @@ local CHECKS = {
     end },
 }
 
+---------------------------------------------------------------------------
+-- The Panel's blocks and look (S-239)
+---------------------------------------------------------------------------
+-- fn(IF, P, Set, Block): Set(table, key, value) is put back after, Block(key) the panel's block
+local function PanelRig(fn)
+    local IF = rawget(_G, "ImprovedForever")
+    local P = IF and IF.Panel
+    if not (P and P.Blocks and P.QuestXP) then return end
+    local undo = {}
+    local function Set(t, k, v)
+        undo[#undo + 1] = { t, k, rawget(t, k) }
+        rawset(t, k, v)
+    end
+    local function Block(key)
+        for _, b in ipairs(P.Blocks()) do
+            -- (its line, nil when the block shows nothing: a frame stand-in's unset field isn't nil)
+            if b.def.key == key then return { value = b.live and b.value or nil } end
+        end
+        error("no block " .. key)
+    end
+    Set(_G, "BreakUpLargeNumbers", tostring)
+    Set(_G, "GameRulesUtil", {})
+    Set(_G, "UnitLevel", function() return 10 end)
+    Set(_G, "UnitXP", function() return 1000 end)
+    Set(_G, "UnitXPMax", function() return 5000 end)
+    Set(_G, "GetXPExhaustion", function() return nil end)
+    Set(IF.charDB, "xpSession", nil)
+    Set(P.Settings(), "hidden", {})
+    Set(P.Settings(), "order", {})
+    local ok, e = pcall(fn, IF, P, Set, Block)
+    for i = #undo, 1, -1 do rawset(undo[i][1], undo[i][2], undo[i][3]) end
+    P.Refresh()
+    if not ok then error(e, 0) end
+end
+
+CHECKS[#CHECKS + 1] = { name = "panel: quest experience sums the finished quests only", fn = function()
+    PanelRig(function(_, P, Set, Block)
+        local log = { { isHeader = true }, { questID = 11, title = "Done" }, { questID = 12, title = "Open" } }
+        local xp = { [11] = 300, [12] = 9000 }
+        local ql = C_QuestLog
+        Set(ql, "GetNumQuestLogEntries", function() return #log, 1 end)
+        Set(ql, "GetInfo", function(i) return log[i] end)
+        Set(ql, "IsComplete", function(id) return id == 11 end)
+        Set(ql, "ReadyForTurnIn", function() return false end)
+        Set(_G, "GetQuestLogRewardXP", function(id) return xp[id] end)
+        fire("QUEST_LOG_UPDATE")
+        local value = Block("questxp").value
+        assert(value and value:find("Quests +300", 1, true), "the sum is not the finished quest's alone: " .. tostring(value))
+        assert(not value:find("level up"), "level up marked though 1000 + 300 < 5000")
+        -- (the level reached exactly: 4700 + 300 == 5000; one short of it: none)
+        Set(_G, "UnitXP", function() return 4700 end)
+        fire("PLAYER_XP_UPDATE")
+        assert(Block("questxp").value:find("level up"), "no level up mark at cur + sum == max")
+        Set(_G, "UnitXP", function() return 4699 end)
+        fire("PLAYER_XP_UPDATE")
+        assert(not Block("questxp").value:find("level up"), "level up marked one point short")
+        Set(ql, "IsComplete", function() return false end)
+        fire("QUEST_LOG_UPDATE")
+        assert(Block("questxp").value == nil, "shown with no finished quest")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "panel: time to level needs gained experience, counts a level up", fn = function()
+    PanelRig(function(IF, P, Set, Block)
+        local now, cur, max = 1000, 1000, 5000
+        Set(_G, "time", function() return now end)
+        Set(_G, "UnitXP", function() return cur end)
+        Set(_G, "UnitXPMax", function() return max end)
+        fire("PLAYER_ENTERING_WORLD", true, false)
+        assert(Block("leveltime").value == nil, "shown with no experience gained")
+        now, cur = now + 3600, 2000
+        fire("PLAYER_XP_UPDATE")
+        assert(IF.charDB.xpSession.gained == 1000, "gained " .. tostring(IF.charDB.xpSession.gained))
+        assert(Block("leveltime").value == "3h 0m", "time to level " .. tostring(Block("leveltime").value))
+        -- (the level's last 3000, then 100 of the next one)
+        cur, max = 100, 6000
+        fire("PLAYER_XP_UPDATE")
+        assert(IF.charDB.xpSession.gained == 4100, "level up counted " .. tostring(IF.charDB.xpSession.gained))
+        -- (a /reload keeps the session; a new login starts it again)
+        fire("PLAYER_ENTERING_WORLD", false, true)
+        assert(IF.charDB.xpSession.gained == 4100, "a reload ended the session")
+        fire("PLAYER_ENTERING_WORLD", true, false)
+        assert(Block("leveltime").value == nil, "a login kept the session")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "panel: weapon skill shows the lowest worn under its most", fn = function()
+    PanelRig(function(IF, P, Set, Block)
+        local item = { [16] = 101, [17] = 102 }
+        local subclass = { [101] = 7, [102] = 15 }   -- sword (line 43), dagger (line 173)
+        local lines = { [43] = { 150, 300, "Swords" }, [173] = { 100, 300, "Daggers" } }
+        Set(_G, "GetInventoryItemID", function(_, slot) return item[slot] end)
+        Set(_G, "GetInventoryItemTexture", function(_, slot) return "tex" .. slot end)
+        Set(C_Item, "GetItemInfoInstant", function(id) return id, nil, nil, nil, nil, 2, subclass[id] end)
+        Set(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(id)
+            local l = lines[id]
+            return l and { rank = l[1], maxRank = l[2], skillName = l[3] }
+        end })
+        fire("SKILL_LINES_CHANGED")
+        local skill = P.WeaponSkill()
+        assert(skill and skill[1] == "Daggers" and skill[2] == 100 and skill[4] == "tex17", "lowest worn not shown")
+        assert(Block("weaponskill").value == "Daggers 100 / 300", "text " .. tostring(Block("weaponskill").value))
+        lines[173][1] = 300
+        fire("SKILL_LINES_CHANGED")
+        assert(P.WeaponSkill()[1] == "Swords", "a skill at its most still counted")
+        lines[43][1] = 300
+        fire("SKILL_LINES_CHANGED")
+        assert(P.WeaponSkill() == nil and Block("weaponskill").value == nil, "shown with every skill at its most")
+        -- (GD.SkillLine, also Fishing's: by the list when the ID read finds nothing)
+        Set(_G, "C_SkillInfo", { GetNumSkillLines = function() return 1 end,
+            GetSkillLineInfo = function() return { skillID = 356, name = "Fishing", rank = 7, maxRank = 9 } end })
+        local rank, most = IF.GameData.SkillLine(356, "Fishing")
+        assert(rank == 7 and most == 9, "the skill line wasn't read by the list")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "panel: layout, margins, diamonds, overlap, height", fn = function()
+    PanelRig(function(IF, P, Set)
+        local TEXT = {
+            xp = "Level 60  1,234,567 / 1,234,567  (1,234,567 to go)  |cff4fa3ff+1,234,567 rested|r |cff4fa3ff(full)|r",
+            questxp = "Quests +12,345 |cff5fd35flevel up|r", leveltime = "12h 59m",
+            weaponskill = "Two-Handed Maces 299 / 300",
+            money = "123456g 99s 99c  |cff5fd35f+12345g 99s 99c|r", gear = "|cffff4040100%|r",
+        }
+        local blocks = P.Blocks()
+        assert(#blocks == 6, "expected 6 blocks, got " .. #blocks)
+        for _, b in ipairs(blocks) do
+            Set(b.def, "text", function() return TEXT[b.def.key] end)
+            Set(b.text, "GetStringWidth", function(self)
+                return #((self.__text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * 6
+            end)
+            Set(b, "SetPoint", function(self, point, _, _, x, y) self.__pt = { point = point, x = x, y = y } end)
+        end
+        local saved = rawget(UIParent, "__w")
+        UIParent.__w = 1920   -- (wide: every diamond made, to be recorded below)
+        P.Refresh()
+        for _, d in ipairs(P.diamonds) do Set(d, "SetPoint", function(self, _, _, point, x, y) self.__pt = { point = point, x = x, y = y } end) end
+        local MARGIN, GAP = 24, 12   -- (2 x and 1 x the stand-in's font size, 12)
+        local function Run(width)
+            UIParent.__w = width
+            P.Layout()
+            -- (the diamonds made now are the ones set above, or new: recorded as they are placed)
+            local shown, h = {}, nil
+            for _, b in ipairs(blocks) do
+                if b:IsShown() then
+                    local p = b.__pt
+                    local right = p.point == "RIGHT" and width + p.x or p.x + b:GetWidth()
+                    shown[#shown + 1] = { b = b, left = right - b:GetWidth(), right = right, y = p.y, side = b.def.side or "left" }
+                    h = b:GetHeight()
+                end
+            end
+            table.sort(shown, function(a, c) return a.left < c.left end)
+            return shown, h
+        end
+        local function Diamonds(width)
+            local list = {}
+            for _, d in ipairs(P.diamonds) do
+                if d:IsShown() and d.__pt then
+                    list[#list + 1] = d.__pt.point == "RIGHT" and width + d.__pt.x or d.__pt.x
+                end
+            end
+            return list
+        end
+        for _, width in ipairs({ 1920, 1365, 1229, 600 }) do
+            local shown, h = Run(width)
+            local at = "at " .. width .. ": "
+            assert(#shown >= 2, at .. "fewer than two blocks")
+            local sameSide, seen = 0, {}
+            for i, s in ipairs(shown) do
+                assert(s.left >= MARGIN, at .. s.b.def.key .. " passes the left margin")
+                assert(s.right <= width - MARGIN, at .. s.b.def.key .. " passes the right margin")
+                local nxt = shown[i + 1]
+                if nxt then
+                    assert(s.right <= nxt.left, at .. s.b.def.key .. " overlaps " .. nxt.b.def.key)
+                    if s.side == nxt.side then
+                        sameSide = sameSide + 1
+                        assert(nxt.left - s.right >= 2 * GAP, at .. "no room for a diamond")
+                    else
+                        assert(nxt.left - s.right >= GAP, at .. "left and right groups closer than a gap")
+                    end
+                end
+                seen[s.side] = (seen[s.side] or 0) + 1
+            end
+            assert(seen.right == 2, at .. "the right group was hidden or lost")
+            -- (diamonds: one in each gap between neighbours of a side, none else)
+            local diamonds = Diamonds(width)
+            assert(#diamonds == sameSide, at .. #diamonds .. " diamonds for " .. sameSide .. " gaps")
+            for _, c in ipairs(diamonds) do
+                local inGap
+                for i = 1, #shown - 1 do
+                    if shown[i].side == shown[i + 1].side and c > shown[i].right and c < shown[i + 1].left then inGap = true end
+                end
+                assert(inGap, at .. "a diamond outside the gaps of one side")
+            end
+            -- (the content's edges: first at the left margin, last at the right one)
+            local first, last = shown[1], shown[#shown]
+            assert(seen.left == nil or first.left == MARGIN, at .. "left blocks don't start at the margin: " .. first.left)
+            assert(last.right == width - MARGIN, at .. "right blocks don't end at the margin: " .. last.right)
+            -- (height: the row, its padding and the golden line, none crossing the line)
+            local bar = shown[1].b:GetParent()
+            local lineH, H = 2 * shown[1].y, bar:GetHeight()
+            for _, s in ipairs(shown) do
+                assert(H / 2 + s.y - h / 2 >= lineH, at .. "a block's bottom reaches the golden line")
+                assert(s.y + h / 2 <= H / 2, at .. "a block's top passes the bar")
+            end
+            assert(H >= 16 + lineH, at .. "bar " .. H .. " lower than icon and line")
+            if width == 1920 then
+                assert(#shown == 6, "all six blocks fit 1920 px: " .. #shown)
+            end
+            if width == 600 then
+                assert(#shown < 6, "nothing dropped at 600 px")
+            end
+        end
+        UIParent.__w = saved
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "panel: Move swaps only within a side", fn = function()
+    PanelRig(function(_, P)
+        local function Keys(side)
+            local k = {}
+            for _, b in ipairs(P.Blocks(side)) do k[#k + 1] = b.def.key end
+            return table.concat(k, ",")
+        end
+        assert(Keys("left") == "xp,questxp,leveltime,weaponskill", "left " .. Keys("left"))
+        assert(Keys("right") == "money,gear", "right " .. Keys("right"))
+        P.Move("weaponskill", 1)   -- (money follows it in the whole list: not swapped)
+        assert(Keys("left") == "xp,questxp,leveltime,weaponskill" and Keys("right") == "money,gear",
+            "weaponskill went past its side: " .. Keys("left") .. " | " .. Keys("right"))
+        P.Move("money", -1)
+        P.Move("xp", 1)
+        assert(Keys("left") == "questxp,xp,leveltime,weaponskill", "xp later: " .. Keys("left"))
+        P.Move("gear", -1)
+        assert(Keys("right") == "gear,money", "gear earlier: " .. Keys("right"))
+        P.Move("weaponskill", -1)
+        assert(Keys("left") == "questxp,xp,weaponskill,leveltime", "weaponskill earlier: " .. Keys("left"))
+    end)
+end }
+
 local args = { ... }
 if BARE then table.remove(args, 1) end
 if args[1] == "each" then
