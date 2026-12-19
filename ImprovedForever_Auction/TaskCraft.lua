@@ -1,5 +1,7 @@
--- The profession window's "Add Task": R2 held + Cross on a recipe of its list (a
--- prompt of ours under the window's legend), for that recipe. It opens a panel
+-- The profession window's "Add Task": a button of ours at the bottom right of
+-- the recipe shown (mouse and pad, the pad's way named in its tooltip), and
+-- R2 held + Cross (a prompt of ours in the window's legend, always while a
+-- recipe shows) for the recipe the cursor is on, else the one shown. It opens a panel
 -- beside the window that takes the pad: how many to make (the D-pad left /
 -- right 1, up / down 5), each reagent's had and still to buy, where from
 -- (a vendor, the auction house) and an estimate of its cost (the auction's
@@ -475,12 +477,12 @@ local function GiveBackWidth()
     holder.box, holder.setWidth = nil, nil
 end
 
--- With the mouse: an Add Task button of ours under the profession window
--- (our own frame, only placed against the game's), for the recipe shown
+-- An Add Task button of ours at the bottom right of the recipe shown, else
+-- under the profession window (our own frame, only placed against the game's)
 local addButton = K.NewFrame("Button", "ImprovedForeverAddTaskButton", UIParent, "UIPanelButtonTemplate")
-addButton:SetSize(120, 24)
 addButton:SetFrameStrata("HIGH")
-addButton:SetText("Add Task")
+addButton:SetText("+ Add Task")
+addButton:SetSize(addButton:GetFontString():GetStringWidth() + 24, 24)
 addButton:SetScript("OnClick", function()
     local recipe = IF.Recipes.Shown()
     if recipe then TC.Open(recipe, CurrentAmount()) end
@@ -489,6 +491,7 @@ addButton:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Add Task")
     GameTooltip:AddLine("Make this recipe a task: what it still needs to buy, tracked beside the quests.", 1, 1, 1, true)
+    GameTooltip:AddLine("With the pad: hold " .. IF.GlyphText("RT", 18) .. " and press " .. IF.GlyphText("A", 18) .. ".", 1, 1, 1, true)
     GameTooltip:Show()
 end)
 addButton:SetScript("OnLeave", function(self)
@@ -506,18 +509,26 @@ watch:SetScript("OnUpdate", function()
         addWasDown, addShown = false, false
         return
     end
-    local mouseAdd = not IF.Input.Pad() and not panel:IsShown() and not IF.InCombat() and IF.Recipes.Shown() ~= nil
-    if mouseAdd and not addButton:IsShown() then
+    local shown = IF.Recipes.Shown()
+    local canAdd = not panel:IsShown() and not IF.InCombat() and shown ~= nil
+    if canAdd and not addButton:IsShown() then
+        local page = frame.CraftingPage
+        local form = page and page.SchematicForm
         addButton:ClearAllPoints()
-        addButton:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -4)
+        if form then
+            addButton:SetPoint("BOTTOMRIGHT", form, "BOTTOMRIGHT", -20, 20)
+            addButton:SetFrameLevel(form:GetFrameLevel() + 10)
+        else
+            addButton:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -4)
+        end
         addButton:Show()
-    elseif not mouseAdd and addButton:IsShown() then
+    elseif not canAdd and addButton:IsShown() then
         addButton:Hide()
     end
     local down = IsKeyDown and IsKeyDown(ADD_KEY) or false
     local press = down and not addWasDown and addShown
     addWasDown = down
-    local recipe = not panel:IsShown() and not IF.InCombat() and CursorRecipe()
+    local recipe = not panel:IsShown() and not IF.InCombat() and (CursorRecipe() or shown)
     local legend = recipe and ProfessionLegend() or nil
     addShown = legend ~= nil
     if not legend then
@@ -536,7 +547,7 @@ watch:SetScript("OnUpdate", function()
     end
     if press and IsKeyDown(ADD_HELD) then
         -- (the window's amount is the recipe's it shows)
-        TC.Open(recipe, recipe == IF.Recipes.Shown() and CurrentAmount() or 1)
+        TC.Open(recipe, recipe == shown and CurrentAmount() or 1)
     end
 end)
 

@@ -4192,6 +4192,39 @@ local CHECKS = {
             info = nil
             Tap()
             assert(#opened == 1, "opened off a recipe")
+            -- (a recipe shown, the cursor off the list: the pad's R2 + Cross opens the shown one)
+            local shownID = 88
+            local form = CreateFrame("Frame")
+            form.GetRecipeInfo = function() return shownID and { recipeID = shownID } end
+            window.CraftingPage.SchematicForm = form
+            local button = _G.ImprovedForeverAddTaskButton
+            local anchored
+            local setPoint = button.SetPoint
+            button.SetPoint = function(self, point, rel, ...) anchored = rel setPoint(self, point, rel, ...) end
+            down.PADRTRIGGER = nil
+            button:Hide()
+            local padFn = ImprovedForever.Input.Pad
+            ImprovedForever.Input.Pad = function() return true end
+            watch()
+            ImprovedForever.Input.Pad = padFn
+            assert(button:IsShown() and anchored == form, "button not at the recipe, with the pad")
+            down.PADRTRIGGER = true
+            Tap()
+            assert(#opened == 2 and opened[2] == 88, "R2 + Cross off the list did not open the shown recipe")
+            down.PADRTRIGGER = nil
+            Tap()
+            assert(#opened == 2, "Cross alone opened the shown recipe")
+            panel:Show()
+            watch()
+            assert(not button:IsShown(), "button up with the panel open")
+            panel:Hide()
+            watch()
+            assert(button:IsShown(), "button not back")
+            shownID = nil
+            watch()
+            assert(not button:IsShown(), "button up without a recipe")
+            button.SetPoint = setPoint
+            window.CraftingPage.SchematicForm = nil
         end)
         TC.Open = open
         for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
