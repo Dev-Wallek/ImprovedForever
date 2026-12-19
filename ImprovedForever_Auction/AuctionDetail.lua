@@ -1116,7 +1116,8 @@ local function RenderDetail()
     end
     dChart:Draw({ itemID = D.itemID, lowestNow = lowest, price = pay, searching = D.searching })
     local usual = A.MarketPrice(D.itemID)
-    local parts = { A.AgeBadge(A.LiveSince(D.watch, A.Listed(D.itemID))) }
+    D.badge = A.AgeBadge(A.LiveSince(D.watch, A.Listed(D.itemID)))
+    local parts = { D.badge }
     if lowest then
         parts[#parts + 1] = "Lowest " .. A.Money(lowest)
         local plain = {}
@@ -1280,6 +1281,8 @@ end
 -- client's refresh after a buy not come, a buy never answered
 function DT.Update(now)
     if not D then return end
+    -- (the age badge counts up, and falls back to the scan's when the answers stop)
+    if not D.deal and A.AgeBadge(A.LiveSince(D.watch, A.Listed(D.itemID))) ~= D.badge then DT.Render() end
     if D.state == "confirm" and not D.holdStart and AH.GetQuoteDurationRemaining
         and AH.GetQuoteDurationRemaining() == 0 then
         D.state, D.quote, D.message = nil, nil, D.buyOnQuote and "The price ran out: press again" or nil

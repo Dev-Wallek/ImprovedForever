@@ -430,8 +430,15 @@ scanBar.text = scanBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"
 scanBar.text:SetPoint("CENTER")
 scanBar:Hide()
 
+local SWEEP_LOST = 5                 -- a part not answered by then: the browse begun anew
+
+-- The "ours" status shows its age badge, live while the browse's answers keep coming
+-- (told every frame, so the seconds count up and a stalled browse falls back to the scan's)
 local function ShowStatus()
-    status:SetText(BY.OursShown() and DT().Said() or statusBase)
+    local ours = BY.OursShown()
+    local badge = ours and not A.Scanning() and A.AgeBadge(BY.passFrom
+        and GetTime() - (BY.backAt or 0) < math.min(SWEEP_LOST, A.LIVE_STALE) and BY.passFrom or nil)
+    status:SetText(ours and DT().Said() or (statusBase .. (badge and ("   ·   " .. badge) or "")))
     local scanning, read, total = A.Scanning()
     scanBar:SetShown(scanning)
     if not scanning then return end
@@ -1012,7 +1019,6 @@ end
 -- Every item up, browsed again and again while one of ours is shown: their
 -- lowest prices over the last full scan's (the server allows one in 15
 -- minutes), what has gone since left out (A.BrowseHouse)
-local SWEEP_LOST = 5                 -- a part not answered by then: the browse begun anew
 function BY.Sweep()
     -- (the rows shown looked up first: those gone since the last visit
     -- leave before it is through)
@@ -1866,12 +1872,9 @@ local function RenderResults()
     local path = (main and main.name or "") .. (sub and (" › " .. sub.name) or "") .. (subsub and (" › " .. subsub.name) or "")
     RenderChips()
     if Searching() then path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories" end
-    local badge = ours and A.AgeBadge(BY.passFrom and GetTime() - (BY.backAt or 0) < math.min(SWEEP_LOST, A.LIVE_STALE)
-        and BY.passFrom or nil)
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
         .. (ours and ("   ·   " .. (A.Scanning() and "scanning"
-            or "|cffd8ccb0checking the whole house all the time|r"
-                .. (badge and ("   ·   " .. badge) or ""))) or "")
+            or "|cffd8ccb0checking the whole house all the time|r")) or "")
     ShowStatus()
 end
 

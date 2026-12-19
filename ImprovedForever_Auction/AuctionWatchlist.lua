@@ -470,6 +470,8 @@ local function Next()
 end
 
 function WL.Update(now)
+    -- (the age badge counts up, and falls back to the scan's when the answers stop; text only)
+    RenderStatus()
     if editing then
         local typing = false
         for _, b in ipairs(money.boxes) do typing = typing or b:HasFocus() end
