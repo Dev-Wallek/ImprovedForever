@@ -3331,6 +3331,33 @@ local CHECKS = {
         rig.restore()
         if not ok then error(err, 0) end
     end },
+    -- (the price steps: same prices together, cheapest first, at most n; the bars' usual row and fit)
+    { name = "auction offer steps", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Auction and IF.AuctionChart and IF.AuctionChart.Offers) then return end
+        local A, AC = IF.Auction, IF.AuctionChart
+        local steps = A.OfferSteps({ { unit = 5, count = 2, own = 1 }, { unit = 5, count = 3 }, { unit = 7, count = 4 },
+            { unit = 9, count = 1 }, { unit = 11, count = 1 } }, 3)
+        assert(#steps == 3 and steps[1].unit == 5 and steps[1].count == 5 and steps[1].own == 1
+            and steps[2].count == 4 and steps[3].unit == 9, "steps: " .. #steps)
+        -- (usual: all dearer above row 1, all cheaper below the last, a step at usual counts as under)
+        assert(AC.UsualSlot(steps, 4) == 0 and AC.UsualSlot(steps, 10) == 3 and AC.UsualSlot(steps, 7) == 2,
+            "usual slot")
+        -- (ten steps and the usual row take 151 px, and never more rows than the room has)
+        assert(AC.OffersHeight(10, true) == 151, "height")
+        assert(AC.OffersFit(151) == 10 and AC.OffersFit(1000) == 10, "ten steps do not fit")
+        assert(AC.OffersHeight(AC.OffersFit(100), true) <= 100 and AC.OffersFit(5) == 0, "fit over the room")
+        -- (the widest bar spans the room)
+        local f = AC.Offers(rawget(_G, "UIParent"))
+        f:SetWidth(300)
+        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, 7, { left = 1 })
+        local widest = 0
+        for _, t in ipairs(frames) do
+            if t.__parent == f and t:IsShown() and t.__h == 9 then widest = math.max(widest, t.__w) end
+        end
+        -- (the room is 300 - 84 - 80 - 8)
+        assert(widest == 128, "widest bar " .. widest)
+    end },
     -- (the age of the prices: "live" only while the view's refresh answers, else the scan's age)
     { name = "auction age badge", fn = function()
         if not (ImprovedForever and ImprovedForever.AuctionDetail) then return end
@@ -4018,6 +4045,38 @@ local CHECKS = {
             assert(tostring(left.warn:GetText()):find("Below the vendor price", 1, true), "no red line under the vendor price")
             C.Cancel()
             assert(#posts == n and not C.IsShown(), "B posted")
+            -- (S-271: ten price steps, a usual price, the longest info: the bars sit between the info and the chart,
+            -- the chart keeps 80 px. The Sell tab at the game's 920 x 600 window: the left side is 534 px high,
+            -- the info's bottom 262 px over its bottom, the chart's top 66 under its top)
+            do
+                local P2, AC, Asale, Aelse = Up(ST.Render, "P", 2), IF.AuctionChart, A.SaleText, A.ElsewhereText
+                local Alisted, Amarket = A.Listed, A.MarketPrice
+                P2.listings = {}
+                for i = 1, 12 do P2.listings[i] = { unit = 100 + i, count = 3 + i, own = i % 3 } end
+                A.ElsewhereText = function() return "a line of elsewhere" end
+                A.MarketPrice = function() return 110 end
+                left.GetTop = function() return 534 end
+                left.info.GetTop = function(self) return 262 + self:GetHeight() end
+                -- (a one-line sale speed: some bars; the longest, wrapped to three lines: no room for any)
+                for _, case in ipairs({ { "yours in 5 h at this price", true },
+                    { "yours in 5 h at this price|nwraps on|nto a third line", false } }) do
+                    A.SaleText = function() return case[1] end
+                    ST.Render()
+                    local infoTop = 262 + left.info:GetHeight()
+                    local offH = left.offers:GetHeight()
+                    assert(left.offers:IsShown() == case[2], "bars shown: " .. tostring(left.offers:IsShown()) .. " for " .. case[1])
+                    assert(offH <= AC.OffersHeight(AC.OFFER_MAX, true), "more rows than the cap")
+                    -- (the chart sits on the offers frame, 1 px high when hidden)
+                    assert(534 - 66 - (infoTop + 4 + offH + 4) >= 80, "the chart has less than 80 px: " .. offH)
+                end
+                -- (none up: no bars)
+                P2.listings = {}
+                ST.Render()
+                assert(not left.offers:IsShown(), "bars with nothing up")
+                A.SaleText, A.ElsewhereText, A.MarketPrice, A.Listed = Asale, Aelse, Amarket, Alisted
+                left.GetTop = nil
+                left.info.GetTop = nil
+            end
             press()
             asked("a new press after B didn't ask again")
             C.Accept()

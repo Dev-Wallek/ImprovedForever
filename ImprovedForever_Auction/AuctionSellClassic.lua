@@ -383,13 +383,18 @@ function ST.Build(parent)
     left.info:SetSize(inner, 44)
     left.info:SetJustifyH("CENTER")
     left.info:SetJustifyV("MIDDLE")
-    left.chart:SetPoint("BOTTOM", left.info, "TOP", 0, 4)
+    -- (the price steps as bars between the prices and the chart)
+    left.offers = IF.AuctionChart.Offers(left)
+    left.offers:SetPoint("BOTTOMLEFT", left.info, "TOPLEFT", 0, 4)
+    left.offers:SetPoint("BOTTOMRIGHT", left.info, "TOPRIGHT", 0, 4)
+    left.offers:SetHeight(1)
+    left.chart:SetPoint("BOTTOM", left.offers, "TOP", 0, 4)
     left.vendorOnly = K.ChatText(left, 15, KC.cream)
     left.vendorOnly:SetPoint("TOP", left.chart, "BOTTOM", 0, -60)
     left.vendorOnly:SetWidth(LEFT_W - 40)
     left.vendorOnly:SetJustifyH("CENTER")
     left.sale = { left.act, receipt, left.amounts, left.amounts.label, left.durations, left.durations.label, left.warn,
-        left.prices, left.prices.label, left.price, left.leftArrow, left.rightArrow, left.info }
+        left.prices, left.prices.label, left.price, left.leftArrow, left.rightArrow, left.info, left.offers }
     return f
 end
 
@@ -800,6 +805,14 @@ local function RenderLeft()
     -- (a line of 12 px text takes 15 with its spacing, a wrapped line counted
     -- by the string's own height; the chart above takes what is left)
     left.info:SetHeight(math.max(15 * select(2, text:gsub("|n", "")) + 15, math.ceil(left.info:GetStringHeight())))
+    -- (as many price steps as leave the chart its 80 px, from the info's top up to the chart's 66)
+    local top, infoTop = left:GetTop(), left.info:GetTop()
+    local room = (top and infoTop) and (top - infoTop - 66 - 4 - 80 - 4) or 0
+    local steps = A.OfferSteps(P.listings, IF.AuctionChart.OffersFit(room))
+    local usual = A.MarketPrice(e.itemID)
+    left.offers:SetHeight(#steps > 0 and left.offers:Height(#steps, usual) or 1)
+    left.offers:SetShown(#steps > 0)
+    left.offers:Draw(steps, usual)
     local below = UnderVendor(e) and ("|cffff7a5cBelow the vendor price: a vendor pays " .. A.Money(e.vendor) .. " each|r")
     left.warn:SetText(P.message or below or P.warn or "")
     local total = P.price * P.qty
