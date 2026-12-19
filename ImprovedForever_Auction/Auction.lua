@@ -656,7 +656,7 @@ function A.AgeBadge(liveSince)
     if liveSince then
         return "|cff5fd35flive · ≤ " .. math.max(1, math.ceil(GetTime() - liveSince)) .. " s|r"
     end
-    local _, at = A.Stats()
+    local at = Store().scannedAt
     return at and ("|cff9d917ascan " .. A.Ago(at) .. "|r") or nil
 end
 
@@ -1422,7 +1422,7 @@ end
 function A.Listed(itemID, itemLevel)
     local all = listed[A.House()][itemID]
     if not (all and itemLevel) then return all end
-    local same = { bidOnly = all.bidOnly }
+    local same = { bidOnly = all.bidOnly, at = all.at }
     for _, l in ipairs(all) do
         if l.itemLevel == itemLevel then same[#same + 1] = l end
     end
@@ -1710,6 +1710,11 @@ end
 function A.LiveSince(w, listings)
     local at = listings and listings.at
     if at and A.Watching(w) and GetTime() - at < A.LIVE_STALE then return at end
+end
+
+-- A view's age badge for an item (itemLevel: gear's own)
+function A.WatchBadge(w, itemID, itemLevel)
+    return A.AgeBadge(A.LiveSince(w, A.Listed(itemID, itemLevel)))
 end
 
 local function WatchTick(now)

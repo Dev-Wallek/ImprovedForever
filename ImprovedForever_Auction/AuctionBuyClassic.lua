@@ -437,7 +437,7 @@ local SWEEP_LOST = 5                 -- a part not answered by then: the browse 
 local function ShowStatus()
     local ours = BY.OursShown()
     local badge = ours and not A.Scanning() and A.AgeBadge(BY.passFrom
-        and GetTime() - (BY.backAt or 0) < math.min(SWEEP_LOST, A.LIVE_STALE) and BY.passFrom or nil)
+        and GetTime() - (BY.answerAt or 0) < A.LIVE_STALE and BY.passFrom or nil)
     status:SetText(ours and DT().Said() or (statusBase .. (badge and ("   ·   " .. badge) or "")))
     local scanning, read, total = A.Scanning()
     scanBar:SetShown(scanning)
@@ -1053,6 +1053,7 @@ function BY.Swept()
     local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
     A.BrowseHouse(AH.GetBrowseResults() or {}, full)
     BY.sweeping, BY.sweepMore = not full, not full
+    BY.answerAt = GetTime()
     if full then BY.passFrom = BY.nextFrom end
     BY.RemakeOurs(true)
 end
@@ -2526,7 +2527,7 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "AUCTION_HOUSE_SHOW" then
         BY.results = {}
-        BY.swept, BY.sweeping, BY.sweepMore, BY.passFrom = false, false, false, nil
+        BY.swept, BY.sweeping, BY.sweepMore, BY.passFrom, BY.answerAt = false, false, false, nil, nil
         -- (after the game's own window has settled, and its own first query)
         C_Timer.After(0.4, function()
             if IF.db and S().buy then BY.Show() end

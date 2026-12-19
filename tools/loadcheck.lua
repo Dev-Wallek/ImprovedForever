@@ -3335,14 +3335,19 @@ local CHECKS = {
     { name = "auction age badge", fn = function()
         if not (ImprovedForever and ImprovedForever.AuctionDetail) then return end
         local rig = AuctionRig(true)
-        local DT, A = rig.DT, rig.A
-        local savedTime, savedStats = time, A.Stats
+        local DT, A, BY = rig.DT, rig.A, rig.BY
+        local AH = C_AuctionHouse
+        local store = A.Store()
+        local savedTime, savedAt, savedSend = time, store.scannedAt, AH.SendBrowseQuery
+        local savedCats = rawget(_G, "AuctionCategories")
+        local savedState = { BY.passFrom, BY.answerAt, BY.sweeping, BY.sweepMore, BY.backAt, BY.main, BY.sub,
+            BY.subsub, BY.search, BY.swept, BY.detailFocus, BY.queryWaiting, BY.searching, BY.toCheck }
         local ok, err = pcall(function()
             local now = rig.now
-            A.Stats = function() return 1, nil end
+            store.scannedAt = nil
             assert(A.AgeBadge(nil) == nil, "a badge with no scan")
             time = function() return 100000 end
-            A.Stats = function() return 1, 100000 - 14 * 60 end
+            store.scannedAt = 100000 - 14 * 60
             assert(A.AgeBadge(nil):find("scan 14 min ago", 1, true), tostring(A.AgeBadge(nil)))
             assert(A.AgeBadge(now - 0.4):find("live · ≤ 1 s", 1, true), tostring(A.AgeBadge(now - 0.4)))
             assert(A.AgeBadge(now - 1.4):find("live · ≤ 2 s", 1, true), tostring(A.AgeBadge(now - 1.4)))
@@ -3371,8 +3376,52 @@ local CHECKS = {
             assert(A.LiveSince(D.watch, A.Listed(D.itemID)), "not live after the answer")
             A.StopWatch(D.watch)
             assert(not A.LiveSince(D.watch, A.Listed(D.itemID)), "live with the watch stopped")
+            -- (gear: Sell asks with an item level, its filtered copy keeps the answer time)
+            rig.poll()
+            rig.answer()
+            -- (a listing of gear: its own level, so that the filter builds a copy)
+            local lvl = 7
+            A.Listed(D.itemID)[1].itemLevel = lvl
+            assert(A.Listed(D.itemID, lvl) ~= A.Listed(D.itemID), "no filtered copy")
+            assert(A.Listed(D.itemID, lvl).at == A.Listed(D.itemID).at, "a gear filter lost the answer time")
+            A.Watch(D.watch)
+            assert(A.LiveSince(D.watch, A.Listed(D.itemID, lvl)), "gear: not live")
+            assert(A.WatchBadge(D.watch, D.itemID, lvl):find("live", 1, true), "gear: no live badge")
+            -- (Buy's "ours" status: live while the browse answers, not while its queries only go out)
+            local function Status()
+                for _, f in ipairs(frames) do
+                    local t = rawget(f, "__text")
+                    if type(t) == "string" and (t:find("live ·", 1, true) or t:find("scan 14 min ago", 1, true)) and not t:find("Lowest", 1, true) then return t end
+                end
+                return nil
+            end
+            local function Window() BY.window:GetScript("OnUpdate")(BY.window, 0.1) end
+            DT.Close(true)
+            rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+            BY.main, BY.sub, BY.subsub, BY.search, BY.swept, BY.detailFocus, BY.queryWaiting = 2, 1, 1, "", true, false, false
+            BY.searching, BY.toCheck = false, {}
+            assert(BY.OursShown(), "no list of ours shown")
+            AH.SendBrowseQuery = function() BY.resent = (BY.resent or 0) + 1 end
+            BY.resent = 0
+            -- (a deal's message said a moment ago would hide the badge)
+            DT.Say(nil)
+            assert(not DT.Said(), "a message still said")
+            BY.passFrom, BY.answerAt, BY.sweeping, BY.sweepMore, BY.backAt = rig.now, rig.now, true, false, rig.now
+            Window()
+            assert(Status() and Status():find("live ·", 1, true), "ours: no live badge: " .. tostring(Status()))
+            -- (no answer: the lost part's query goes out again every SWEEP_LOST, yet the badge falls back)
+            for _ = 1, 3 do
+                rig.now = rig.now + 6
+                Window()
+            end
+            assert(BY.resent > 0, "the lost browse was not sent again")
+            assert(Status() and not Status():find("live ·", 1, true), "ours: live without an answer: " .. tostring(Status()))
         end)
-        time, A.Stats = savedTime, savedStats
+        time, store.scannedAt = savedTime, savedAt
+        AH.SendBrowseQuery, BY.resent = savedSend, nil
+        rawset(_G, "AuctionCategories", savedCats)
+        BY.passFrom, BY.answerAt, BY.sweeping, BY.sweepMore, BY.backAt, BY.main, BY.sub, BY.subsub, BY.search,
+            BY.swept, BY.detailFocus, BY.queryWaiting, BY.searching, BY.toCheck = unpack(savedState, 1, 14)
         rig.restore()
         if not ok then error(err, 0) end
     end },
