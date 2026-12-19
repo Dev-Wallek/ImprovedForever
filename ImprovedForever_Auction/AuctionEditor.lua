@@ -220,8 +220,8 @@ ITEMS[#ITEMS + 1] = Item({
         .. " in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
         .. " where from. With the tracker focused, L2 moves into it: {A} opens a recipe, {X} crafts."
         .. " The auction house's Tasks tab and a vendor's ({Y}) buy what is missing.",
-    mouseTip = "A Tasks panel on top of the quest tracker, in its look: each task (Add Task, under a profession"
-        .. " window) with its reagents for all its crafts, had and needed, where from. Click a task to craft it,"
+    mouseTip = "A Tasks panel on top of the quest tracker, in its look: each task (+ Add Task, at the recipe of a"
+        .. " profession window) with its reagents for all its crafts, had and needed, where from. Click a task to craft it,"
         .. " right-click it to set its quantity or remove it. The auction house's Tasks tab and a vendor's (Tasks,"
         .. " under its window) buy what is missing.",
 }, OnOff(function() return S().tasksTracker end, function(on)
