@@ -3233,6 +3233,33 @@ local CHECKS = {
         rig.restore()
         if not ok then error(err, 0) end
     end },
+    -- (the price steps: same prices together, cheapest first, at most n; the bars' usual row and fit)
+    { name = "auction offer steps", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Auction and IF.AuctionChart and IF.AuctionChart.Offers) then return end
+        local A, AC = IF.Auction, IF.AuctionChart
+        local steps = A.OfferSteps({ { unit = 5, count = 2, own = 1 }, { unit = 5, count = 3 }, { unit = 7, count = 4 },
+            { unit = 9, count = 1 }, { unit = 11, count = 1 } }, 3)
+        assert(#steps == 3 and steps[1].unit == 5 and steps[1].count == 5 and steps[1].own == 1
+            and steps[2].count == 4 and steps[3].unit == 9, "steps: " .. #steps)
+        -- (usual: all dearer above row 1, all cheaper below the last, a step at usual counts as under)
+        assert(AC.UsualSlot(steps, 4) == 0 and AC.UsualSlot(steps, 10) == 3 and AC.UsualSlot(steps, 7) == 2,
+            "usual slot")
+        -- (ten steps and the usual row fit 190 px, and never more rows than the room has)
+        assert(AC.OffersHeight(10, true) == 11 * 13 + 8, "height")
+        assert(AC.OffersFit(AC.OffersHeight(10, true)) == 10 and AC.OffersFit(1000) == 10, "ten steps do not fit")
+        assert(AC.OffersHeight(AC.OffersFit(100), true) <= 100 and AC.OffersFit(5) == 0, "fit over the room")
+        -- (the widest bar spans the room, the usual line sits in its row)
+        local f = AC.Offers(rawget(_G, "UIParent"))
+        f:SetWidth(300)
+        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, 7, { left = 1 })
+        local widest = 0
+        for _, t in ipairs(frames) do
+            if t.__parent == f and t:IsShown() and t.__h == 9 then widest = math.max(widest, t.__w) end
+        end
+        -- (the room is 300 - 84 - 80 - 8)
+        assert(widest == 128, "widest bar " .. widest)
+    end },
     -- (the age of the prices: "live" only while the view's refresh answers, else the scan's age)
     { name = "auction age badge", fn = function()
         if not (ImprovedForever and ImprovedForever.AuctionDetail) then return end

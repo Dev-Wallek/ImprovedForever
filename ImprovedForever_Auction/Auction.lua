@@ -1719,31 +1719,35 @@ poller:SetScript("OnUpdate", function()
     end
 end)
 
--- What is up of it, from a search's listings: "4 offers, 23 up:  12 × 1g
--- · 3 × 1g 2s (yours)", the cheapest OFFER_STEPS prices, each price's
--- units together; nil: none up
+-- The cheapest price steps of a search's listings, each price's units together:
+-- { { unit, count, own } }, at most `most` (default OFFER_STEPS)
 local OFFER_STEPS = 4
+function A.OfferSteps(listings, most)
+    local steps = {}
+    for _, l in ipairs(listings or {}) do
+        local last = steps[#steps]
+        if last and last.unit == l.unit then
+            last.count, last.own = last.count + l.count, last.own + (l.own or 0)
+        elseif #steps < (most or OFFER_STEPS) then
+            steps[#steps + 1] = { unit = l.unit, count = l.count, own = l.own or 0 }
+        else
+            break
+        end
+    end
+    return steps
+end
+
+-- What is up of it, from a search's listings: "4 offers, 23 up"; nil: none up
 function A.OffersText(listings)
     local bids = listings and listings.bidOnly or 0
     local bidText = bids > 0 and ("|cff9d917a" .. bids .. " with bids only|r") or nil
     if not listings or #listings == 0 then return bidText end
-    local units, steps = 0, {}
-    for _, l in ipairs(listings) do
-        units = units + l.count
-        local last = steps[#steps]
-        if last and last.unit == l.unit then
-            last.count, last.own = last.count + l.count, last.own + (l.own or 0)
-        elseif #steps < OFFER_STEPS then
-            steps[#steps + 1] = { unit = l.unit, count = l.count, own = l.own or 0 }
-        end
-    end
-    local parts = {}
-    for _, s in ipairs(steps) do
-        parts[#parts + 1] = s.count .. " × " .. A.Money(s.unit) .. (s.own > 0 and " |cff9d917a(yours)|r" or "")
-    end
-    return #listings .. (#listings == 1 and " offer, " or " offers, ") .. units .. " up:  "
-        .. table.concat(parts, "  ·  ") .. (bidText and ("  ·  " .. bidText) or "")
+    local units = 0
+    for _, l in ipairs(listings) do units = units + l.count end
+    return #listings .. (#listings == 1 and " offer, " or " offers, ") .. units .. " up"
+        .. (bidText and ("  ·  " .. bidText) or "")
 end
+
 
 -- The Buy list's results: each one's lowest and how many are up kept
 function A.RecordBrowse(results)

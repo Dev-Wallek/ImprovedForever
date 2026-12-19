@@ -131,12 +131,10 @@ local dMoreUp, dMoreDown = MoreMark(), MoreMark()
 dMoreUp.arrow:SetRotation(math.pi / 2)
 dMoreDown.arrow:SetRotation(-math.pi / 2)
 
--- A commodity's cheapest price steps, under the prices
-local dTiers = K.ChatText(detail, 12, KC.cream2)
-dTiers:SetPoint("TOPLEFT", dInfo, "BOTTOMLEFT", 4, -10)
-dTiers:SetPoint("TOPRIGHT", dInfo, "BOTTOMRIGHT", -4, -10)
-dTiers:SetJustifyH("CENTER")
-if dTiers.SetMaxLines then dTiers:SetMaxLines(3) end
+-- A commodity's cheapest price steps as bars, under the prices
+local dOffers = IF.AuctionChart.Offers(detail)
+dOffers:SetPoint("TOPLEFT", dInfo, "BOTTOMLEFT", 4, -10)
+dOffers:SetPoint("TOPRIGHT", dInfo, "BOTTOMRIGHT", -4, -10)
 
 local D, DetailPress
 
@@ -281,24 +279,6 @@ local function Available(from)
     local n = 0
     for _, l in ipairs(from or D.listings or {}) do n = n + l.count - (l.own or 0) end
     return n
-end
-
--- A commodity's cheapest price steps ("12 × 1c  ·  40 × 1g 2s", up to
--- TIERS): those its quantity buys bright, a bargain against now marked
-local TIERS = 6
-local function Tiers()
-    local parts, left = {}, D.qty
-    for _, l in ipairs(D.listings or {}) do
-        local n = l.count - (l.own or 0)
-        if n > 0 then
-            if #parts == TIERS then break end
-            local ref, against = A.BargainAgainst(D.itemID, l.unit)
-            parts[#parts + 1] = (left > 0 and "|cffffffff" or "|cff9d917a") .. n .. " × " .. A.Money(l.unit) .. "|r"
-                .. (against == "now" and (" |cff5fd35f" .. math.floor((l.unit / ref - 1) * 100 + 0.5) .. "% now|r") or "")
-            left = left - n
-        end
-    end
-    return table.concat(parts, "   ·   ")
 end
 
 local function Auctions()
@@ -1157,7 +1137,7 @@ local function RenderDetail()
 
     local fr, fg, fb = FocusColor()
     dBuy:SetShown(D.commodity)
-    dTiers:SetShown(D.commodity)
+    dOffers:SetShown(D.commodity)
     dHold:SetShown(not D.commodity)
     dStatus:ClearAllPoints()
     dStatus:SetPoint("BOTTOMLEFT", D.commodity and dBuy or dHold, "TOPLEFT", 0, GAP)
@@ -1166,7 +1146,16 @@ local function RenderDetail()
         for _, r in ipairs(dRows) do r:Hide() end
         dMoreUp:Hide()
         dMoreDown:Hide()
-        dTiers:SetText(Tiers())
+        -- (as many steps as fit between the prices and the status line over the buy buttons)
+        local infoBottom, detailBottom = dInfo:GetBottom(), detail:GetBottom()
+        local room = (infoBottom and detailBottom) and (infoBottom - 10 - detailBottom - 12 - dBuy:GetHeight() - GAP - 16 - 4) or 0
+        local steps = A.OfferSteps(D.listings, IF.AuctionChart.OffersFit(room))
+        local usual = A.MarketPrice(D.itemID)
+        dOffers:SetHeight(dOffers:Height(#steps, usual and #steps > 0))
+        dOffers:Draw(steps, usual, { left = D.qty, mark = function(unit)
+            local ref, against = A.BargainAgainst(D.itemID, unit)
+            return against == "now" and (" |cff5fd35f" .. math.floor((unit / ref - 1) * 100 + 0.5) .. "% now|r") or nil
+        end })
         ShowAmounts()
     else
         local auctions = Auctions()
