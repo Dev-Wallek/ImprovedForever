@@ -781,7 +781,8 @@ local function RenderLeft()
         b:SetOn(P.duration == i)
     end
     local market = A.MarketPrice(e.itemID)
-    local parts = {}
+    P.badge = A.AgeBadge(A.LiveSince(P.watch, A.Listed(e.itemID, e.itemLevel)))
+    local parts = { P.badge }
     if P.lowestNow then
         parts[#parts + 1] = "Lowest " .. A.Money(P.lowestNow) .. (P.searching and " |cff9d917a(checking...)|r" or "")
     elseif P.searching then
@@ -960,7 +961,10 @@ end
 
 -- A moment's rest on an item: its listings looked up, then kept live
 function ST.Update(now)
-    if not P or P.tried or not P.entry.auction then return end
+    if not P or not P.entry.auction then return end
+    -- (the age badge counts up, and falls back to the scan's when the answers stop)
+    if A.AgeBadge(A.LiveSince(P.watch, A.Listed(P.entry.itemID, P.entry.itemLevel))) ~= P.badge then RenderLeft() end
+    if P.tried then return end
     if now - P.pickedAt >= SEARCH_AFTER then
         Search()
         BY.Render()

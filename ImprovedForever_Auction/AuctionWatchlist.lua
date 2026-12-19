@@ -366,15 +366,25 @@ local function Tip()
 end
 
 local function RenderStatus()
-    local on, oldest = 0, nil
+    local on, oldest, newest = 0, nil, 0
     for _, e in ipairs(List()) do
         local all = e.on and A.Listed(e.id)
         if e.on then on = on + 1 end
-        if all then oldest = math.min(oldest or all.at, all.at) end
+        if all then
+            oldest = math.min(oldest or all.at, all.at)
+            newest = math.max(newest, all.at)
+        end
     end
     local text = on .. " of " .. #List() .. " searched"
-    if oldest then text = text .. "   ·   prices at most " .. math.ceil(GetTime() - oldest) .. " s old" end
-    status:SetText(DT.Said() or text)
+    -- (live while the round's newest answer is young)
+    local live = oldest and GetTime() - newest < A.LIVE_STALE and oldest or nil
+    local badge = A.AgeBadge(live)
+    if badge then text = text .. "   ·   " .. badge end
+    text = DT.Said() or text
+    if text ~= status.shown then
+        status.shown = text
+        status:SetText(text)
+    end
 end
 
 function WL.Render()
@@ -464,6 +474,8 @@ local function Next()
 end
 
 function WL.Update(now)
+    -- (the age badge counts up, and falls back to the scan's when the answers stop; text only)
+    RenderStatus()
     if editing then
         local typing = false
         for _, b in ipairs(money.boxes) do typing = typing or b:HasFocus() end
