@@ -4118,7 +4118,7 @@ local CHECKS = {
             do
                 local P2, AC, Asale, Aelse = Up(ST.Render, "P", 2), IF.AuctionChart, A.SaleText, A.ElsewhereText
                 local Amarket, Abadge = A.MarketPrice, A.WatchBadge
-                local oldListings = P2.listings
+                local oldListings, oldSearched, oldSearching = P2.listings, P2.searched, P2.searching
                 P2.listings = {}
                 for i = 1, 12 do P2.listings[i] = { unit = 100 + i, count = 3 + i, own = i % 3 } end
                 A.ElsewhereText = function() return "a line of elsewhere" end
@@ -4204,7 +4204,7 @@ local CHECKS = {
                 assert(anchors.narrow == false and anchors.chart.TOPRIGHT and anchors.chart.TOPRIGHT.rel == -10, "chart not full width")
                 assert(tostring(left.info:GetText()):find("scan 14 min ago", 1, true), "info line 1 gone: " .. tostring(left.info:GetText()))
                 A.SaleText, A.ElsewhereText, A.MarketPrice, A.WatchBadge = Asale, Aelse, Amarket, Abadge
-                P2.listings = oldListings
+                P2.listings, P2.searched, P2.searching = oldListings, oldSearched, oldSearching
                 left.chart.SetPoint, left.offers.SetPoint, left.chart.SetNarrow = nil, nil, chartNarrow
                 left.GetTop = nil
                 left.info.GetTop = nil
