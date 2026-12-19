@@ -389,7 +389,8 @@ function UP.AltUpgrade(link)
                 Worn = function(s) return alt.worn[s] end,
             }
             local better, unknown, gain
-            if not weapon or (alt.weapons and alt.weapons[subclassID]) then
+            -- (an off-hand weapon goes in slot 17: only for who dual wields)
+            if not weapon or (alt.weapons and alt.weapons[subclassID] and (alt.dual or equipLoc ~= "INVTYPE_WEAPONOFFHAND")) then
                 better, unknown, gain = Better(link, p, HandSlots(equipLoc, slots, p), needLevel)
             end
             if unknown then

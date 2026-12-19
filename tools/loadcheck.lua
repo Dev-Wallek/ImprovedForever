@@ -5929,7 +5929,8 @@ local CHECKS = {
         end
         -- (21: a one-hand sword, 22: a polearm)
         local items = { gear(11, 1, 20), gear(12, 4, 20), gear(98, 1, 5), gear(97, 1, 10), gear(99, 1, 100),
-            gear(21, 7, 20, "INVTYPE_WEAPON"), gear(22, 6, 20, "INVTYPE_2HWEAPON") }
+            gear(21, 7, 20, "INVTYPE_WEAPON"), gear(22, 6, 20, "INVTYPE_2HWEAPON"),
+            gear(29, 7, 20, "INVTYPE_WEAPONOFFHAND") }
         local byKey = {}
         for _, it in ipairs(items) do byKey[it.id], byKey[it.link] = it, it end
         local saved = { GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, GD.Recipes, C_Container.GetContainerItemInfo,
@@ -6045,6 +6046,9 @@ local CHECKS = {
             set(sworder({ [16] = byKey[98].link }, { dual = true }))
             _, _, gain = UP.AltUpgrade(byKey[21].link)
             assert(gain == nil and UP.AltUpgrade(byKey[21].link) == "Swen", "dual wield: the empty off hand")
+            assert(UP.AltUpgrade(byKey[29].link) == "Swen", "dual wield: an off-hand sword fits")
+            set(sworder({ [16] = byKey[98].link }))
+            assert(UP.AltUpgrade(byKey[29].link) == nil, "no dual wield: an off-hand sword is not for him")
             set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
             -- an item a twink's quest asks for, a bigger bag than his smallest (S-301)
             local function logged(name, extra)
