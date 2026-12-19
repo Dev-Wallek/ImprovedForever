@@ -5,17 +5,18 @@
 --   override binding (out of combat, while the game has the pad) to a
 --   secure button of ours, so the game's never runs.
 -- * Held, that button's snippet (secure: in combat too) binds the D-pad
---   to pick one of four spell slots of ours (the one picked kept, per
---   character) and Square / Circle / Triangle / X to cast the picked
---   slot's spell on party 1 to 4 (a tank's: on the monster that member is
---   fighting, when there is one), your target left as it is (as a cast on
---   the mouse's unit); let go, it clears them.
+--   to pick a party member (left 1, up 2, right 3, down 4; the one picked
+--   kept, per character) and the face buttons (X, Y, B, A) to cast slot 1
+--   to 4's spell on the picked member (a tank's: on the monster that
+--   member is fighting, when there is one), your target left as it is (as
+--   a cast on the mouse's unit); let go, it clears them.
 -- * The four slots are ours (per character, charDB.partyCasts), apart
 --   from the game's bars: a small diamond after the party cards (as tall
---   as one, the cards' row centred with it: PartyCards' Layout), the
---   picked tile lit, alone at rest (all four while L1 is held, a spell
---   book or our settings are open); a spell, item or macro dragged onto a
---   tile (out of combat), dragged off to empty it.
+--   as one, the cards' row centred with it: PartyCards' Layout), each
+--   tile on the side of its face button; a spell, item or macro dragged
+--   onto a tile (out of combat), dragged off to empty it. The picked
+--   member's card shows the four buttons with their icons while L1 is
+--   held, and at a tank what its casts go on.
 -- An earlier test put our macros in the L2 bar's face slots: given back
 -- (charDB.partyPad), the macros deleted.
 local IF = ImprovedForever
@@ -24,10 +25,10 @@ local IN = IF.Interface
 local PP = {}
 IN.PartyPad = PP
 
--- (each member's face button, its place in a crossbar bar: 5 left, 6 top,
--- 7 right, 8 bottom; party 1 Square, 2 Circle, 3 Triangle, 4 X. Each slot's
--- D-pad direction: 1 left, 2 up, 3 right, 4 down)
-local BUTTON = { 5, 7, 6, 8 }
+-- (each slot's face button, its place in a crossbar bar: 5 left (X), 6 top
+-- (Y), 7 right (B), 8 bottom (A); a member's D-pad direction is the key of
+-- bar place 1 left, 2 up, 3 right, 4 down)
+local BUTTON = { 5, 6, 7, 8 }
 local DIRS = { { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }
 
 -- On (the setting, and you in a party or raid, or a preview up: /if
@@ -41,35 +42,36 @@ local function Mode()
 end
 
 ---------------------------------------------------------------------------
--- The secure buttons: one per member (a macro: the picked slot's cast on
--- it), the layer
+-- The secure buttons: one per slot (a macro: its cast on the picked
+-- member), the layer
 ---------------------------------------------------------------------------
-local picks = {}
+local casts = {}
 for i = 1, 4 do
-    local b = CreateFrame("Button", "ImprovedForeverPartyPick" .. i, UIParent, "SecureActionButtonTemplate")
+    local b = CreateFrame("Button", "ImprovedForeverPartySlot" .. i, UIParent, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyDown", "AnyUp")
     b:SetAttribute("useOnKeyDown", true)
     b:SetAttribute("type", "macro")
     b:Hide()
-    picks[i] = b
+    casts[i] = b
 end
 
 -- (the layer: its LeftButton click is L1's press and release; held, the
--- D-pad bound to it ("pickN" clicks: the slot picked) and the face buttons
--- to the members' buttons (keys and each member's cast of each slot its
--- attributes, Bind), released, cleared. A pick sets each member's macro to
--- its cast of that slot. "held" and "picked" read by the look, PP.Held)
+-- D-pad bound to it ("pickN" clicks: the member picked) and the face
+-- buttons to the slots' buttons (keys and each member's cast of each slot
+-- its attributes, Bind), released, cleared. A pick sets each slot's macro
+-- to its cast on that member. "held" and "picked" (the member) read by the
+-- look, PP.Held)
 local layer = CreateFrame("Button", "ImprovedForeverPartyLayer", UIParent, "SecureHandlerClickTemplate")
 layer:RegisterForClicks("AnyDown", "AnyUp")
-for i = 1, 4 do SecureHandlerSetFrameRef(layer, "member" .. i, picks[i]) end
+for i = 1, 4 do SecureHandlerSetFrameRef(layer, "slot" .. i, casts[i]) end
 layer:SetAttribute("_onclick", [[
     if button == "LeftButton" then
         if down then
             self:SetAttribute("held", true)
             for i = 1, 4 do
-                local member, slot = self:GetAttribute("memberKey" .. i), self:GetAttribute("slotKey" .. i)
-                if member then self:SetBindingClick(true, member, "ImprovedForeverPartyPick" .. i, "LeftButton") end
-                if slot then self:SetBindingClick(true, slot, self, "pick" .. i) end
+                local pick, cast = self:GetAttribute("pickKey" .. i), self:GetAttribute("castKey" .. i)
+                if pick then self:SetBindingClick(true, pick, self, "pick" .. i) end
+                if cast then self:SetBindingClick(true, cast, "ImprovedForeverPartySlot" .. i, "LeftButton") end
             end
         else
             self:SetAttribute("held", false)
@@ -81,7 +83,7 @@ layer:SetAttribute("_onclick", [[
     if not picked then return end
     self:SetAttribute("picked", picked)
     for i = 1, 4 do
-        self:GetFrameRef("member" .. i):SetAttribute("macrotext", self:GetAttribute("text" .. i .. "-" .. picked) or "")
+        self:GetFrameRef("slot" .. i):SetAttribute("macrotext", self:GetAttribute("text" .. picked .. "-" .. i) or "")
     end
 ]])
 -- (the L1 binding's owner: apart from the layer, whose ClearBindings
@@ -115,16 +117,21 @@ function PP.Held()
     return ok and down == true
 end
 
--- A member's face button's glyph (atlas), or nil
+-- A member's D-pad direction's glyph (atlas), or nil
 function PP.Glyph(member)
-    local n = member and BUTTON[member]
-    local key = n and GetBindingKey("GAMEPADACTIONBUTTON" .. n)
+    local key = member and GetBindingKey("GAMEPADACTIONBUTTON" .. member)
     return key and IF.GlyphAtlas(key) or nil
 end
 
--- A slot's D-pad key
+-- A slot's face button's key
 local function SlotKey(i)
-    return GetBindingKey("GAMEPADACTIONBUTTON" .. i)
+    return GetBindingKey("GAMEPADACTIONBUTTON" .. BUTTON[i])
+end
+
+-- Its glyph (atlas), or nil
+function PP.SlotGlyph(slot)
+    local key = SlotKey(slot)
+    return key and IF.GlyphAtlas(key) or nil
 end
 
 ---------------------------------------------------------------------------
@@ -179,35 +186,65 @@ local function CastText(action, on)
     return ""
 end
 
--- The slot picked (kept per character; the layer's while L1 is held)
+-- The member picked, 1 to 4 (kept per character; the layer's while L1 is held)
 local function Picked()
     local picked = layer:GetAttribute("picked")
     if type(picked) == "number" then return picked end
-    return IF.charDB and IF.charDB.partyPicked or 1
+    return IF.charDB and IF.charDB.partyMember or 1
+end
+
+function PP.Member()
+    return Picked()
 end
 
 -- Each member's cast of each slot (the layer's "text<member>-<slot>"), and
--- its macro the picked one's (out of combat; in combat the layer's snippet
--- sets them)
+-- each slot's macro the picked member's (out of combat; in combat the
+-- layer's snippet sets them)
 local function SetMembers()
     local picked = Picked()
     layer:SetAttribute("picked", picked)
-    for i, b in ipairs(picks) do
+    for member = 1, 4 do
         for slot = 1, 4 do
-            layer:SetAttribute("text" .. i .. "-" .. slot, CastText(Slots()[slot], layer:GetAttribute("on" .. i) or ""))
+            layer:SetAttribute("text" .. member .. "-" .. slot,
+                CastText(Slots()[slot], layer:GetAttribute("on" .. member) or ""))
         end
-        b:SetAttribute("macrotext", layer:GetAttribute("text" .. i .. "-" .. picked))
+    end
+    for slot, b in ipairs(casts) do
+        b:SetAttribute("macrotext", layer:GetAttribute("text" .. picked .. "-" .. slot))
     end
 end
 
--- The picked slot out of reach of a member (PartyCards greys its card
--- while L1 is held): true; false in reach; nil when it can't tell (an
--- empty slot, a spell with no range, a secret answer). A tank's: the
--- monster that member is fighting, as its cast goes, else the member; a
--- preview's: you.
 local function Secret(v)
     return type(issecretvalue) == "function" and issecretvalue(v)
 end
+
+-- What a member's casts go on now: its unit, or at a tank the monster it
+-- is fighting (UnitExists, UnitCanAttack, not UnitIsDead: the cast's
+-- own condition) as true second; a preview's: you.
+local function CastUnit(member)
+    local unit = IN.PartyCards.Previewing() and "player" or ("party" .. member)
+    if Mode() == "tank" then
+        local t = unit .. "target"
+        local ok, foe = pcall(function()
+            return UnitExists(t) and UnitCanAttack("player", t) and not UnitIsDead(t)        end)
+        if ok and foe == true then return t, true end
+    end
+    return unit, false
+end
+
+-- A tank's picked member's card: "on <monster>" or "on <member>" before
+-- the cast (a secret name <hidden>); nil elsewhere
+function PP.TargetLine(member)
+    if Mode() ~= "tank" or member ~= Picked() then return nil end
+    local unit = CastUnit(member)
+    local name = UnitName(unit)
+    return "on " .. (name == nil and "?" or Secret(name) and "<hidden>" or name)
+end
+
+-- A slot out of reach of a member (PartyCards dims its button while L1 is
+-- held): true; false in reach; nil when it can't tell (an empty slot, a
+-- spell with no range, a secret answer). A tank's: the monster that
+-- member is fighting, as its cast goes, else the member.
 
 local function RangeOf(action)
     local kind, value = (action or ""):match("^(%a+):(.+)$")
@@ -219,17 +256,10 @@ local function RangeOf(action)
     return kind, tonumber(value)
 end
 
-function PP.OutOfRange(member)
-    local kind, id = RangeOf(Slots()[Picked()])
+function PP.OutOfRange(member, slot)
+    local kind, id = RangeOf(Slots()[slot])
     if not id then return nil end
-    local unit = IN.PartyCards.Previewing() and "player" or ("party" .. member)
-    if Mode() == "tank" then
-        local t = unit .. "target"
-        local ok, foe = pcall(function()
-            return UnitExists(t) and UnitCanAttack("player", t) and not UnitIsDead(t)
-        end)
-        if ok and foe == true then unit = t end
-    end
+    local unit = CastUnit(member)
     local ok, r = pcall(function()
         if kind == "spell" then
             if C_Spell and C_Spell.IsSpellInRange then return C_Spell.IsSpellInRange(id, unit) end
@@ -293,12 +323,6 @@ center:SetSize(1, 1)
 
 local tiles = {}
 
--- (the picked slot's name under its tile at rest: faded out as the
--- diamond opens)
-local label = cluster:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-label:SetWordWrap(false)
-label:SetShadowOffset(1, -1)
-
 -- A slot's name: its spell's, item's or macro's
 local function Name(action)
     local kind, value = (action or ""):match("^(%a+):(.+)$")
@@ -349,24 +373,16 @@ local function Usable(standIn)
     end
 end
 
--- Each tile as the gamepad bar's (GB.Mirror), then ours over it: the
--- picked one's selected border and gold, the others' icons greyed
+-- Each tile as the gamepad bar's (GB.Mirror)
 local function Mirror()
-    local picked = Picked()
     for i, b in ipairs(tiles) do
         local standIn = standIns[i]
         if standIn then Usable(standIn) end
         GB.Mirror(b, standIn)
-        local on = i == picked
-        if on then GB.SetBorder(b, GB.SLOT.selected) end
-        b.lit:SetShown(on)
-        if not on then b.icon:SetDesaturated(true) end
     end
 end
 
 local function Render()
-    local picked = Picked()
-    label:SetText(Name(Slots()[picked]) or "")
     for i, b in ipairs(tiles) do
         standIns[i] = Slots()[i] and StandIn(Slots()[i]) or nil
         local key = SlotKey(i)
@@ -414,26 +430,19 @@ function PP.SetSlot(i, action)
     Render()
 end
 
--- A slot's press: L1's glyph + the D-pad direction's, its name ("Left")
-local SLOT_NAMES = { "Left", "Up", "Right", "Down" }
+-- A slot's icon (a texture), or nil
+function PP.SlotIcon(i)
+    return Icon(Slots()[i])
+end
+
+-- A slot's press: L1's glyph + the face button's
 function PP.SlotText(i, size)
-    local key = SlotKey(i) or ({ "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN" })[i]
-    return IF.GlyphText(L1Key(), size) .. " + " .. IF.GlyphText(key, size) .. " " .. SLOT_NAMES[i]
+    local key = SlotKey(i) or ({ "PAD3", "PAD4", "PAD2", "PAD1" })[i]
+    return IF.GlyphText(L1Key(), size) .. " + " .. IF.GlyphText(key, size)
 end
 
 for i, dir in ipairs(DIRS) do
     local b = GB.Tile(center, center, D, dir)
-    -- (picked: the game's selected border (Mirror), the diamond lit gold
-    -- over the icon, as the gamepad bar's toggled slot; the others' icons
-    -- greyed)
-    b.lit = b:CreateTexture(nil, "ARTWORK", nil, 1)
-    b.lit:SetPoint("CENTER")
-    b.lit:SetSize(Width() * 0.94, Width() * 0.94)
-    b.lit:SetColorTexture(1, 0.75, 0.25, 0.3)
-    b.lit:SetBlendMode("ADD")
-    b.lit:AddMaskTexture(b.mask)
-    b.lit:Hide()
-
     b:SetScript("OnEnter", function(self)
         local kind, value = (Slots()[i] or ""):match("^(%a+):(.+)$")
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -446,12 +455,13 @@ for i, dir in ipairs(DIRS) do
         else
             GameTooltip:SetText("Party spell " .. i)
             GameTooltip:AddLine("Drag a spell, item or macro here, or set it in the Immersion tab "
-                .. "(Party spells). L1 + this direction picks it; then L1 + a face button casts it on that "
-                .. "party member, your target left as it is.", 1, 1, 1, true)
+                .. "(Party spells). L1 + this face button casts it on the picked party member, "
+                .. "your target left as it is; L1 + the D-pad picks the member.", 1, 1, 1, true)
         end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:EnableMouse(true)
     b:RegisterForDrag("LeftButton")
     b:SetScript("OnReceiveDrag", function() Drop(i) end)
     b:SetScript("OnMouseUp", function()
@@ -461,20 +471,8 @@ for i, dir in ipairs(DIRS) do
     tiles[i] = b
 end
 
--- (at rest only the picked tile shows, in the left tile's place (next to
--- the cards); the whole diamond while L1 is held, a spell book or our
--- settings are open or something is on the cursor (to set the slots): the
--- others eased in, the picked one sliding to its own place; held, grown
--- too. The cards do theirs, PartyCards.lua)
-local function Full()
-    if PP.Held() or GetCursorInfo() then return true end
-    for _, name in ipairs({ "SpellBookFrame", "PlayerSpellsFrame" }) do
-        local frame = _G[name]
-        if frame and frame:IsShown() then return true end
-    end
-    return IF.Menu ~= nil and IF.Menu.IsOpen ~= nil and IF.Menu.IsOpen() == true
-end
-
+-- (the whole diamond always shown; grown while L1 is held. The cards do
+-- theirs, PartyCards.lua)
 local function Ease(f)
     return f * f * (3 - 2 * f)
 end
@@ -484,18 +482,18 @@ local function Toward(now, want, step)
 end
 
 local MIRROR_EVERY = 0.05      -- (as the gamepad bar's)
-local grow, open, placed, since = 0, nil, nil, 0
+local grow, since = 0, 0
 
--- (sized: the cluster, its middle,
--- the label, the picked tile's light; its tiles placed again)
+-- (sized: the cluster, its middle; its tiles each at its side)
 local function Resize()
     local extent = Extent()
     cluster:SetSize(2 * extent, 2 * extent)
     center:ClearAllPoints()
     center:SetPoint("CENTER", cluster, "LEFT", extent, 0)
-    label:SetWidth(2 * extent)
-    for _, b in ipairs(tiles) do b.lit:SetSize(Width() * 0.94, Width() * 0.94) end
-    placed = nil
+    for i, b in ipairs(tiles) do
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", center, "CENTER", DIRS[i][1] * Spread(), DIRS[i][2] * Spread())
+    end
 end
 Resize()
 IN.Script(cluster, "OnUpdate", "PartyPad cluster", function(_, elapsed)
@@ -509,27 +507,6 @@ IN.Script(cluster, "OnUpdate", "PartyPad cluster", function(_, elapsed)
     if grow ~= want then
         grow = Toward(grow, want, step)
         center:SetScale(1 + (HELD_GROW - 1) * Ease(grow))
-    end
-    local picked = Picked()
-    want = Full() and 1 or 0
-    if open == want and placed == picked then return end
-    open, placed = Toward(open or want, want, step), picked
-    local e = Ease(open)
-    local rx, ry = DIRS[1][1], DIRS[1][2]
-    label:SetAlpha(1 - e)
-    for i, b in ipairs(tiles) do
-        local dx, dy = DIRS[i][1], DIRS[i][2]
-        local mine = i == picked
-        local f = mine and e or 1
-        b:ClearAllPoints()
-        b:SetPoint("CENTER", center, "CENTER", (rx + (dx - rx) * f) * Spread(), (ry + (dy - ry) * f) * Spread())
-        b:SetAlpha(mine and 1 or e)
-        if mine then
-            label:ClearAllPoints()
-            label:SetPoint("TOP", b, "CENTER", 0, -Width() / 2 - 2)
-        end
-        local on = mine or open == 1
-        if b:IsMouseEnabled() ~= on then b:EnableMouse(on) end
     end
 end)
 
@@ -553,8 +530,8 @@ end
 
 local function Keys()
     for i = 1, 4 do
-        layer:SetAttribute("memberKey" .. i, GetBindingKey("GAMEPADACTIONBUTTON" .. BUTTON[i]))
-        layer:SetAttribute("slotKey" .. i, SlotKey(i))
+        layer:SetAttribute("pickKey" .. i, GetBindingKey("GAMEPADACTIONBUTTON" .. i))
+        layer:SetAttribute("castKey" .. i, SlotKey(i))
     end
 end
 
@@ -612,6 +589,7 @@ function PP.Apply()
         return
     end
     pending = nil
+    IF.charDB.partyPicked = nil   -- (the old slot pick)
     GiveBack()
     local mode = Mode()
     Bind(mode ~= nil and IF.Binds.InGame(), mode, true)
@@ -624,10 +602,10 @@ end
 -- release missed) cleared)
 IN.Watcher("party pad", 0.1, function()
     if not IF.charDB then return end
-    -- (a slot picked (the layer's snippet, in combat too): kept, shown)
+    -- (a member picked (the layer's snippet, in combat too): kept, shown)
     local picked = layer:GetAttribute("picked")
-    if type(picked) == "number" and picked ~= IF.charDB.partyPicked then
-        IF.charDB.partyPicked = picked
+    if type(picked) == "number" and picked ~= IF.charDB.partyMember then
+        IF.charDB.partyMember = picked
         Render()
     end
     if IF.InCombat() then return end
@@ -669,7 +647,7 @@ function PP.Probe()
                 tostring(Action(boundKey or L1Key()))),
         }
         for i = 1, 4 do
-            local pick, cast = layer:GetAttribute("memberKey" .. i), layer:GetAttribute("slotKey" .. i)
+            local pick, cast = layer:GetAttribute("pickKey" .. i), layer:GetAttribute("castKey" .. i)
             parts[#parts + 1] = ("%s->%s %s->%s"):format(tostring(pick), tostring(pick and Action(pick)),
                 tostring(cast), tostring(cast and Action(cast)))
         end
