@@ -1,10 +1,11 @@
--- The configuration panel, in the auction window's look (Window.lua): one
--- tab per module loaded down the window's right (the right stick tilted up
--- / down), the tab's page inside: a module's settings as
--- form fields (SettingsPage.lua: its sections down the left, their fields
--- in the middle, the focused one's choices on the right), or a page of its
--- own (the wheel editor, the controller drawing).
--- The legend under the window shows what the pad does there. While it is
+-- The configuration panel, laid out as Forever's own options window (920 x
+-- 724, centred): the modules down the left as heads with their categories
+-- under them (the right stick up / down steps through the list, L1 / R1 jump
+-- to the next module), the module's page in the container beside it: its
+-- settings as flat rows (SettingsPage.lua), or a page of its own (the wheel
+-- editor, the controller drawing), scaled down when it needs more room than
+-- the container has (page.minWidth / page.minHeight).
+-- The pad's hints sit in the band under the list, left of "Close". While it is
 -- open the pad is bound to hidden buttons of ours, out of combat only, and
 -- released when it closes (or combat starts).
 -- A window the game's frame manager shows while it is open gets the pad:
@@ -22,13 +23,16 @@ local UI = IF.UI
 local menu = {}
 IF.Menu = menu
 
--- The window; the stage inside it (what a page lays itself out on: a page
--- built on menu.body draws on menu.body:GetParent()), the body in its
--- middle (BODY_W x BODY_H: the pages' own layouts are made for it)
-local W, H = 1010, 620
-local BODY_W, BODY_H = 964, 424
+-- The window (Forever's SettingsPanel size), the module list down its left,
+-- the container beside it (665 x 602: what a page lays itself out on; a page
+-- built on a body draws on body:GetParent())
+local W, H = 920, 724
+local LIST_W, LIST_ROW = 199, 22
+local CONT_W, CONT_H = 665, 602
 local STICK_ON, STICK_OFF = 0.6, 0.3
 local STEP_DELAY, STEP_EVERY = 0.35, 0.2
+local HINT_GAP = 14
+local HINT_ROOM = W - 18 - (96 + 16 + 16)   -- the band under the list: left of "Close"
 
 ---------------------------------------------------------------------------
 -- The tabs: menu.AddTab{ key, label, icon, order, page }. A page: Build(body),
@@ -131,14 +135,76 @@ local function CurrentPage()
     return def and def.page
 end
 
--- A tab's page, built the first time it shows
+-- A tab's page, built the first time it shows, on a stage of its own: the
+-- container's size, or bigger and scaled down when the page declares it needs
+-- more room (page.minWidth / minHeight)
+menu.stages, menu.scales = {}, {}
 local function PageOf(def)
     local page = def and def.page
     if page and not built[def.key] then
         built[def.key] = true
-        page:Build(menu.body)
+        local scale = math.min(1, CONT_W / (page.minWidth or CONT_W), CONT_H / (page.minHeight or CONT_H))
+        local s = K.NewFrame("Frame", nil, menu.stage)
+        s:SetPoint("TOPLEFT", menu.stage, "TOPLEFT", 0, 0)
+        s:SetScale(scale)
+        s:SetSize(CONT_W / scale, CONT_H / scale)
+        menu.stages[def.key], menu.scales[def.key] = s, scale
+        local body = K.NewFrame("Frame", nil, s)
+        body:SetAllPoints(s)
+        body:SetSize(CONT_W / scale, CONT_H / scale)
+        page:Build(body)
     end
     return page
+end
+
+-- The module list: a head per tab, the categories of a settings page under
+-- it (page:Nodes()); a page of its own is a selectable head without them
+function menu.Entries()
+    local out = {}
+    for _, def in ipairs(menu.TABS) do
+        out[#out + 1] = { tab = def.key, label = def.label, head = true, pick = not def.page.Nodes }
+        if def.page.Nodes then
+            for i, node in ipairs(def.page:Nodes()) do
+                out[#out + 1] = { tab = def.key, node = i, label = node.label, pick = true }
+            end
+        end
+    end
+    return out
+end
+
+local function Chosen(e)
+    local def = CurrentTab()
+    if e.tab ~= def.key then return false end
+    if e.head then return def.page.Nodes == nil end
+    return def.page:Node() == e.node
+end
+
+-- A head of a settings module opens its first category
+function menu.Select(e)
+    menu.SetTab(e.tab)
+    local page = CurrentPage()
+    if page.SetNode then page:SetNode(e.node or 1) end
+    menu.Render()
+end
+
+-- The right stick: the next / previous category or own page (wrapping)
+function menu.StepEntry(dir)
+    local picks, at = {}, 1
+    for _, e in ipairs(menu.Entries()) do
+        if e.pick then
+            picks[#picks + 1] = e
+            if Chosen(e) then at = #picks end
+        end
+    end
+    menu.Select(picks[(at - 1 + dir) % #picks + 1])
+end
+
+-- L1 / R1: the next / previous module, on its first category
+function menu.JumpModule(dir)
+    menu.StepTab(dir)
+    local page = CurrentPage()
+    if page.SetNode then page:SetNode(1) end
+    menu.Render()
 end
 
 local function Build()
@@ -147,9 +213,9 @@ local function Build()
     -- Above every other window (chat, the gamepad bars...), so nothing
     -- shows through the panel's text
     f:SetFrameStrata("FULLSCREEN_DIALOG")
-    -- Where it sits: as the game's own panels (and the Wiki), along the
-    -- top beside the open windows, again as they come and go (Focus.lua)
-    IF.Focus.Dock(f)
+    -- Centred as Forever's options window, the one window of ours not docked
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     -- (its own focus glow, as the game's windows: it has the pad while up)
     IF.Focus.Glow(f, true)
     f.onClose = function() menu.Close() end
@@ -160,24 +226,57 @@ local function Build()
         onChange = function(focus) menu.HavePad(focus == "ours") end,
     })
 
-    -- The stage: the window under its title; the body in its middle
+    -- (Forever's SettingsPanel layout: the inner frame's art, the list, the container)
+    local inner = f:CreateTexture(nil, "BACKGROUND", nil, -5)
+    if IF.HasAtlas("Options_InnerFrame") then
+        inner:SetAtlas("Options_InnerFrame", true)
+        inner:SetPoint("TOPLEFT", 17, -64)
+    end
+    local list = K.NewFrame("Frame", nil, f)
+    list:SetSize(LIST_W, CONT_H)
+    list:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -76)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel", function(_, delta)
+        menu.listTop = (menu.listTop or 1) - delta
+        menu.Render()
+    end)
+    menu.rows = {}
+    for i = 1, math.floor(CONT_H / LIST_ROW) do
+        local r = K.NewFrame("Button", nil, list)
+        r:SetSize(LIST_W, LIST_ROW)
+        r:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * LIST_ROW)
+        if IF.HasAtlas("Options_List_Hover") then r:SetHighlightAtlas("Options_List_Hover") end
+        r.active = r:CreateTexture(nil, "BACKGROUND")
+        if IF.HasAtlas("Options_List_Active") then r.active:SetAtlas("Options_List_Active") end
+        r.active:SetAllPoints()
+        r.text = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        r.text:SetPoint("LEFT", 4, 0)
+        r.text:SetPoint("RIGHT", -4, 0)
+        r.text:SetJustifyH("LEFT")
+        r.text:SetWordWrap(false)
+        r:SetScript("OnClick", function(self) if self.entry then menu.Select(self.entry) end end)
+        menu.rows[i] = r
+    end
     local stage = K.NewFrame("Frame", nil, f)
-    stage:SetPoint("TOPLEFT", 6, -24)
-    stage:SetPoint("BOTTOMRIGHT", -6, 6)
+    stage:SetSize(CONT_W, CONT_H)
+    stage:SetPoint("TOPLEFT", list, "TOPRIGHT", 16, 0)
     menu.stage = stage
-    menu.body = K.NewFrame("Frame", nil, stage)
-    menu.body:SetPoint("CENTER", stage, "CENTER", 0, 0)
-    menu.body:SetSize(BODY_W, BODY_H)
 
-    f.tabs = UI.SideTabs(f, function(key) menu.SetTab(key) end)
+    -- "Close" (the only button: a change applies as it is made)
+    local closed, close = pcall(K.NewFrame, "Button", nil, f, "UIPanelButtonTemplate")
+    if not (closed and close) then close = K.NewFrame("Button", nil, f) end
+    close:SetSize(96, 22)
+    close:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
+    close:SetText("Close")
+    close:SetScript("OnClick", function() menu.Close() end)
+    f.closeButton = close
 
-    -- Under the window: a short message, then the pad's hints (each a
-    -- button: a click presses it)
-    f.legend = UI.Legend(f)
-    -- (the message on a dark plate under the legend: over the window's bottom edge
-    -- it was grey on the border and the world, hard to read)
+    -- Under the list, left of "Close": the pad's hints (each a button: a
+    -- click presses it), in the look of Forever's own legend; the message
+    -- on a dark plate over the container's bottom edge
     f.toastBox = K.NewFrame("Frame", nil, f, "BackdropTemplate")
-    f.toastBox:SetPoint("TOP", f.legend, "BOTTOM", 0, -4)
+    f.toastBox:SetPoint("BOTTOM", stage, "BOTTOM", 0, 8)
+    f.toastBox:SetFrameLevel(f:GetFrameLevel() + 30)
     f.toastBox:SetHeight(28)
     f.toastBox:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -189,15 +288,15 @@ local function Build()
     f.toast = K.ChatText(f.toastBox, 14, KC.grey)
     f.toast:SetPoint("CENTER", f.toastBox, "CENTER", 0, 0)
     f.toast:SetJustifyH("CENTER")
-    f.hintRow = K.NewFrame("Frame", nil, f.legend)
-    f.hintRow:SetSize(1, 30)
-    f.hintRow:SetPoint("CENTER", f.legend, "CENTER", 0, 0)
+    f.hintRow = K.NewFrame("Frame", nil, f)
+    f.hintRow:SetSize(1, 24)
+    f.hintRow:SetPoint("LEFT", f, "BOTTOMLEFT", 18, 27)
     f.hints = {}
 
     f:SetScript("OnUpdate", function(_, elapsed) menu.OnUpdate(elapsed) end)
     -- The panel takes both sticks while it is open (the camera and the
     -- character stay still): a page may point with one (the wheel editor),
-    -- else the right one moves through the tabs, the left one the page's lists
+    -- else the right one moves through the module list, the left one the page's lists
     if f.EnableGamePadStick then
         f:EnableGamePadStick(true)
         f:SetScript("OnGamePadStick", function(_, stick, x, y, len)
@@ -237,45 +336,87 @@ function menu.StepTab(delta)
     menu.SetTab(menu.TABS[(index - 1 + delta) % #menu.TABS + 1].key)
 end
 
+-- The module list: the chosen entry kept in view when it changes, the wheel scrolls it
+local function RenderList()
+    local entries, rows = menu.Entries(), menu.rows
+    local n, chosen = #rows, nil
+    for i, e in ipairs(entries) do
+        if Chosen(e) then chosen = i end
+    end
+    local top = menu.listTop or 1
+    if chosen and chosen ~= menu.listChosen then
+        menu.listChosen = chosen
+        if chosen < top or chosen >= top + n then top = chosen - math.floor(n / 2) end
+    end
+    top = math.max(1, math.min(top, #entries - n + 1))
+    menu.listTop = top
+    for i, r in ipairs(rows) do
+        local e = entries[top + i - 1]
+        r.entry = e
+        r:SetShown(e ~= nil)
+        if e then
+            local on = top + i - 1 == chosen
+            r.text:SetText(e.label)
+            r.text:SetFontObject(e.head and "GameFontHighlightMedium" or on and "GameFontHighlight" or "GameFontNormal")
+            r.text:ClearAllPoints()
+            r.text:SetPoint("LEFT", e.head and 6 or 16, 0)
+            r.text:SetPoint("RIGHT", -4, 0)
+            r.active:SetShown(on)
+        end
+    end
+end
+
 function menu.Render()
     if not menu.IsOpen() then return end
     local f = frame
     local def = CurrentTab()
     f:SetTitle(IF.TITLE .. ": " .. def.label)
-    f.tabs:Render(menu.TABS, def.key)
+    RenderList()
     local page = CurrentPage()
     page:Render()
 
-    -- The legend: the page's buttons, then the tabs'
+    -- The legend: the page's buttons, then L1 / R1 for the modules unless the page uses them
     local hints = page:Help() or {}
+    local shoulders = false
+    for _, hint in ipairs(hints) do
+        for _, key in ipairs(hint.keys or {}) do
+            if key == "LB" or key == "RB" then shoulders = true end
+        end
+    end
+    if not shoulders then
+        hints = { unpack(hints) }
+        hints[#hints + 1] = K.H({ "LB", "RB" }, "Module")
+    end
     if menu.armed then hints = { K.H({ "A" }, "Confirm", "A"), K.H({ "B" }, "Cancel", "B") } end
     if IF.Recorder and IF.Recorder.IsActive() then hints = IF.Recorder.Hints() end
     -- (with the mouse: none on a page whose presses all have a click, as
     -- the game's mouse windows have none)
     local mouseless = not IF.Input.Pad() and page.mouseLegend == false
-    f.legend:SetShown(not (mouseless or menu.Behind()))
+    f.hintRow:SetShown(not (mouseless or menu.Behind()))
     if mouseless then hints = {} end
     local x = 0
     for i, hint in ipairs(hints) do
         local h = f.hints[i]
         if not h then
-            h = K.Hint(f.hintRow, menu.Press, { glyph = 26, font = 12, color = KC.title })
+            h = K.Hint(f.hintRow, menu.Press, { glyph = 22, fontObject = "GameFontNormal" })
             f.hints[i] = h
         end
         h:Set(hint)
         h:ClearAllPoints()
         h:SetPoint("LEFT", f.hintRow, "LEFT", x, 0)
-        x = x + h:GetWidth() + 16
+        x = x + h:GetWidth() + HINT_GAP
     end
     for i = #hints + 1, #f.hints do f.hints[i]:Hide() end
-    local rowW = math.max(1, x - 16)
-    -- (the row as wide as its hints: it is centred on the legend, and they start at its left)
-    f.hintRow:SetWidth(rowW)
-    f.legend:SetWidth(math.max(500, rowW + 40))
+    -- (a long legend shrinks to fit the band: as wide as the window less "Close", 18 in from the left)
+    local width = math.max(1, x - HINT_GAP)
+    local scale = math.min(1, HINT_ROOM / width)
+    f.hintRow:SetScale(scale)
+    f.hintRow:ClearAllPoints()
+    f.hintRow:SetPoint("LEFT", f, "BOTTOMLEFT", 18 / scale, 27 / scale)
+    f.hintRow:SetWidth(width)
 
-    -- (a page showing the message itself, ShowsToast: none over the legend)
+    -- (a page showing the message itself, ShowsToast: none over the container)
     local text, color = "", KC.grey
-    local page = CurrentPage()
     if menu.toast and not (page and page.ShowsToast) then text, color = menu.toast.text, menu.toast.color end
     f.toast:SetText(text)
     f.toast:SetTextColor(unpack(color))
@@ -330,7 +471,8 @@ function menu.Press(name)
         if name ~= "A" then menu.Disarm() end
     end
     if page:Press(name) then return end
-    -- (the tabs are the right stick's: L1 / R1 change nothing here)
+    -- (a page that leaves L1 / R1 alone: the next / previous module)
+    if name == "LB" or name == "RB" then return menu.JumpModule(name == "LB" and -1 or 1) end
     if name == "B" then menu.Close() end
 end
 
@@ -419,7 +561,7 @@ function menu.HavePad(on)
 end
 
 -- The sticks, as the auction window reads them: the right one tilted up /
--- down steps through the tabs (once a tilt), the left one up / down the
+-- down steps through the module list (once a tilt), the left one up / down the
 -- page's list (repeating while held)
 local rightHeld, leftNext, sideHeld = false, nil, false
 local function Sticks(now)
@@ -428,7 +570,7 @@ local function Sticks(now)
     if page and page.TakesRightStick and page:TakesRightStick() then ry = 0 end
     if not rightHeld and math.abs(ry) > STICK_ON then
         rightHeld = true
-        menu.StepTab(ry > 0 and -1 or 1)
+        menu.StepEntry(ry > 0 and -1 or 1)
     elseif rightHeld and math.abs(ry) < STICK_OFF then
         rightHeld = false
     end

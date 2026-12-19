@@ -132,6 +132,11 @@ end
 ---------------------------------------------------------------------------
 -- Building
 ---------------------------------------------------------------------------
+-- The room it needs (Menu.lua scales it down into a smaller container): the list, the wheel at ZONE_SCALE,
+-- the picker's 340 and the margins; the list's 17 rows and the button under it
+W.minWidth = 8 + SIDE_W + 6 + math.ceil(540 * ZONE_SCALE) + 6 + 340 + 8
+W.minHeight = 590
+
 function W:Build(parent)
     -- The whole screen, as the R3 wheel (the panel's frame, not its body)
     local stage = parent:GetParent() or parent
@@ -920,7 +925,7 @@ function W:Help()
     local wheel = self:Current()
     if self.settings and self.zone == nil then
         return { H({ "LS" }, "Wheel"), H({ "DPAD_LR" }, "Size", "RIGHT"), H({ "BACK" }, "Wheel", "TOUCH"),
-            H({ "RS" }, "Tab"), H({ "B" }, "Back", "B") }
+            H({ "RS" }, "List"), H({ "B" }, "Back", "B") }
     end
     if self.zone == "rename" then
         local hints = { H({ "DPAD_LR" }, self.typing == "phrase" and "Phrase" or "Name", "RIGHT") }
@@ -952,7 +957,7 @@ function W:Help()
         hints[#hints + 1] = H({ "X" }, wheel.id and (hideVerb .. " / Hold to Delete") or hideVerb, "X")
     end
     hints[#hints + 1] = H({ "BACK" }, "Settings", "TOUCH")
-    hints[#hints + 1] = H({ "RS" }, "Tab")
+    hints[#hints + 1] = H({ "RS" }, "List")
     hints[#hints + 1] = H({ "B" }, "Close", "B")
     return hints
 end

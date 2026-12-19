@@ -138,7 +138,7 @@ function P:Help()
     local hints = { H({ "DPAD_UD" }, "Move"), H({ "LB", "RB" }, "Addon") }
     local verb = Verb(self:Entry())
     if verb then hints[#hints + 1] = H({ "A" }, verb, "A") end
-    hints[#hints + 1] = H({ "RS" }, "Tab")
+    hints[#hints + 1] = H({ "RS" }, "List")
     hints[#hints + 1] = H({ "B" }, "Close", "B")
     return hints
 end

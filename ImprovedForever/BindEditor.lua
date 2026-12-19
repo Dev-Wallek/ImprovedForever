@@ -608,6 +608,9 @@ function P:ClearKey(spec)
     menu.Render()
 end
 
+-- The room it needs (Menu.lua scales it down into a smaller container): its list, the drawing, the margins
+P.minWidth, P.minHeight = 8 + LIST_W + 10 + ART_W + 8, 590
+
 function P:Build(parent)
     local stage = parent:GetParent() or parent
     local f = K.NewFrame("Frame", nil, stage)
@@ -1470,7 +1473,7 @@ function P:Help()
         hints[#hints + 1] = H({ "Y" }, Region() and ("Clear / Hold to " .. (touch.IsOff(Region()) and "Turn On" or "Turn Off"))
             or "Unbind / Hold to Reset", "Y")
     end
-    hints[#hints + 1] = H({ "RS" }, "Tab")
+    hints[#hints + 1] = H({ "RS" }, "List")
     hints[#hints + 1] = H({ "B" }, "Close", "B")
     return hints
 end

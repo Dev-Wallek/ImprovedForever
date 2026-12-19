@@ -1,12 +1,14 @@
--- A module's settings as a form, laid out as the auction window's Buy page
--- (Window.lua): the categories down the left (the left stick up / down, or
--- L2 / R2), the category's fields in the middle as rows (the D-pad up /
--- down), each with its control on the right: a toggle, a dropdown, a
--- slider, a button, a press to record. Left / right change a field in
--- place; Cross flips a toggle, opens a dropdown (its list under it: the
--- D-pad moves, Cross picks, Circle closes), runs a button, records a
--- press. Under the rows, what the focused field does. Square records another
--- press for a field that runs on one (Recorder.lua).
+-- A module's settings as a form, laid out as Forever's options window: the
+-- categories are the config panel's module list (page:Nodes() / SetNode();
+-- a page a window of the module's own shows, tab.hosted, has a list of its
+-- own down the left), the category's title and "Defaults" over its fields as
+-- flat rows (the D-pad up / down), each with its control on the right: a
+-- toggle, a dropdown, a slider, a button, a key field to record. Left / right
+-- change a field in place; Cross flips a toggle, opens a dropdown (its list
+-- under it: the D-pad moves, Cross picks, Circle closes), runs a button,
+-- records a press. What the focused field does shows in the game's tooltip
+-- beside it. Square records another press for a field that runs on one
+-- (Recorder.lua).
 local _, IF = ...
 
 local K = IF.ConfigKit
@@ -16,9 +18,10 @@ local menu = IF.Menu
 local B = IF.Binds
 
 local SIDE_W = 200
-local ROW_H, ROW_GAP = 50, 4          -- a row's least height (it grows with its description)
-local LINE_TOP, ROW_PAD = 29, 10     -- the description's top in a row, the room under it
+local ROW_H, ROW_GAP = 36, 0          -- a row: its tallest control and a line of text, plus 8
+local HEADER_H = 56                   -- the category's title and its divider
 local CONTROL_W = 280
+local KEY_W = 160                     -- a key field's width (Forever's Keybindings)
 local HEAD_H = 30                     -- a section's title over its fields
 local DROP_ROWS, DROP_ROW_H = 12, 20
 
@@ -26,6 +29,13 @@ local DROP_ROWS, DROP_ROW_H = 12, 20
 local function Resolve(v)
     if type(v) == "function" then return v() end
     return v
+end
+
+-- A colour of the game's (Forever's constants, read as it draws), ours where the client has none
+local function Tone(name, fallback)
+    local c = _G[name]
+    if type(c) == "table" and c.GetRGB then return c:GetRGB() end
+    return unpack(fallback)
 end
 
 -- The reset icon (a circular arrow: the game's refresh button's art), dimmed when there is nothing to reset
@@ -254,21 +264,19 @@ local function Slider(parent, width, onChange)
 end
 
 ---------------------------------------------------------------------------
--- A field's row: a dark card (its name, a line under it), its control on
--- the right. onClick(slot): clicked; onStep(slot, dir): a step button;
+-- A field's row: flat (a white wash while the mouse or the pad is on it), its
+-- name, its control on the right (r.line: a line under the name, for a row
+-- that gives one). onClick(slot): clicked; onStep(slot, dir): a step button;
 -- onSlide(slot, value): its slider moved with the mouse
 ---------------------------------------------------------------------------
 local function FieldRow(parent, width, onClick, onStep, onSlide)
-    -- (the dark inset panels' look: the item card's art stretches badly
-    -- this wide)
-    local r = K.NewFrame("Button", nil, parent, "BackdropTemplate")
+    local r = K.NewFrame("Button", nil, parent)
     r:SetSize(width, ROW_H)
-    r:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    r:SetBackdropColor(0.03, 0.02, 0.01, 0.55)
-    r:SetBackdropBorderColor(0.45, 0.38, 0.25, 0.8)
+    r.hover = K.Solid(r, { 1, 1, 1 }, 0.1, "BACKGROUND")
+    r.hover:SetAllPoints()
+    r.hover:Hide()
+    r:HookScript("OnEnter", function() r.hover:Show() end)
+    r:HookScript("OnLeave", function() r.hover:SetShown(r.pad == true) end)
     r.focus = UI.FocusStroke(r)
     r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     r.name:SetPoint("TOPLEFT", 14, -9)
@@ -327,6 +335,14 @@ local function FieldRow(parent, width, onClick, onStep, onSlide)
     c.text:SetPoint("RIGHT", -10, 0)
     c.text:SetWordWrap(false)
     r.control = c
+    -- (a press to record: Forever's key field, our box where the client has none)
+    r.key = Native("Button", r, "KeyBindingFrameBindingButtonTemplate")
+    if r.key then
+        r.key:SetSize(KEY_W, 22)
+        r.key:SetPoint("RIGHT", -12, 0)
+        r.key:EnableMouse(false)
+        r.key:Hide()
+    end
     -- (a right-click: the field's second press, Square's or Triangle's)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", function(self, button) if self.slot then onClick(self.slot, button) end end)
@@ -338,8 +354,11 @@ local function FieldRow(parent, width, onClick, onStep, onSlide)
         r.drop:SetShown(kind == "dropdown")
         r.slider:SetShown(kind == "slider")
         if kind ~= "slider" then r.reset:Hide() end
-        c:SetShown((kind == "button" or kind == "binding") or (kind == "info" and item.text and item.text() ~= ""))
-        self.anchor = c
+        local keyField = kind == "binding" and r.key
+        if r.key then r.key:SetShown(keyField and true or false) end
+        c:SetShown(kind == "button" or (kind == "binding" and not keyField)
+            or (kind == "info" and item.text and item.text() ~= ""))
+        self.anchor = keyField or c
         if kind == "toggle" then
             r.check:SetChecked(item.value() == "on")
             if disabled then r.check:Disable() else r.check:Enable() end
@@ -384,9 +403,16 @@ local function FieldRow(parent, width, onClick, onStep, onSlide)
             -- (with the mouse its keyboard / mouse press, when it takes one)
             local def = B.Get(item.bindId)
             local keyed = (not IF.Input.Pad() or not IF.Input.PadEnabled()) and B.TakesKey(def)
-            c.text:SetText(IF.Recorder.IsActive() and on and "Press a button..."
+            local recording = IF.Recorder.IsActive() and on
+            local text = recording and "Press a button..."
                 or keyed and B.KeyText(B.KeyBind(def))
-                or (item.keyText and item.keyText(16) or B.Text(item.binding(), 16)))
+                or (item.keyText and item.keyText(16) or B.Text(item.binding(), 16))
+            c.text:SetText(text)
+            if r.key then
+                r.key:SetText(text)
+                r.key.SelectedHighlight:SetShown(recording and true or false)
+                r.key:SetEnabled(not disabled)
+            end
         else
             c.box:SetColors(nil, nil, nil, nil)
             c.text:SetJustifyH("RIGHT")
@@ -575,32 +601,48 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         f:Hide()
         self.frame = f
 
-        -- Left: the categories
-        f.side = UI.SideList(f, SIDE_W, 17, function(i)
-            if tab.tree then
-                local node = G:Nodes()[i]
-                if node then G:SetGroup(node.group, node.section) end
-            else
-                G:SetGroup(i)
-            end
-            menu.Render()
-        end)
-        f.side:SetPoint("TOPLEFT", 8, -8)
-        f.side:SetPoint("BOTTOMLEFT", 8, 8)
-
-        -- Middle: the category's name over its fields
-        f.status = K.ChatText(f, 11, KC.help)
-        f.status:SetPoint("TOPLEFT", f.side, "TOPRIGHT", 14, -4)
-        f.status:SetPoint("RIGHT", f, "RIGHT", -12, 0)
-        f.status:SetJustifyH("LEFT")
         f.list = K.NewFrame("Frame", nil, f)
-        f.list:SetPoint("TOPLEFT", f.side, "TOPRIGHT", 10, -22)
-        f.list:SetPoint("RIGHT", f, "RIGHT", -8, 0)
-        f.list:SetPoint("BOTTOM", f, "BOTTOM", 0, 14)
-        f.measure = K.ChatText(f, 11, KC.grey)
-        f.measure:SetWordWrap(true)
-        f.measure:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-        f.measure:SetAlpha(0)
+        if tab.hosted then
+            -- Left: the categories (a window of the module's own has no module list)
+            f.side = UI.SideList(f, SIDE_W, 17, function(i)
+                if tab.tree then
+                    local node = G:Nodes()[i]
+                    if node then G:SetGroup(node.group, node.section) end
+                else
+                    G:SetGroup(i)
+                end
+                menu.Render()
+            end)
+            f.side:SetPoint("TOPLEFT", 8, -8)
+            f.side:SetPoint("BOTTOMLEFT", 8, 8)
+            -- Middle: the category's name over its fields
+            f.status = K.ChatText(f, 11, KC.help)
+            f.status:SetPoint("TOPLEFT", f.side, "TOPRIGHT", 14, -4)
+            f.status:SetPoint("RIGHT", f, "RIGHT", -12, 0)
+            f.status:SetJustifyH("LEFT")
+            f.list:SetPoint("TOPLEFT", f.side, "TOPRIGHT", 10, -22)
+            f.list:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+            f.list:SetPoint("BOTTOM", f, "BOTTOM", 0, 14)
+        else
+            -- The category's title, a divider, "Defaults" (Forever's SettingsList header), the fields under it
+            f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightHuge")
+            f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 7, -22)
+            f.divider = f:CreateTexture(nil, "ARTWORK")
+            if IF.HasAtlas("Options_HorizontalDivider") then f.divider:SetAtlas("Options_HorizontalDivider", true) end
+            f.divider:SetPoint("TOP", f, "TOP", 0, -50)
+            f.defaults = Native("Button", f, "UIPanelButtonTemplate") or K.NewFrame("Button", nil, f)
+            f.defaults:SetSize(96, 22)
+            f.defaults:SetPoint("TOPRIGHT", f, "TOPRIGHT", -36, -16)
+            f.defaults:SetText("Defaults")
+            f.defaults:SetScript("OnClick", function()
+                G.zone = "fields"
+                G:RunDefaults()
+                menu.Render()
+            end)
+            f.defaultsCursor = IF.Focus.Cursor(f)
+            f.list:SetSize(stage:GetWidth(), stage:GetHeight() - HEADER_H)
+            f.list:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -HEADER_H)
+        end
         f.moreUp, f.moreDown = K.MoreArrows(f)
         f.moreUp:SetPoint("BOTTOM", f.list, "TOP", 0, 2)
         f.moreDown:SetPoint("TOP", f.list, "BOTTOM", 0, -1)
@@ -697,30 +739,33 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             G:Reset(item)
             menu.Render()
         end
-        -- (the mouse over a field: the focus, its help on the right)
+        -- (its name centred: the row has one line)
+        r.name:ClearAllPoints()
+        r.name:SetPoint("LEFT", r, "LEFT", 14, 0)
+        r.name:SetPoint("RIGHT", r, "RIGHT", -(CONTROL_W + 24), 0)
+        -- (the mouse over a field: the focus, its help beside the row)
         r:HookScript("OnEnter", function(self)
-            if self.slot and not IF.Input.Pad() and G.zone == "fields"
-                and self.slot ~= G.index[G:Key()] then
-                Focus(self.slot)
-                menu.Render()
+            if self.slot and not IF.Input.Pad() and G.zone == "fields" then
+                if self.slot ~= G.index[G:Key()] then
+                    Focus(self.slot)
+                    menu.Render()
+                end
+                G:ShowTip(self, (G:Fields())[self.slot])
             end
         end)
+        r:HookScript("OnLeave", function() G:HideTip() end)
         f.rows[i] = r
         return r
     end
 
-    -- A section's title: gold, a rule running on to the right
+    -- A section's title (Forever's section header font)
     function G:Head(i)
         local f = self.frame
         f.heads = f.heads or {}
         if f.heads[i] then return f.heads[i] end
         local hd = K.NewFrame("Frame", nil, f.list)
-        hd.text = K.Text(hd, 14, KC.title)
-        hd.text:SetPoint("BOTTOMLEFT", 4, 6)
-        hd.rule = K.Solid(hd, KC.line1, 1, "ARTWORK")
-        hd.rule:SetHeight(1)
-        hd.rule:SetPoint("LEFT", hd.text, "RIGHT", 10, 0)
-        hd.rule:SetPoint("RIGHT", hd, "RIGHT", -4, 0)
+        hd.text = hd:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        hd.text:SetPoint("BOTTOMLEFT", 7, 6)
         -- (the section's own action, as its fields' reset buttons look)
         hd.act = CreateFrame("Button", nil, hd)
         hd.act:SetSize(22, 22)
@@ -760,7 +805,55 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         -- (a section only in a tree: the category's own, or none for all of its fields)
         self.section = tab.tree and section or nil
         self.zone = "fields"
+        self:HideTip()
         menu.Disarm()
+    end
+
+    -- The module list's entry (Nodes()) the page is on, and a click on one
+    function G:Node()
+        return self:NodeIndex(self:Nodes())
+    end
+
+    function G:SetNode(i)
+        local node = self:Nodes()[i]
+        if node then self:SetGroup(node.group, node.section) end
+    end
+
+    -- "Defaults": every field of the category that knows its default (sliders), asking first
+    function G:HasDefaults()
+        for _, item in ipairs(self:Fields()) do
+            if item.slider and item.slider.default ~= nil then return true end
+        end
+    end
+
+    function G:RunDefaults()
+        local id = "defaults:" .. tab.key .. ":" .. self:Key()
+        if not menu.IsArmed(id) then
+            menu.Arm(id)
+            return menu.Toast(IF.PadText("Reset this category?"
+                .. (IF.Input.Pad() and " {A} again to confirm" or " Click again to confirm")), true, 4)
+        end
+        menu.Disarm()
+        for _, item in ipairs(self:Fields()) do self:Reset(item) end
+    end
+
+    -- The focused field's help in the game's tooltip beside its row (shown again only when the row or its text changed)
+    function G:ShowTip(row, item)
+        if not item then return self:HideTip() end
+        local lines = self:HelpLines(item)
+        local text = IF.PadText(item.label) .. "\n" .. table.concat(lines, "\n")
+        if self.tipRow == row and self.tipText == text then return end
+        self.tipRow, self.tipText = row, text
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+        GameTooltip:SetText(IF.PadText(item.label), 1, 1, 1)
+        for _, line in ipairs(lines) do GameTooltip:AddLine(line, nil, nil, nil, true) end
+        GameTooltip:Show()
+    end
+
+    function G:HideTip()
+        if not self.tipRow then return end
+        self.tipRow, self.tipText = nil, nil
+        GameTooltip:Hide()
     end
 
     -- The left stick, up / down (Menu.lua): the categories
@@ -781,6 +874,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
 
     function G:Hide()
         self:StopCapture()
+        self:HideTip()
         self.zone = "fields"
         self.frame:Hide()
         if hooks.hide then hooks.hide() end
@@ -965,6 +1059,16 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             menu.Render()
             return true
         end
+        -- (the "Defaults" button, over the first row: Cross asks, Cross again resets; down goes back)
+        if self.zone == "defaults" and name ~= "LT" and name ~= "RT" then
+            if name == "A" then
+                self:RunDefaults()
+            elseif name == "DOWN" or name == "B" then
+                self.zone = "fields"
+            end
+            menu.Render()
+            return true
+        end
         if name == "LT" or name == "RT" then
             self:SetGroup(self.group + (name == "LT" and -1 or 1))
             menu.Render()
@@ -984,7 +1088,9 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             if act then self:RunHeaderAction(act, item.section) end
             return true
         end
-        if name == "UP" or name == "DOWN" then
+        if name == "UP" and i == 1 and not tab.hosted and self:HasDefaults() then
+            self.zone = "defaults"
+        elseif name == "UP" or name == "DOWN" then
             self.index[self:Key()] = math.max(1, math.min(#fields, i + (name == "UP" and -1 or 1)))
             menu.Disarm()
         elseif name == "LEFT" or name == "RIGHT" then
@@ -1004,9 +1110,12 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         local hints = {}
         local item = self:Item()
         if not item then
-            return { H({ "LS" }, "Category"), H({ "RS" }, "Tab"), H({ "B" }, "Close", "B") }
+            return { H({ "LS" }, "Category"), H({ "B" }, "Close", "B") }
         end
         local kind = Kind(item)
+        if self.zone == "defaults" then
+            return { H({ "DPAD_UD" }, "Move"), H({ "A" }, "Defaults", "A"), H({ "B" }, "Back", "B") }
+        end
         if self.zone == "dropdown" then
             hints[#hints + 1] = H({ "DPAD_UD" }, "Move")
             hints[#hints + 1] = H({ "A" }, "Choose", "A")
@@ -1027,7 +1136,6 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             end
         end
         hints[#hints + 1] = H({ "LS" }, "Category")
-        hints[#hints + 1] = H({ "RS" }, "Tab")
         hints[#hints + 1] = H({ "B" }, "Close", "B")
         return hints
     end
@@ -1058,47 +1166,52 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         return "  |cffd8ccb0Keyboard / mouse: " .. B.KeyText(B.KeyBind(def)) .. ".|r"
     end
 
-    function G:Line(item)
+    -- The lines of a field's help under its name: its clash, its note, the rest of
+    -- what it shows (info), what it does
+    function G:HelpLines(item)
+        local lines = {}
         if item.bindable then
             local clashes = B.ClashesOf(item.bindId)
-            if #clashes > 0 then return "|cffff7a5cClashes with " .. B.Names(clashes) .. " (Bindings tab)|r" end
+            if #clashes > 0 then lines[#lines + 1] = "|cffff7a5cClashes with " .. B.Names(clashes) .. " (Bindings tab)|r" end
         end
         local note = Resolve(item.note)
-        if note then return note end
+        if note then lines[#lines + 1] = IF.PadText(note) end
         local rest = item.text and (item.text():match("^.-|n(.*)$"))
-        if rest and Kind(item) == "info" then return (rest:gsub("|n", "  ·  ")) end
-        return IF.PadText(Resolve(item.tip) or "") .. KeyNote(item) .. MouseNote(item)
-    end
-
-    -- A field's row's height: its description wrapped to the row's width
-    -- (measured in a hidden copy of the row's line)
-    function G:Height(item, width)
-        local m = self.frame.measure
-        m:SetWidth(width - CONTROL_W - 38)
-        m:SetText(self:Line(item))
-        local text = m:GetText()
-        local h = (text and text ~= "") and m:GetStringHeight() or 0
-        return math.max(ROW_H, math.ceil(LINE_TOP + h + ROW_PAD))
+        if rest and Kind(item) == "info" then lines[#lines + 1] = (rest:gsub("|n", "  ·  ")) end
+        local tip = Resolve(item.tip)
+        if tip or item.bindable then lines[#lines + 1] = IF.PadText(tip or "") .. KeyNote(item) .. MouseNote(item) end
+        return lines
     end
 
     function G:Render()
         local f = self.frame
         if not f or #GROUPS == 0 then return end
-        local entries, selected = {}, self.group
-        if tab.tree then
-            local nodes = self:Nodes()
-            for i, n in ipairs(nodes) do entries[i] = { label = n.label } end
-            selected = self:NodeIndex(nodes)
-        else
-            for i, g in ipairs(GROUPS) do entries[i] = { label = g.label } end
-        end
-        f.side:Render((IF.Input.Pad() and (IF.GlyphText("LS", 18) .. " ") or "") .. "Category", entries,
-            selected, self.zone ~= "dropdown")
-
         local item, index, fields = self:Item()
         local group = GROUPS[self.group]
-        f.status:SetText(group.label .. (tab.tree and self.section and (" > " .. self.section:gsub("/", " > ")) or "") .. (group.note and ("  ·  " .. Resolve(group.note)) or "")
-            .. "  ·  " .. #fields .. (#fields == 1 and " setting" or " settings"))
+        local name = group.label .. (tab.tree and self.section and (" > " .. self.section:gsub("/", " > ")) or "")
+        if tab.hosted then
+            local entries, selected = {}, self.group
+            if tab.tree then
+                local nodes = self:Nodes()
+                for i, n in ipairs(nodes) do entries[i] = { label = n.label } end
+                selected = self:NodeIndex(nodes)
+            else
+                for i, g in ipairs(GROUPS) do entries[i] = { label = g.label } end
+            end
+            f.side:Render((IF.Input.Pad() and (IF.GlyphText("LS", 18) .. " ") or "") .. "Category", entries,
+                selected, self.zone ~= "dropdown")
+            f.status:SetText(name .. (group.note and ("  ·  " .. Resolve(group.note)) or "")
+                .. "  ·  " .. #fields .. (#fields == 1 and " setting" or " settings"))
+        else
+            f.title:SetText(name)
+            local defaults = self:HasDefaults()
+            f.defaults:SetShown(defaults and true or false)
+            if defaults and self.zone == "defaults" and IF.Input.Pad() then
+                f.defaultsCursor:Point(f.defaults)
+            else
+                f.defaultsCursor:Hide()
+            end
+        end
 
         -- The fields, each as tall as its description, under their
         -- sections' titles; as many lines as fit from the top one, scrolled
@@ -1124,7 +1237,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         end
         local heights = {}
         for i, line in ipairs(lines) do
-            heights[i] = line.head and HEAD_H or self:Height(fields[line.slot], w)
+            heights[i] = line.head and HEAD_H or ROW_H
         end
         local function Span(from, to)
             local total = 0
@@ -1139,7 +1252,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         -- (pulled back up while the rows under the last still leave room)
         while top > 1 and Span(top - 1, #lines) <= h do top = top - 1 end
         self.top[self:Key()] = top
-        local y, shown, heads, drawn = 0, 0, 0, 0
+        local y, shown, heads, drawn, padRow = 0, 0, 0, 0, nil
         for n = top, #lines do
             if y + heights[n] > h and n > top then break end
             drawn = drawn + 1
@@ -1154,9 +1267,6 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
                 hd.text:SetText(line.head)
                 hd.act.action, hd.act.section = line.action, line.head
                 hd.act:SetShown(line.action ~= nil)
-                hd.rule:ClearAllPoints()
-                hd.rule:SetPoint("LEFT", hd.text, "RIGHT", 10, 0)
-                hd.rule:SetPoint("RIGHT", hd, "RIGHT", line.action and -40 or -4, 0)
                 hd:Show()
                 y = y + heights[n] + ROW_GAP
             else
@@ -1173,16 +1283,26 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
                 local on = slot == index
                 local disabled = Resolve(it.disabled)
                 r.name:SetText(IF.PadText(it.label))
-                r.name:SetTextColor(unpack(disabled and KC.disabled or (on and KC.focusText or KC.cream)))
-                r.line:SetText(self:Line(it))
+                if disabled then
+                    r.name:SetTextColor(Tone("DISABLED_FONT_COLOR", KC.disabled))
+                elseif on then
+                    r.name:SetTextColor(Tone("HIGHLIGHT_FONT_COLOR", KC.focusText))
+                else
+                    r.name:SetTextColor(Tone("NORMAL_FONT_COLOR", KC.cream))
+                end
                 r:SetControl(it, Kind(it), on and self.zone ~= "dropdown", on and self.zone == "dropdown")
                 r.focus:Light(on, self.zone ~= "fields")
+                r.pad = on and IF.Input.Pad() and true or false
+                r.hover:SetShown(r.pad)
+                if r.pad and self.zone == "fields" then padRow = r end
                 y = y + heights[n] + ROW_GAP
             end
         end
         for i = shown + 1, #f.rows do f.rows[i]:Hide() end
         for i = heads + 1, #(f.heads or {}) do f.heads[i]:Hide() end
         self.lines, self.drawn = lines, drawn
+        -- (the pad's row shows its help beside it; with the mouse the row under it does, as it enters)
+        if padRow then self:ShowTip(padRow, item) elseif IF.Input.Pad() then self:HideTip() end
         f.moreUp:SetShown(top > 1)
         f.moreDown:SetShown(top + drawn - 1 < #lines)
         local placed = 0

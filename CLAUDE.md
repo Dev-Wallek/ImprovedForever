@@ -107,8 +107,9 @@ focus the way Forever's native windows do. The shared code is
   shown.
 - Don't hand placement to the game's panel manager: an addon panel there
   taints it.
-- This includes the Improved Forever config window. Center only
-  confirmations, the way the game centres its dialogs.
+- The Improved Forever config window is the one window of ours that is not
+  docked: it is centred as Forever's options window. Confirmations are
+  centred too, the way the game centres its dialogs.
 
 ## Mouse and keyboard: every module but Controller and Wheel
 - Every window and action also works with the mouse and keyboard (mouse + Esc;
