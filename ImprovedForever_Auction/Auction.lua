@@ -1944,7 +1944,7 @@ local function TooltipPrices(tooltip, data)
     end
     if none then tooltip:AddDoubleLine("Auction: lowest", "none listed", r, g, b, 0.62, 0.57, 0.48) end
     if not A.Settings().tooltipDetails then return end
-    -- Details: each house's now and lowest, how many sell a day there; the player's own sales here
+    -- Details: each house's now and lowest, how fast it sells there; the player's own sales here
     for _, h in ipairs(AcrossHouses(itemID)) do
         local when = h.age == 0 and "" or h.age == 1 and " (yesterday)" or (" (" .. h.age .. " days ago)")
         local parts = {}

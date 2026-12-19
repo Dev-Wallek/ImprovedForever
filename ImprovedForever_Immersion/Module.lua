@@ -131,7 +131,7 @@ local DEFAULTS = {
     fullNames = false,  -- a player's last name after the first on the cards, header and plates (when the game has one)
     hudWidth = "off",   -- the HUD kept inside a screen ratio on an ultrawide: "off", "16:9" or "21:9" (IN.Inset)
     tourDone = false,   -- the first-time tour has been shown (Onboarding.lua)
-    partyPad = false,   -- L1 ours: + the D-pad picks party member 1 to 4, + a face button casts that slot's spell on the picked member (an experiment)
+    partyPad = false,   -- L1 ours: + the D-pad picks a party spell, + a face button casts it on party 1 to 4 (an experiment)
 }
 
 -- The room left empty at each side of the screen so the HUD fits the ratio of the setting hudWidth
