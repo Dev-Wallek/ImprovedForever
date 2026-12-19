@@ -4240,16 +4240,12 @@ local CHECKS = {
         local row = { GetElementData = function() return { GetData = function() return { recipeInfo = info } end } end }
         local window = CreateFrame("Frame")
         window:Show()
-        window.CraftingPage = { RecipeList = window, IsShown = function() return true end }
+        window.CraftingPage = { RecipeList = window }
         window.craftingPageFooter = { isShown = true, inputLegend = window }
         rawset(_G, "ProfessionsFrame", window)
         rawset(_G, "SmartNavigation", { GetCurrentButton = function() return { GetParent = function() return row end } end })
         local open = TC.Open
         TC.Open = function(id) opened[#opened + 1] = id end
-        local button = _G.ImprovedForeverAddTaskButton
-        local anchored
-        local setPoint = button.SetPoint
-        button.SetPoint = function(self, point, rel, ...) anchored = rel setPoint(self, point, rel, ...) end
         local ok, err = pcall(function()
             local function Tap() down.PAD1 = true watch() watch() down.PAD1 = nil watch() end
             watch()
@@ -4277,6 +4273,10 @@ local CHECKS = {
             local form = CreateFrame("Frame")
             form.GetRecipeInfo = function() return shownID and { recipeID = shownID } end
             window.CraftingPage.SchematicForm = form
+            local button = _G.ImprovedForeverAddTaskButton
+            local anchored
+            local setPoint = button.SetPoint
+            button.SetPoint = function(self, point, rel, ...) anchored = rel setPoint(self, point, rel, ...) end
             down.PADRTRIGGER = nil
             button:Hide()
             local padFn = ImprovedForever.Input.Pad
@@ -4299,8 +4299,9 @@ local CHECKS = {
             shownID = nil
             watch()
             assert(not button:IsShown(), "button up without a recipe")
+            button.SetPoint = setPoint
+            window.CraftingPage.SchematicForm = nil
         end)
-        button.SetPoint = setPoint
         TC.Open = open
         for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
         if not ok then error(err, 0) end
