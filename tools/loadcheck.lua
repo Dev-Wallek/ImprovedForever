@@ -6437,11 +6437,14 @@ CHECKS[#CHECKS + 1] = { name = "panel: weapon skill shows the lowest worn under 
         local lines = { [43] = { 150, 300, "Swords" }, [173] = { 100, 300, "Daggers" } }
         Set(_G, "GetInventoryItemID", function(_, slot) return item[slot] end)
         Set(_G, "GetInventoryItemTexture", function(_, slot) return 100 + slot end)
-        Set(C_Item, "GetItemInfoInstant", function(id) return id, nil, nil, nil, nil, 2, subclass[id] end)
+        local class = { [103] = 4 }   -- armor (a shield, subclass 6) maps to no weapon skill
+        Set(C_Item, "GetItemInfoInstant", function(id) return id, nil, nil, nil, nil, class[id] or 2, subclass[id] end)
         Set(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(id)
             local l = lines[id]
             return l and { rank = l[1], maxRank = l[2], skillName = l[3] }
         end })
+        item[18], subclass[103] = 103, 6
+        lines[229] = { 1, 300, "Polearms" }
         fire("SKILL_LINES_CHANGED")
         local skill = P.WeaponSkill()
         assert(skill and skill[1] == "Daggers" and skill[2] == 100 and skill[4] == 117, "lowest worn not shown")

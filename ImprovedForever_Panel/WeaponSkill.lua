@@ -18,7 +18,8 @@ local function Lowest()
     local lowest
     for _, slot in ipairs(SLOTS) do
         local item = GetInventoryItemID("player", slot)
-        local line = item and SKILL_LINES[select(7, instant(item)) or -1]
+        local _, _, _, _, _, class, subclass = instant(item or 0)
+        local line = class == 2 and SKILL_LINES[subclass] or nil   -- weapons only, not shields or relics
         local rank, max, _, name
         if line then rank, max, _, name = IF.GameData.SkillLine(line) end
         if rank and rank < max and (not lowest or rank < lowest[2]) then
