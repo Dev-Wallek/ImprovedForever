@@ -440,6 +440,10 @@ function IV.Judge(bag, slot, opts)
         done = function(verdict, why, tag, rank) return inner(verdict, why .. " (" .. quest .. ")", tag, rank) end
     end
     if e.mark == "junk" then return done("junk", "Marked as junk by you", "Marked", 0) end
+    -- A reagent the character's professions use, before any upgrade (gear
+    -- too: a Linen Cloak goes into an engineer's SAF-T Tabs)
+    local skill = UsedBy(id)
+    if skill then return done("keep", "Used by your " .. SkillName(skill), "Reagent") end
     if IF.Upgrades and e.link and IF.Upgrades.IsUpgrade(e.link, bag, slot, true) then
         local _, needLevel = IF.Upgrades.Gain(e.link, bag, slot, true)
         return done("keep", needLevel and ("An upgrade for you at level " .. needLevel) or "An upgrade for you",
@@ -497,10 +501,6 @@ function IV.Judge(bag, slot, opts)
         end
         return sell("Recipe", 4)
     end
-    -- A reagent the character's professions use (gear too: a Linen Cloak
-    -- goes into an engineer's SAF-T Tabs)
-    local skill = UsedBy(id)
-    if skill then return done("keep", "Used by your " .. SkillName(skill), "Reagent") end
     if not bound then
         local alt, altSkill, altClass = AltNeed(id)
         if alt then

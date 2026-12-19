@@ -6175,6 +6175,14 @@ local CHECKS = {
             local worn = judge(11)
             C_Item.GetItemInfoInstant = savedInstant
             assert(worn.alt == "Wulf", "cloth over the cloth a warrior wears is an upgrade for him")
+            -- (a reagent of your own professions comes before a twink's upgrade)
+            set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
+            local recipes = GD.Recipes
+            GD.Recipes = function() local r = recipes(); r.uses[11] = { 500 }; return r end
+            GD.PlayerSkills = function() return { Tailoring = true } end
+            local own = judge(11)
+            GD.Recipes, GD.PlayerSkills = recipes, function() return {} end
+            assert(own.tag == "Reagent" and own.why:find("Used by your", 1, true), "your own reagent before a twink's upgrade: " .. own.why)
             set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
             IV.Settings().alts = false
             assert(judge(11).alt == nil, "the switch off: not kept for a twink")
