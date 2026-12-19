@@ -34,6 +34,9 @@ local ST = { key = "sell", label = "Sell", icon = "Interface\\Icons\\INV_Misc_Co
 IF.AuctionSellTab = ST
 
 local LEFT_W = 430
+-- (the chart's and the offers' top under the item's icon; the chart narrow, a third, while the offers sit beside it)
+local CHART_TOP = 60
+local CHART_W = math.floor((LEFT_W - 20) / 3)
 local ROW_H = 36
 local POST_GAP = 0.5               -- seconds between two posts, at least
 local SEARCH_AFTER = 0.35         -- resting on an item this long: its listings looked up
@@ -285,8 +288,8 @@ function ST.Build(parent)
     left.why:SetPoint("RIGHT", left, "RIGHT", -14, 0)
     left.why:SetJustifyH("LEFT")
     left.chart = IF.AuctionChart.New(left, "Yours")
-    left.chart:SetPoint("TOPLEFT", 10, -66)
-    left.chart:SetPoint("TOPRIGHT", -10, -66)
+    left.chart:SetPoint("TOPLEFT", 10, -CHART_TOP)
+    left.chart:SetPoint("TOPRIGHT", -10, -CHART_TOP)
     -- (from the bottom up: the box that posts, its margin, two lines of text, the amounts, the
     -- warning's two lines, the prices; the chart what is left)
     left.act = BY.ActBox(left)
@@ -383,13 +386,15 @@ function ST.Build(parent)
     left.info:SetSize(inner, 44)
     left.info:SetJustifyH("CENTER")
     left.info:SetJustifyV("MIDDLE")
-    left.chart:SetPoint("BOTTOM", left.info, "TOP", 0, 4)
+    -- (the price steps as bars, right of the narrow chart: RenderLeft places both)
+    left.offers = IF.AuctionChart.Offers(left, { pad = 0 })
+    left.chart:SetPoint("BOTTOMLEFT", left.info, "TOPLEFT", -4, 4)
     left.vendorOnly = K.ChatText(left, 15, KC.cream)
     left.vendorOnly:SetPoint("TOP", left.chart, "BOTTOM", 0, -60)
     left.vendorOnly:SetWidth(LEFT_W - 40)
     left.vendorOnly:SetJustifyH("CENTER")
     left.sale = { left.act, receipt, left.amounts, left.amounts.label, left.durations, left.durations.label, left.warn,
-        left.prices, left.prices.label, left.price, left.leftArrow, left.rightArrow, left.info }
+        left.prices, left.prices.label, left.price, left.leftArrow, left.rightArrow, left.info, left.offers }
     return f
 end
 
@@ -741,11 +746,24 @@ local function RenderLeft()
         if s.key == e.section then sec = s end
     end
     left.why:SetText(sec.color .. sec.label .. "|r  ·  " .. e.why)
-    left.chart:Draw({ itemID = e.itemID, lowestNow = P.lowestNow, price = e.auction and P.price or nil,
-        searching = P.searching })
+    -- (the chart full width, or narrow with the offers beside it; drawn once its width is known)
+    local function DrawChart(narrow)
+        left.chart:SetNarrow(narrow)
+        left.chart:ClearAllPoints()
+        left.chart:SetPoint("TOPLEFT", 10, -CHART_TOP)
+        left.chart:SetPoint("BOTTOMLEFT", left.info, "TOPLEFT", -4, 4)
+        if narrow then
+            left.chart:SetWidth(CHART_W)
+        else
+            left.chart:SetPoint("TOPRIGHT", -10, -CHART_TOP)
+        end
+        left.chart:Draw({ itemID = e.itemID, lowestNow = P.lowestNow, price = e.auction and P.price or nil,
+            searching = P.searching })
+    end
     for _, part in ipairs(left.sale) do part:SetShown(e.auction) end
     left.vendorOnly:SetShown(not e.auction)
     if not e.auction then
+        DrawChart(false)
         left.money:Hide()
         left.vendorOnly:SetText("Can't be auctioned (bound).|nA vendor pays " .. A.Money(e.vendor * e.count)
             .. (e.count > 1 and (" for all " .. e.count) or "") .. ".")
@@ -791,15 +809,36 @@ local function RenderLeft()
         parts[#parts + 1] = "None listed now"
     end
     if market then parts[#parts + 1] = "usually " .. A.Money(market) end
-    local offers = A.OffersText(P.listings)
     local sales = A.SaleText(e.itemID, nil, { listings = P.listings, price = P.price, qty = P.qty })
     local elsewhere = A.ElsewhereText(e.itemID, true)
-    local text = table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
-        .. (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
+    -- (with price steps the bars say the lowest, the usual, the badge and the offers: the info keeps the rest)
+    local bars = P.listings and #P.listings > 0
+    local text
+    if bars then
+        text = (sales or "") .. (elsewhere and ((sales and "|n" or "") .. elsewhere) or "")
+    else
+        local offers = A.OffersText(P.listings)
+        text = table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
+            .. (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
+    end
     left.info:SetText(text)
     -- (a line of 12 px text takes 15 with its spacing, a wrapped line counted
-    -- by the string's own height; the chart above takes what is left)
-    left.info:SetHeight(math.max(15 * select(2, text:gsub("|n", "")) + 15, math.ceil(left.info:GetStringHeight())))
+    -- by the string's own height; the chart and offers above take what is left)
+    left.info:SetHeight(math.max(15 * select(2, text:gsub("|n", "")) + (text == "" and 0 or 15),
+        math.ceil(left.info:GetStringHeight())))
+    local top, infoTop = left:GetTop(), left.info:GetTop()
+    local room = (top and infoTop) and (top - CHART_TOP - (infoTop + 4)) or 0
+    local steps = bars and A.OfferSteps(P.listings, IF.AuctionChart.OffersFit(room, 0)) or {}
+    steps = #steps > 0 and steps or nil
+    DrawChart(steps ~= nil)
+    left.offers:SetShown(steps ~= nil)
+    if steps then
+        left.offers:ClearAllPoints()
+        left.offers:SetPoint("TOPLEFT", left.chart, "TOPRIGHT", 8, 0)
+        left.offers:SetPoint("TOPRIGHT", left, "TOPRIGHT", -10, -CHART_TOP)
+        left.offers:SetHeight(left.offers:Height(#steps, true))
+        left.offers:Draw(steps, A.MarketPrice(e.itemID), { usualBelow = true, status = P.badge })
+    end
     local below = UnderVendor(e) and ("|cffff7a5cBelow the vendor price: a vendor pays " .. A.Money(e.vendor) .. " each|r")
     left.warn:SetText(P.message or below or P.warn or "")
     local total = P.price * P.qty

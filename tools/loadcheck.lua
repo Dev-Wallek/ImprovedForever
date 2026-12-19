@@ -3331,6 +3331,51 @@ local CHECKS = {
         rig.restore()
         if not ok then error(err, 0) end
     end },
+    -- (the price steps: same prices together, cheapest first, at most n; the bars' usual row and fit)
+    { name = "auction offer steps", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Auction and IF.AuctionChart and IF.AuctionChart.Offers) then return end
+        local A, AC = IF.Auction, IF.AuctionChart
+        local steps = A.OfferSteps({ { unit = 5, count = 2, own = 1 }, { unit = 5, count = 3 }, { unit = 7, count = 4 },
+            { unit = 9, count = 1 }, { unit = 11, count = 1 } }, 3)
+        assert(#steps == 3 and steps[1].unit == 5 and steps[1].count == 5 and steps[1].own == 1
+            and steps[2].count == 4 and steps[3].unit == 9, "steps: " .. #steps)
+        -- (usual: all dearer above row 1, all cheaper below the last, a step at usual counts as under)
+        assert(AC.UsualSlot(steps, 4) == 0 and AC.UsualSlot(steps, 10) == 3 and AC.UsualSlot(steps, 7) == 2,
+            "usual slot")
+        -- (ten steps and the usual row take 151 px, and never more rows than the room has)
+        assert(AC.OffersHeight(10, true) == 151, "height")
+        assert(AC.OffersFit(151) == 10 and AC.OffersFit(1000) == 10, "ten steps do not fit")
+        assert(AC.OffersHeight(AC.OffersFit(100), true) <= 100 and AC.OffersFit(5) == 0, "fit over the room")
+        -- (the widest bar spans the room)
+        local f = AC.Offers(rawget(_G, "UIParent"))
+        f:SetWidth(300)
+        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, 7, { left = 1 })
+        local widest = 0
+        for _, t in ipairs(frames) do
+            if t.__parent == f and t:IsShown() and t.__h == 9 then widest = math.max(widest, t.__w) end
+        end
+        -- (the room is 300 - 84 - 80 - 8)
+        assert(widest == 128, "widest bar " .. widest)
+        -- (no padding: ten steps and the usual row take 143; usualBelow puts the usual row after every step)
+        assert(AC.OffersHeight(10, true, 0) == 143 and AC.OffersFit(143, 0) == 10 and AC.OffersFit(142, 0) == 9, "pad 0 height")
+        for _, t in ipairs(frames) do
+            if t.__parent == f then
+                t.SetPoint = function(self, _, _, _, _, y) self.__y = y end
+            end
+        end
+        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, 6, { usualBelow = true, status = "scan 1 min ago" })
+        local usualY, lastPrice
+        for _, t in ipairs(frames) do
+            local s = rawget(t, "__text")
+            if t.__parent == f and type(s) == "string" and t:IsShown() then
+                if s:find("usual ", 1, true) then usualY = t.__y end
+                if s:find("scan 1 min ago", 1, true) then assert(t.__y == usualY or usualY == nil, "status on another row") end
+                if s:find("7", 1, true) and not s:find("usual", 1, true) then lastPrice = t.__y end
+            end
+        end
+        assert(usualY and lastPrice and usualY < lastPrice, "usual row not after the last step: " .. tostring(usualY) .. " / " .. tostring(lastPrice))
+    end },
     -- (the age of the prices: "live" only while the view's refresh answers, else the scan's age)
     { name = "auction age badge", fn = function()
         if not (ImprovedForever and ImprovedForever.AuctionDetail) then return end
@@ -4067,6 +4112,80 @@ local CHECKS = {
             assert(tostring(left.warn:GetText()):find("Below the vendor price", 1, true), "no red line under the vendor price")
             C.Cancel()
             assert(#posts == n and not C.IsShown(), "B posted")
+            -- (S-271: twelve listings, a usual price, the longest info: the narrow chart left, ten bars right,
+            -- the info under both. The Sell tab at the game's 920 x 600 window: the left side is 534 px high,
+            -- the info's bottom 262 px over its bottom, the chart's and bars' top 60 under its top)
+            do
+                local P2, AC, Asale, Aelse = Up(ST.Render, "P", 2), IF.AuctionChart, A.SaleText, A.ElsewhereText
+                local Amarket, Abadge = A.MarketPrice, A.WatchBadge
+                local oldListings = P2.listings
+                P2.listings = {}
+                for i = 1, 12 do P2.listings[i] = { unit = 100 + i, count = 3 + i, own = i % 3 } end
+                A.ElsewhereText = function() return "a line of elsewhere" end
+                A.MarketPrice = function() return 110 end
+                A.WatchBadge = function() return "scan 14 min ago" end
+                left.GetTop = function() return 534 end
+                left.info.GetTop = function(self) return 262 + self:GetHeight() end
+                local anchors = {}
+                local chartPoint, offersPoint, chartNarrow = left.chart.SetPoint, left.offers.SetPoint, left.chart.SetNarrow
+                left.chart.SetPoint = function(self, point, rel, rp, x, y)
+                    anchors.chart[point] = { rel = rel, rp = rp, x = x, y = y }
+                    return chartPoint(self, point, rel, rp, x, y)
+                end
+                left.offers.SetPoint = function(self, point, rel, rp, x, y)
+                    anchors.offers[point] = { rel = rel, rp = rp, x = x, y = y }
+                    return offersPoint(self, point, rel, rp, x, y)
+                end
+                left.chart.SetNarrow = function(self, on) anchors.narrow = on return chartNarrow(self, on) end
+                local function Render(sale)
+                    A.SaleText = function() return sale end
+                    anchors = { chart = {}, offers = {} }
+                    ST.Render()
+                end
+                -- (the longest sale speed, wrapped to three lines, and a one-line one: ten steps in both)
+                for _, sale in ipairs({ "yours in 5 h at this price|nwraps on|nto a third line", "yours in 5 h at this price" }) do
+                    Render(sale)
+                    local info = tostring(left.info:GetText())
+                    local infoTop = 262 + left.info:GetHeight()
+                    local offH = left.offers:GetHeight()
+                    assert(left.offers:IsShown(), "no bars")
+                    assert(offH / 13 - 1 == 10, "steps: " .. (offH / 13 - 1))
+                    assert(offH == AC.OffersHeight(10, true, 0) and offH == 143, "bars height " .. offH)
+                    -- (the bars end above the info, the chart's bottom sits on the info's top)
+                    assert(534 - 60 - offH >= infoTop + 4, "bars over the info: " .. offH)
+                    assert(anchors.chart.BOTTOMLEFT.rel == left.info and anchors.chart.BOTTOMLEFT.y == 4, "chart not on the info")
+                    -- (narrow chart a third wide, bars from its right edge + 8 to the column's right - 10)
+                    assert(anchors.narrow == true and left.chart:GetWidth() == 136 and not anchors.chart.TOPRIGHT, "chart not narrow")
+                    local at, right = anchors.offers.TOPLEFT, anchors.offers.TOPRIGHT
+                    assert(at.rel == left.chart and at.rp == "TOPRIGHT" and at.x == 8 and at.y == 0, "bars not beside the chart")
+                    assert(right.rel == left and right.x == -10 and right.y == -60, "bars' right edge")
+                    assert(10 + 136 + 8 >= 10 + 136 and 10 + 136 + 8 < 430 - 10, "bars outside the column")
+                    -- (nothing of the bars' block repeated in the info)
+                    assert(not info:find("Lowest", 1, true) and not info:find("offers,", 1, true) and not info:find("usually", 1, true)
+                        and not info:find("scan 14", 1, true), "info repeats the bars: " .. info)
+                    local status, usual
+                    for _, t in ipairs(frames) do
+                        local s = rawget(t, "__text")
+                        if t.__parent == left.offers and type(s) == "string" then
+                            if s:find("scan 14 min ago", 1, true) then status = t end
+                            if s:find("usual ", 1, true) then usual = t end
+                        end
+                    end
+                    assert(status and status:IsShown(), "the age badge is not in the bars' block")
+                    assert(usual and usual:IsShown(), "no usual row")
+                end
+                -- (no listings: the old look, full-width chart, line 1 back in the info)
+                P2.listings = {}
+                Render("yours in 5 h at this price")
+                assert(not left.offers:IsShown(), "bars with nothing up")
+                assert(anchors.narrow == false and anchors.chart.TOPRIGHT and anchors.chart.TOPRIGHT.rel == -10, "chart not full width")
+                assert(tostring(left.info:GetText()):find("scan 14 min ago", 1, true), "info line 1 gone: " .. tostring(left.info:GetText()))
+                A.SaleText, A.ElsewhereText, A.MarketPrice, A.WatchBadge = Asale, Aelse, Amarket, Abadge
+                P2.listings = oldListings
+                left.chart.SetPoint, left.offers.SetPoint, left.chart.SetNarrow = nil, nil, chartNarrow
+                left.GetTop = nil
+                left.info.GetTop = nil
+            end
             press()
             asked("a new press after B didn't ask again")
             C.Accept()

@@ -68,6 +68,7 @@ function AC.New(parent, label)
     loText:SetPoint("BOTTOMLEFT", 8, 5)
     local nowText = K.ChatText(chart, 10, KC.help)
     nowText:SetPoint("BOTTOMRIGHT", -8, 5)
+    local narrow
     local keyText = K.ChatText(chart, 10, KC.help)
     keyText:SetPoint("TOPRIGHT", -8, -6)
     keyText:SetText(Hex(COLORS.now) .. "—|r Now  " .. Hex(COLORS.usual) .. "—|r Usual  " .. Hex(COLORS.lowest) .. "•|r Lowest  "
@@ -110,6 +111,9 @@ function AC.New(parent, label)
         Color(d, c)
     end
 
+    -- (a narrow chart, beside the offers: no key, a short "now" label)
+    function chart:SetNarrow(on) narrow = on or nil end
+
     function chart:Draw(S)
         lines:Reset()
         soldLines:Reset()
@@ -142,7 +146,8 @@ function AC.New(parent, label)
         emptyText:SetText(S.searching and "Searching..." or "No prices for it yet: the auction house is scanned as it opens.")
         hiText:SetShown(hasData)
         loText:SetShown(hasData)
-        nowText:SetText(days .. " days ago  ·  today")
+        nowText:SetText(narrow and (days .. " d") or (days .. " days ago  ·  today"))
+        keyText:SetShown(not narrow)
         if #values == 0 then return end
         local lo, hi = math.huge, 0
         for _, v in ipairs(values) do
@@ -215,4 +220,113 @@ function AC.New(parent, label)
     end
 
     return chart
+end
+
+-- The cheapest price steps as bars, one row each, cheapest on top
+-- (IF.AuctionChart.Offers(parent) -> frame; place it, then
+-- offers:Draw(A.OfferSteps(...), usualPrice, { left = units a buyer takes, mark = fn(unit) -> text }))
+-- "usual" is a dashed line in a row of its own, between the steps at or under it and the dearer ones.
+local ROW_H, PAD, PRICE_W, COUNT_W = 13, 4, 84, 80
+AC.OFFER_MAX = 10
+
+-- The rows (steps, and one for "usual") that fit in room px: steps shown
+function AC.OffersFit(room, pad)
+    return math.max(0, math.min(AC.OFFER_MAX, math.floor((room - 2 * (pad or PAD)) / ROW_H) - 1))
+end
+
+-- The height n steps and the usual row take
+function AC.OffersHeight(n, withUsual, pad)
+    return (n + (withUsual and 1 or 0)) * ROW_H + 2 * (pad or PAD)
+end
+
+-- Where the usual row goes: after this many steps (those at or under it)
+function AC.UsualSlot(steps, usual)
+    local k = 0
+    for _, st in ipairs(steps) do
+        if st.unit <= usual then k = k + 1 end
+    end
+    return k
+end
+
+-- opts.pad: the space above the first row and under the last (default PAD)
+function AC.Offers(parent, opts)
+    local pad = opts and opts.pad or PAD
+    local f = K.NewFrame("Frame", nil, parent)
+    local prices = Pool(function() return K.ChatText(f, 11, KC.cream2) end)
+    local counts = Pool(function() return K.ChatText(f, 11, KC.cream2) end)
+    local bars = Pool(function() return f:CreateTexture(nil, "ARTWORK") end)
+    local dashes = Pool(function() return f:CreateTexture(nil, "ARTWORK") end)
+    local usualText = K.ChatText(f, 11, KC.help)
+    local statusText = K.ChatText(f, 11, KC.help)
+
+    function f:Height(n, withUsual) return AC.OffersHeight(n, withUsual, pad) end
+
+    function f:Draw(steps, usual, opts)
+        opts = opts or {}
+        prices:Reset() counts:Reset() bars:Reset() dashes:Reset()
+        usualText:Hide()
+        local widest = 0
+        for _, st in ipairs(steps) do widest = math.max(widest, st.count) end
+        local room = math.max(10, (f:GetWidth() or 200) - PRICE_W - COUNT_W - 8)
+        -- (usualBelow: the usual row after all steps; status: text at its left, before the dashes)
+        local below = opts.usualBelow
+        local slot = not below and usual and #steps > 0 and AC.UsualSlot(steps, usual) or nil
+        local left, y = opts.left or math.huge, pad
+        statusText:Hide()
+        local function Usual()
+            local from, stop = 4, (f:GetWidth() or 200) - 4
+            if opts.status then
+                statusText:ClearAllPoints()
+                statusText:SetPoint("LEFT", f, "TOPLEFT", 4, -(y + ROW_H / 2))
+                statusText:SetText(opts.status)
+                statusText:Show()
+                from = 4 + (statusText.GetStringWidth and statusText:GetStringWidth() or 60) + 8
+            end
+            if usual then
+                usualText:ClearAllPoints()
+                usualText:SetPoint("RIGHT", f, "TOPRIGHT", -4, -(y + ROW_H / 2))
+                usualText:SetText("usual " .. A.Money(usual))
+                usualText:Show()
+                stop = stop - (usualText.GetStringWidth and usualText:GetStringWidth() or 80) - 8
+            else
+                stop = from - 6
+            end
+            for x = from, stop - 6, 10 do
+                local d = dashes:Get()
+                d:SetSize(6, 1)
+                d:ClearAllPoints()
+                d:SetPoint("LEFT", f, "TOPLEFT", x, -(y + ROW_H / 2))
+                Color(d, COLORS.usual)
+            end
+            y = y + ROW_H
+        end
+        for i, st in ipairs(steps) do
+            if slot == i - 1 then Usual() end
+            local buys = left > 0
+            left = left - (st.count - st.own)
+            local price = prices:Get()
+            price:ClearAllPoints()
+            price:SetPoint("LEFT", f, "TOPLEFT", 4, -(y + ROW_H / 2))
+            price:SetText((buys and "|cffffffff" or "|cff9d917a") .. A.Money(st.unit) .. "|r")
+            local w = math.max(2, room * st.count / widest)
+            local mine = w * st.own / st.count
+            for part = 1, 2 do
+                local len = part == 1 and w - mine or mine
+                if len > 0 then
+                    local bar = bars:Get()
+                    bar:ClearAllPoints()
+                    bar:SetSize(len, ROW_H - 4)
+                    bar:SetPoint("LEFT", f, "TOPLEFT", PRICE_W + (part == 1 and 0 or w - mine), -(y + ROW_H / 2))
+                    Color(bar, part == 1 and (buys and COLORS.lowest or COLORS.grid) or COLORS.mine)
+                end
+            end
+            local count = counts:Get()
+            count:ClearAllPoints()
+            count:SetPoint("LEFT", f, "TOPLEFT", PRICE_W + w + 4, -(y + ROW_H / 2))
+            count:SetText((buys and "|cffffffff" or "|cff9d917a") .. st.count .. "|r" .. (opts.mark and opts.mark(st.unit) or ""))
+            y = y + ROW_H
+        end
+        if slot == #steps or below and (usual or opts.status) then Usual() end
+    end
+    return f
 end
