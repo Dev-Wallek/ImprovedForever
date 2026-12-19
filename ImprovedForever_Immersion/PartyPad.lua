@@ -226,7 +226,8 @@ local function CastUnit(member)
     if Mode() == "tank" then
         local t = unit .. "target"
         local ok, foe = pcall(function()
-            return UnitExists(t) and UnitCanAttack("player", t) and not UnitIsDead(t)        end)
+            return UnitExists(t) and UnitCanAttack("player", t) and not UnitIsDead(t)
+        end)
         if ok and foe == true then return t, true end
     end
     return unit, false
@@ -241,11 +242,6 @@ function PP.TargetLine(member)
     return "on " .. (name == nil and "?" or Secret(name) and "<hidden>" or name)
 end
 
--- A slot out of reach of a member (PartyCards dims its button while L1 is
--- held): true; false in reach; nil when it can't tell (an empty slot, a
--- spell with no range, a secret answer). A tank's: the monster that
--- member is fighting, as its cast goes, else the member.
-
 local function RangeOf(action)
     local kind, value = (action or ""):match("^(%a+):(.+)$")
     if kind == "macro" then
@@ -256,6 +252,10 @@ local function RangeOf(action)
     return kind, tonumber(value)
 end
 
+-- A slot out of reach of a member (PartyCards dims its button while L1 is
+-- held): true; false in reach; nil when it can't tell (an empty slot, a
+-- spell with no range, a secret answer). A tank's: the monster that
+-- member is fighting, as its cast goes, else the member.
 function PP.OutOfRange(member, slot)
     local kind, id = RangeOf(Slots()[slot])
     if not id then return nil end
@@ -602,11 +602,10 @@ end
 -- release missed) cleared)
 IN.Watcher("party pad", 0.1, function()
     if not IF.charDB then return end
-    -- (a member picked (the layer's snippet, in combat too): kept, shown)
+    -- (a member picked (the layer's snippet, in combat too): kept)
     local picked = layer:GetAttribute("picked")
     if type(picked) == "number" and picked ~= IF.charDB.partyMember then
         IF.charDB.partyMember = picked
-        Render()
     end
     if IF.InCombat() then return end
     local mode = Mode()

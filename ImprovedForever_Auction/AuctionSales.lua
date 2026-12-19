@@ -72,6 +72,7 @@ function SA.Build(parent, y)
     f:SetPoint("BOTTOMRIGHT", -16, 36)
     f:Hide()
     local width, height = BY.W - 14 - 16, BY.H + y - 36
+    f.width = width
 
     f.days = {}
     for i = 1, #DAYS do
@@ -300,7 +301,7 @@ function SA.Render()
         bought = { tostring(total.bought), A.Money(total.spent), (saved > 0 and GREEN or "") .. A.Money(math.max(0, saved)) },
     }
     -- (the panels shown fill the width)
-    local sumW = (BY.W - 30 + GAP) / #labels - GAP
+    local sumW = (f.width + GAP) / #labels - GAP
     for i, p in ipairs(f.sums) do
         p:SetShown(i <= #labels)
         if i <= #labels then
@@ -387,7 +388,7 @@ end
 
 function SA.Hints()
     return Glyph("DPAD_UD") .. " Item   " .. Glyph("DPAD_LR") .. " Days   " .. Glyph("Y") .. " Filter   "
-        .. Glyph("A") .. (history and (" " .. (filter == 3 and "Spent" or "Earned") .. " per day") or " Its prices")
+        .. Glyph("A") .. (history and (" " .. (FILTERS[filter][1] == "bought" and "Spent" or "Earned") .. " per day") or " Its prices")
 end
 
 -- The pad's presses (false: not taken, Circle closes)
