@@ -5256,6 +5256,95 @@ local CHECKS = {
         IF.InCombat, IF.db.squareAttack = combat, square
         if not ok then error(e, 0) end
     end },
+    -- (S-229: bookings over days and characters sum up the same before and after compaction)
+    { name = "ledger: sums", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Ledger) then return end
+        local L = IF.Ledger
+        local was, wasTime, wasName, wasLedger = IF.db.ledger, time, UnitName, IF.db.ledger
+        IF.db.ledger = nil
+        local ok, e = pcall(function()
+            local b, DAY = os.time({ year = 2026, month = 6, day = 10, hour = 12 }), 86400
+            local now, who = b, "Anna"
+            time = function(t) if t then return os.time(t) end return now end
+            UnitName = function() return who end
+            local function Book(at, name, ...) now, who = at, name; L.Book(...) end
+            Book(b, "Anna", "sell", 100, 5, 1)
+            Book(b, "Bob", "sell", 50, 6, 1)
+            Book(b + DAY, "Anna", "repair", -30)
+            Book(b + DAY + 5, "Anna", "coin", 3, 100)
+            Book(b + 2 * DAY, "Anna", "coin", 7, 100)
+            Book(b + 2 * DAY + 60, "Bob", "coin", 10, 100)
+            Book(b + 2 * DAY + 90, "Bob", "coin", 5, 100)
+            local db = IF.db.ledger
+            assert(#db.e == 6, "two coins of a day, character and zone are one entry: " .. #db.e)
+            local from, to = b - 43200, b + 3 * DAY
+            local function Flat(by, filter)
+                local out = {}
+                for k, g in pairs(L.Sum(from, to, filter, by)) do out[#out + 1] = tostring(k) .. "=" .. g.amount .. "/" .. g.qty end
+                table.sort(out)
+                return table.concat(out, " ")
+            end
+            -- (the second day's sum starts at this midnight: a range ending there leaves it out)
+            local m = date("*t", b + DAY)
+            local midnight1 = os.time({ year = m.year, month = m.month, day = m.day, hour = 0 })
+            local function Snapshot()
+                return table.concat({ Flat(), Flat("src"), Flat("item"), Flat("char"), Flat("day"),
+                    Flat("src", { char = "Realm-Bob" }), Flat("day", { src = "coin" }), Flat("char", { item = 100 }),
+                    tostring(L.Sum(from, midnight1).all.amount) }, " | ")
+            end
+            local day = function(n) return date("%Y-%m-%d", b + n * DAY) end
+            assert(Flat() == "all=145/2", Flat())
+            assert(Flat("src") == "coin=25/0 repair=-30/0 sell=150/2", Flat("src"))
+            assert(Flat("item") == "0=-30/0 100=25/0 5=100/1 6=50/1", Flat("item"))
+            assert(Flat("char") == "Realm-Anna=80/1 Realm-Bob=65/1", Flat("char"))
+            assert(Flat("day") == day(0) .. "=150/2 " .. day(1) .. "=-27/0 " .. day(2) .. "=22/0", Flat("day"))
+            assert(Flat("src", { char = "Realm-Bob" }) == "coin=15/0 sell=50/1", Flat("src", { char = "Realm-Bob" }))
+            assert(L.Sum(b, b + DAY, nil, nil).all.amount == 150 and not L.Sum(b + DAY, b + DAY).all, "range end is open")
+            assert(L.Sum(from, midnight1).all.amount == 150, "a day sum at the range end is out")
+            local before = Snapshot()
+            L.Compact(b + 91 * DAY + DAY / 2)
+            assert(#db.e == 2 and #db.d > 0, "compaction moved the old ones: " .. #db.e)
+            assert(Snapshot() == before, "sums changed by compaction:\n" .. before .. "\n" .. Snapshot())
+            L.Compact(b + 91 * DAY + DAY / 2)
+            assert(Snapshot() == before, "second compaction changed sums")
+        end)
+        time, UnitName, IF.db.ledger = wasTime, wasName, wasLedger
+        if not ok then error(e, 0) end
+    end },
+    -- (S-229: the purse against the booked; a difference is booked as unknown)
+    { name = "ledger: balance", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Ledger) then return end
+        local L = IF.Ledger
+        local wasMoney, wasLedger = GetMoney, IF.db.ledger
+        IF.db.ledger = nil
+        local ok, e = pcall(function()
+            local money = 1000
+            rawset(_G, "GetMoney", function() return money end)
+            local function Unknown()
+                local n = 0
+                for _, s in ipairs(IF.db.ledger.e) do
+                    if s:find(";unknown;", 1, true) then n = n + tonumber(s:match(";unknown;(-?%d+);")) end
+                end
+                return n, #IF.db.ledger.e
+            end
+            L.Reconcile()
+            assert(IF.db.ledger.bal[1] == 1000 and select(2, Unknown()) == 0, "first reconcile only sets the balance")
+            L.Book("sell", 200)
+            money = 1150
+            L.Reconcile()
+            assert(Unknown() == -50 and IF.db.ledger.bal[1] == 1150, "unknown " .. Unknown())
+            L.Reconcile()
+            assert(select(2, Unknown()) == 2, "second reconcile books nothing")
+            money = 1400
+            L.Reconcile()
+            assert(Unknown() == 200 and IF.db.ledger.bal[1] == 1400, "login difference booked: " .. Unknown())
+        end)
+        rawset(_G, "GetMoney", wasMoney)
+        IF.db.ledger = wasLedger
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: a secret cooldown in combat never reaches SetCooldown; a spell's goes through its duration object)
     { name = "wheel: secret cooldowns", fn = function()
         local IF = rawget(_G, "ImprovedForever")
