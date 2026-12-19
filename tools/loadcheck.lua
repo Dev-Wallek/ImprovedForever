@@ -5760,11 +5760,13 @@ local CHECKS = {
         local saved = { GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, GD.Recipes, C_Container.GetContainerItemInfo,
             C_Item.GetItemInfo, C_Item.GetItemStats, rawget(_G, "GetInventoryItemLink"), IF.db.charSkills,
             IV.Settings().alts }
+        local savedSkills, savedInstant = GD.PlayerSkills, C_Item.GetItemInfoInstant
         local ok, e = pcall(function()
             GD.ItemQuests = function() return nil, {} end
             GD.QuestOpen = function() return true end
             GD.SoldByVendor = function() return false end
-            GD.Recipes = function() return { teaches = { [13] = 500 }, uses = {}, rows = { [500] = { "Tailoring" } } } end
+            GD.Recipes = function() return { teaches = { [13] = 500 }, uses = { [15] = { 500 } }, rows = { [500] = { "Tailoring" } } } end
+            GD.PlayerSkills = function() return {} end
             C_Item.GetItemInfo = function(x)
                 local it = byKey[x]
                 if it then
@@ -5773,6 +5775,8 @@ local CHECKS = {
                     return "Pattern", "|Hitem:13|h[Pattern]|h", 1, 1, 1, nil, nil, nil, "", nil, 100, 9, 0, 2
                 elseif x == 14 then
                     return "Fang", "|Hitem:14|h[Fang]|h", 0, 1, 1, nil, nil, nil, "", nil, 10, 15, 0, 0
+                elseif x == 15 then
+                    return "Silk", "|Hitem:15|h[Silk]|h", 1, 1, 1, nil, nil, nil, "", nil, 10, 7, 5, 0
                 end
             end
             C_Item.GetItemStats = function(link)
@@ -5810,8 +5814,18 @@ local CHECKS = {
             assert(up.alt == "Aria" and up.altClass == "MAGE", "the entry says whom for")
             assert(judge(11, true).alt == nil, "a soulbound item is not kept for a twink")
             assert(judge(12).alt == nil, "plate is no upgrade for a mage")
-            set(twink("Wulf", "WARRIOR", { [5] = byKey[98].link }))
+            set(twink("Wulf", "WARRIOR", {}))
             assert(judge(11).alt == nil, "cloth is no upgrade for a warrior (his own class's armor type)")
+            -- (but it is when he wears cloth in that slot: the type worn there counts)
+            C_Item.GetItemInfoInstant = function(x)
+                local it = byKey[x]
+                if it then return it.id, nil, nil, "INVTYPE_CHEST", nil, Enum.ItemClass.Armor, it.subclass end
+                return savedInstant(x)
+            end
+            set(twink("Wulf", "WARRIOR", { [5] = byKey[98].link }))
+            local worn = judge(11)
+            C_Item.GetItemInfoInstant = savedInstant
+            assert(worn.alt == "Wulf", "cloth over the cloth a warrior wears is an upgrade for him")
             set(twink("Aria", "MAGE", { [5] = byKey[98].link }))
             IV.Settings().alts = false
             assert(judge(11).alt == nil, "the switch off: not kept for a twink")
@@ -5825,6 +5839,10 @@ local CHECKS = {
             set(twink("Aria", "MAGE", {}))
             local recipe = judge(13)
             assert(recipe.verdict == "keep" and recipe.alt == "Aria" and recipe.altClass == "MAGE", "a recipe names the twink and class")
+            -- a reagent of a twink's profession (S-112)
+            local reagent = judge(15)
+            assert(reagent.verdict == "keep" and reagent.tag == "Reagent" and reagent.alt == "Aria" and reagent.altClass == "MAGE",
+                "a reagent names the twink and class: " .. tostring(reagent.tag) .. " " .. tostring(reagent.alt))
             -- the marks on the bag slots
             local J = IF.Junk
             if J and J.RefreshBags then
@@ -5867,6 +5885,7 @@ local CHECKS = {
             assert(me and me.class == "MAGE" and me.level == 60, "class and level are stored")
             assert(me.worn[1] == "L1" and me.worn[15] == "L15" and me.worn[4] == nil and me.worn[16] == nil, "armor slots only are stored")
         end)
+        GD.PlayerSkills, C_Item.GetItemInfoInstant = savedSkills, savedInstant
         GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, GD.Recipes = unpack(saved, 1, 4)
         C_Container.GetContainerItemInfo, C_Item.GetItemInfo, C_Item.GetItemStats = saved[5], saved[6], saved[7]
         _G.GetInventoryItemLink, IF.db.charSkills, IV.Settings().alts = saved[8], saved[9], saved[10]
