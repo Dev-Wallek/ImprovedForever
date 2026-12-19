@@ -1,7 +1,7 @@
 -- The player's own auctions (Auction.lua's prices kept per house): how
 -- many of an item were posted, sold, expired, cancelled, what the sales
 -- asked, what those that didn't sell lost; A.Own(itemID),
--- A.OwnSoldDays(itemID, house), A.Sales(days).
+-- A.OwnSoldDays(itemID, house), A.Sales(days); what was bought: A.Spend.
 local IF = ImprovedForever
 
 local A = IF.Auction
@@ -22,7 +22,8 @@ local Store, Today, AT_LEAST = A.Store, A.Today, A.AT_LEAST
 -- sale's unit price, 0: none known), mineSold[itemID][day] =
 -- "units:copper" (what the sales asked, before the cut),
 -- mineLost[itemID][day] = "expired:cancelled:copper" (units, the deposits
--- lost with them), deposits[auctionID] = copper a unit (posted this
+-- lost with them), mineBought[itemID][day] = "units:copper" (what was
+-- paid for purchases here), deposits[auctionID] = copper a unit (posted this
 -- session; others: not known, left out)
 ---------------------------------------------------------------------------
 local SOLD = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
@@ -51,6 +52,17 @@ local function Earn(prices, itemID, units, copper)
     days[Today()] = u > 0 and (u .. ":" .. cp) or nil
 end
 
+-- units bought for the copper paid, in the item's days
+function A.Spend(itemID, units, copper)
+    if not (units and copper) or units <= 0 then return end
+    local prices = Store()
+    prices.mineBought = prices.mineBought or {}
+    local days = prices.mineBought[itemID] or {}
+    prices.mineBought[itemID] = days
+    local u, cp = strsplit(":", days[Today()] or "0:0")
+    days[Today()] = (tonumber(u) + units) .. ":" .. (tonumber(cp) + copper)
+end
+
 -- units expired or cancelled (what; negative: taken back), each with its deposit lost, in the item's days too
 local function Lose(prices, itemID, what, units, deposit)
     Count(prices, itemID, what, units)
@@ -66,12 +78,15 @@ local function Lose(prices, itemID, what, units, deposit)
 end
 
 -- The last days' own auctions here (days nil: all), by the day they ended: the items ({
--- itemID, sold, copper (asked, before the cut), expired, cancelled, deposit }), the
--- same summed up, and the copper a day ({ [day] = copper })
+-- itemID, sold, copper (asked, before the cut), expired, cancelled, deposit, bought,
+-- spent }), the same summed up, the copper asked a day ({ [day] = copper }) and
+-- the copper spent a day
 function A.Sales(days)
     local prices, from = Store(), days and Today() - days or 0
-    local items, byItem, byDay = {}, {}, {}
-    local function New(itemID) return { itemID = itemID, sold = 0, copper = 0, expired = 0, cancelled = 0, deposit = 0 } end
+    local items, byItem, byDay, spentByDay = {}, {}, {}, {}
+    local function New(itemID)
+        return { itemID = itemID, sold = 0, copper = 0, expired = 0, cancelled = 0, deposit = 0, bought = 0, spent = 0 }
+    end
     local total = New()
     local function Read(kept, keys)
         for itemID, list in pairs(kept or {}) do
@@ -87,6 +102,7 @@ function A.Sales(days)
                         local n = tonumber(values[i]) or 0
                         e[key], total[key] = e[key] + n, total[key] + n
                         if key == "copper" then byDay[day] = (byDay[day] or 0) + n end
+                        if key == "spent" then spentByDay[day] = (spentByDay[day] or 0) + n end
                     end
                 end
             end
@@ -94,7 +110,8 @@ function A.Sales(days)
     end
     Read(prices.mineSold, { "sold", "copper" })
     Read(prices.mineLost, { "expired", "cancelled", "deposit" })
-    return items, total, byDay
+    Read(prices.mineBought, { "bought", "spent" })
+    return items, total, byDay, spentByDay
 end
 
 -- Its auctions here: posted, sold, expired, cancelled (units), the last

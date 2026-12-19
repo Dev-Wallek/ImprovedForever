@@ -208,6 +208,16 @@ local function Merge(from, to)
             end
         end
     end
+    for itemID, days in pairs(from.mineBought or {}) do
+        to.mineBought = to.mineBought or {}
+        to.mineBought[itemID] = to.mineBought[itemID] or {}
+        for day, s in pairs(days) do
+            local had = to.mineBought[itemID][day]
+            if not had or tonumber((strsplit(":", s))) > tonumber((strsplit(":", had))) then
+                to.mineBought[itemID][day] = s
+            end
+        end
+    end
     for itemID, days in pairs(from.mineLost or {}) do
         to.mineLost = to.mineLost or {}
         to.mineLost[itemID] = to.mineLost[itemID] or {}

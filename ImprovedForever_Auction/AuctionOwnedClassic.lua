@@ -5,7 +5,7 @@
 -- The D-pad picks; Square asks for the list again; R2 held + Cross cancels
 -- (Cross alone never; with the mouse the box under the list, which asks
 -- first; the deposit is lost, the row says what cancelling costs).
--- L1 / R1: the list, or what was sold (AuctionSales.lua).
+-- L1 / R1: the list, or what was traded (AuctionSales.lua).
 -- The picked one's tooltip beside the window.
 -- (the framed window, its side tabs, dark panels and card rows)
 local IF = ImprovedForever
@@ -87,7 +87,7 @@ function OW.Build(parent)
     page:SetAllPoints(parent)
     page:Hide()
     page.tabs = {}
-    for i, v in ipairs({ { "list", "My auctions" }, { "sales", "My sales" } }) do
+    for i, v in ipairs({ { "list", "My auctions" }, { "sales", "My trades" } }) do
         local b = BY.ChoiceButton(page, 26)
         b:SetWidth(120)
         b:SetPoint("TOPLEFT", 14 + (i - 1) * 126, -32)
@@ -288,7 +288,7 @@ function OW.Hints()
         parts[#parts + 1] = Glyph("DPAD_UD") .. " Move"
         parts[#parts + 1] = Glyph("X") .. " Refresh"
     end
-    parts[#parts + 1] = Glyph("LB") .. " " .. Glyph("RB") .. " Auctions / Sales"
+    parts[#parts + 1] = Glyph("LB") .. " " .. Glyph("RB") .. " Auctions / Trades"
     parts[#parts + 1] = Glyph("B") .. " Close"
     return table.concat(parts, "   ")
 end

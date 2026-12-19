@@ -1691,7 +1691,7 @@ local CHECKS = {
         db.replicateAt = 5
         local realms = {
             [""] = { scannedAt = 20, items = { [1] = { [5] = "a", [6] = "b" }, [2] = { [6] = "c" } },
-                myPrices = { [1] = 10 }, bargains = {}, replicateAt = 30 },
+                myPrices = { [1] = 10 }, bargains = {}, replicateAt = 30, mineBought = { [1] = { [5] = "2:30" } } },
             R = { houses = { A = { scannedAt = 10, items = { [1] = { [4] = "x", [5] = "y" } },
                 myPrices = { [1] = 5, [3] = 7 } }, N = { items = { [9] = { [1] = "n" } } } }, lastHouse = "N" },
         }
@@ -1701,6 +1701,7 @@ local CHECKS = {
         assert(H.items[1][4] == "x" and H.items[1][5] == "a" and H.items[1][6] == "b" and H.items[2][6] == "c",
             "a day lost or the older scan won")
         assert(H.myPrices[1] == 10 and H.myPrices[3] == 7 and H.scannedAt == 20 and H.bargains == nil, "merge")
+        assert(H.mineBought[1][5] == "2:30", "a purchase lost in the merge")
         assert(R.houses.N.items[9][1] == "n" and R.lastHouse == "N" and R.items == nil, "another house touched")
         -- (an unnamed realm's sales add up, its own counts the larger of the
         -- two (both saw the same auctions), its newer image stays)
@@ -2089,6 +2090,20 @@ local CHECKS = {
             mineSold[-2][day - 300] = "2:50"
             A.Prune()
             assert(select(2, A.Sales()).sold == 6 and select(2, A.Sales(30)).sold == 4, "an old sale not kept, or in the last 30 days")
+            -- (purchases: two on a day add up, a third item apart; one of 300 days ago is in all time only,
+            -- kept by Prune, in the saved prices)
+            A.Spend(-3, 2, 50) A.Spend(-3, 1, 30) A.Spend(-4, 1, 10) A.Spend(-4, 0, 99)
+            local spentItems, spentTotal, _, spentByDay = A.Sales(7)
+            local bought3
+            for _, e in ipairs(spentItems) do if e.itemID == -3 then bought3 = e end end
+            assert(bought3 and bought3.bought == 3 and bought3.spent == 80, "an item's purchases")
+            assert(spentTotal.bought == 4 and spentTotal.spent == 90 and spentByDay[A.Today()] == 90, "the purchases in all")
+            assert(A.Store().mineBought[-3][A.Today()] == "3:80", "the purchases not in the saved prices")
+            local mineBought = A.Store().mineBought
+            mineBought[-3][day - 300] = "5:500"
+            mineBought[-4][A.Today() - 30] = "1:7"
+            A.Prune()
+            assert(select(2, A.Sales()).bought == 10 and select(2, A.Sales(30)).bought == 4, "an old purchase not kept, or in the last 30 days")
             local BY, SA = ImprovedForever.AuctionBuy, ImprovedForever.AuctionSales
             local render = BY.Render
             BY.Render = function() end
@@ -2099,11 +2114,21 @@ local CHECKS = {
                 SA.Build(CreateFrame("Frame"), -60)
                 SA.Press("RIGHT") SA.Press("RIGHT") SA.Press("RIGHT")
                 SA.Render()
-                assert(Says("Earned per 2 weeks") and Says("All time"), "all time not drawn in bars of 2 weeks")
+                assert(Says("Earned / spent per 2 weeks") and Says("All time"), "all time not drawn in bars of 2 weeks")
                 SA.Press("LEFT")
                 SA.Render()
-                assert(Says("Earned per day"), "30 days not drawn by day")
+                assert(Says("Earned / spent per day"), "30 days not drawn by day")
                 SA.Press("LEFT")
+                -- (Y: All, Sold, Bought, All)
+                SA.Press("Y")
+                SA.Render()
+                assert(Says("Earned per day") and Says("Not sold"), "the Sold filter not drawn")
+                SA.Press("Y")
+                SA.Render()
+                assert(Says("Spent per day") and Says("Saved vs usual") and Says("Avg each"), "the Bought filter not drawn")
+                SA.Press("Y")
+                SA.Render()
+                assert(Says("Net"), "All not back")
             end)
             BY.Render = render
             mineSold[-2][day - 300] = nil
@@ -2147,7 +2172,7 @@ local CHECKS = {
         C_Item.GetItemID, AH.CalculateItemDeposit = getID, deposit
         fire("AUCTION_HOUSE_CLOSED")
         local prices = A.Store()
-        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits = nil, nil, nil, nil, nil
+        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits, prices.mineBought = nil, nil, nil, nil, nil, nil
         if not ok then error(err, 0) end
     end },
     -- (a search by a gear's browse key keeps its prices, without an auction bought this visit)
@@ -3440,7 +3465,10 @@ local CHECKS = {
                     fire("COMMODITY_PRICE_UPDATED", 18, 180)
                     rig.sent()
                     fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 601)
+                    A.Store().mineBought = nil
                     fire("COMMODITY_PURCHASE_SUCCEEDED")
+                    assert(A.Store().mineBought[-41][A.Today()] == "10:180", "the units and price paid not kept: "
+                        .. tostring(A.Store().mineBought and A.Store().mineBought[-41] and A.Store().mineBought[-41][A.Today()]))
                     assert(#D.listings == 2 and D.listings[1].auctionID == 600 and D.listings[2].count == 6,
                         "the units bought not out of the listings once")
                     assert(not D.searching and D.qty == 6 and BY.allResults[1].totalQuantity == 8 and kept == 2,
@@ -3456,6 +3484,8 @@ local CHECKS = {
                     D = setup({ { 621, 18, 12 } })
                     fire("COMMODITY_PURCHASE_SUCCEEDED")
                     assert(#D.listings == 1 and D.listings[1].count == 12 and not D.message, "another item's buy taken off this one")
+                    assert(A.Store().mineBought[-41][A.Today()] == "10:180" and A.Store().mineBought[621] == nil,
+                        "another item's buy kept as a purchase")
                     -- (its live refresh goes on by itself)
                     D = setup({ { 611, 18, 12 } })
                     assert(press() == "StartCommoditiesPurchase:-41:12", "the last ones not asked for")
@@ -3469,7 +3499,10 @@ local CHECKS = {
                 else
                     local D = setup({ { 301, 50 }, { 302, 50 }, { 303, 70 } })
                     assert(press() == "PlaceBid:301:50", "the first not bought")
+                    A.Store().mineBought = nil
                     fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 301)
+                    assert(A.Store().mineBought[-40][A.Today()] == "1:50", "an auction bought not kept: "
+                        .. tostring(A.Store().mineBought and A.Store().mineBought[-40] and A.Store().mineBought[-40][A.Today()]))
                     assert(#D.listings == 2 and D.listings[1].auctionID == 302 and BY.allResults[1].totalQuantity == 2,
                         "the bought auction still listed")
                     assert(not searches(), "a search after a buy")
@@ -3487,7 +3520,11 @@ local CHECKS = {
                         local id = 500 + i * 10
                         D = setup({ { id, 50, 2 } })
                         press()
+                        A.Store().mineBought = nil
                         fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
+                        -- (2 units for 50 in all: the whole auction's price, not a unit's)
+                        assert(A.Store().mineBought[-40][A.Today()] == "2:50", "an auction of 2 bought: "
+                            .. tostring(A.Store().mineBought[-40] and A.Store().mineBought[-40][A.Today()]))
                         DT.Press("A")
                         rig.rows = { { id + 1, price } }
                         rig.answer()
@@ -3498,6 +3535,7 @@ local CHECKS = {
                 end
             end)
             C_Timer.After, AH.SendBrowseQuery, A.Left = after, browse, left
+            A.Store().mineBought = nil
             BY.allResults = {}
             rig.restore()
             if not ok then error(err, 0) end
@@ -4038,7 +4076,7 @@ local CHECKS = {
         for _, n in ipairs(names) do AH[n] = saved[n] end
         fire("AUCTION_HOUSE_CLOSED")
         local prices = IF.Auction.Store()
-        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits = nil, nil, nil, nil, nil
+        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits, prices.mineBought = nil, nil, nil, nil, nil, nil
         if not ok then error(err, 0) end
     end },
     -- (the filter drawer: all of it inside the window; the module's settings: each in one group, the
