@@ -654,11 +654,21 @@ end
 -- Every character's professions, account-wide, for the item verdict:
 -- IF.db.charSkills = { ["<realm>-<name>"] = { realm, faction, name,
 -- skills (PlayerSkills'), seen (time()), class (token), level, tree (the
--- talent tree with most points), worn ({ [slot] = link }: armor, cloak,
--- neck, rings and trinkets; no shirt, no weapons) } }; one not logged in for
--- ALT_DAYS is dropped (a character deleted)
+-- talent tree with most points), worn ({ [slot] = link }: slots 1 to 19) } };
+-- one not logged in for ALT_DAYS is dropped (a character deleted)
 local ALT_DAYS = 90
-local WORN_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }
+local LAST_WORN = INVSLOT_LAST_EQUIPPED or 19
+
+local function ReadWorn()
+    local worn = {}
+    for s = 1, LAST_WORN do worn[s] = GetInventoryItemLink("player", s) end
+    return worn
+end
+
+-- One character's entry (realm as GetRealmName gives it, UnitName's name), or nil
+function GD.Character(realm, name)
+    return IF.db and IF.db.charSkills and IF.db.charSkills[realm .. "-" .. name]
+end
 
 -- (level: the one an event gives, the game's may lag behind it)
 function GD.RecordSkills(level)
@@ -672,8 +682,7 @@ function GD.RecordSkills(level)
     end
     local realm, name = GetRealmName(), UnitName("player")
     if not (realm and name) then return end
-    local worn = {}
-    for _, s in ipairs(WORN_SLOTS) do worn[s] = GetInventoryItemLink("player", s) end
+    local worn = ReadWorn()
     db.charSkills[realm .. "-" .. name] = {
         realm = realm, faction = UnitFactionGroup("player"), name = name, skills = GD.PlayerSkills(), seen = now,
         class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
@@ -701,7 +710,14 @@ end
 for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
     pcall(skillEvents.RegisterEvent, skillEvents, event)
 end
+-- (an enchant put on a worn item: only the worn links are read again)
+skillEvents:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 skillEvents:SetScript("OnEvent", function(_, event, level)
+    if event == "UNIT_INVENTORY_CHANGED" then
+        local me = GD.Character(GetRealmName() or "", UnitName("player") or "")
+        if me then me.worn = ReadWorn() end
+        return
+    end
     if SKILL_EVENTS[event] then skills = nil end
     GD.RecordSkills(event == "PLAYER_LEVEL_UP" and level or nil)
 end)

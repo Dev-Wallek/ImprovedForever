@@ -281,9 +281,9 @@ function view:Render()
     end)
     self.tabs:Render(TABS, tab.key)
     footer:SetText(c.money and GetMoneyString(c.money, true) or "")
-    local kept = c[tab.key]
-    local at = c.bagsAt
+    local kept, at = c[tab.key], c.bagsAt
     if tab.key == "bank" then at = c.bankAt end
+    if tab.key == "gear" then kept, at = BG.Gear(self.key) end
     seen:SetText("Seen " .. Ago(kept and at))
     empty:SetText(kept and "" or UNSEEN[tab.key])
     self.cells = {}

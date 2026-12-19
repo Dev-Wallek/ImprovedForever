@@ -782,8 +782,11 @@ local CHECKS = {
         C_Item.GetDetailedItemLevelInfo = function() return 17 end
         GameTooltip.SetHyperlink = function(_, link) shown = link end
         GameTooltip.Hide = function() shown = nil end
-        BG.Chars()[BG.Me()] = { name = "Me", bagsAt = 0, bags = {},
-            gear = { [0] = "2512:200", [1] = "item:2036:15::::::::8", [10] = "6948", [18] = "2504" } }
+        -- (the worn links are the core's, the ammo Bags' own)
+        BG.Chars()[BG.Me()] = { name = "Me", bagsAt = 0, bags = {}, ammo = "2512:200" }
+        local charSkills = IF.db.charSkills
+        IF.db.charSkills = { ["Realm-Player"] = { seen = 0, worn = {
+            [1] = "|Hitem:2036:15::::::::8|h[A]|h", [10] = "|Hitem:6948|h[A]|h", [18] = "|Hitem:2504|h[A]|h" } } }
         BG.Open()
         BG.Press("PADLSHOULDER")
         IF.Input.Pad = function() return true end
@@ -800,6 +803,7 @@ local CHECKS = {
         BG.Press("PAD2")
         IF.Input.Pad, GameTooltip.SetHyperlink, GameTooltip.Hide = pad, setLink, hide
         C_Item.GetItemInfo, C_Item.GetDetailedItemLevelInfo = info, level
+        IF.db.charSkills = charSkills
         -- (head, hands, waist, ammo, ranged)
         local got = table.concat(seen, " ")
         assert(got == "item:2036:15::::::::8 item:6948 nil item:2512 item:2504", got)
@@ -818,21 +822,47 @@ local CHECKS = {
         local worn = { [0] = 2512, [1] = 6948, [16] = 2036 }
         GetInventoryItemID = function(_, slot) return worn[slot] end
         GetInventoryItemLink = function(_, slot)
+            if not worn[slot] then return nil end
             return slot == 16 and "|Hitem:2036:15::::::::8|h[A]|h" or "|Hitem:" .. worn[slot] .. "::::::::8|h[A]|h"
         end
         GetInventoryItemCount = function() return 200 end
         UnitUsesAmmo = function() return usesAmmo end
         -- (the event that writes at once)
         fire("BANKFRAME_CLOSED")
-        local archer = BG.Chars()[BG.Me()].gear
+        local charSkills = IF.db.charSkills
+        IF.db.charSkills = {}
+        local me = BG.Chars()[BG.Me()]
+        me.gear = { [1] = "1" }
+        fire("PLAYER_ENTERING_WORLD")
+        local oldGone = me.gear == nil
+        fire("BANKFRAME_CLOSED")
+        local archer = BG.Chars()[BG.Me()].ammo
         usesAmmo = false
         fire("BANKFRAME_CLOSED")
-        local other = BG.Chars()[BG.Me()].gear
+        local other = BG.Chars()[BG.Me()]
+        -- (the core's: worn slots 1 and 16 with the enchant, after the equipment changed)
+        fire("PLAYER_EQUIPMENT_CHANGED")
+        local core = IF.db.charSkills["Realm-Player"].worn
+        -- (an enchant put on later: only the worn links read again)
+        worn[1] = 6949
+        fire("UNIT_INVENTORY_CHANGED", "player")
+        local enchanted = IF.db.charSkills["Realm-Player"].worn[1]
+        IF.db.charSkills = charSkills
         for _, name in ipairs(names) do rawset(_G, name, was[name]) end
         BG.BagIDs = bagIDs
-        assert(archer[1] == "6948" and archer[16] == "item:2036:15::::::::8" and archer[2] == nil, "worn items")
-        assert(archer[0] == "2512:200", "ammo: " .. tostring(archer[0]))
-        assert(other[0] == nil, "ammo of a character that uses none")
+        assert(oldGone, "an old gear table kept")
+        assert(other.gear == nil and BG.Chars()[BG.Me()].gear == nil, "Bags keeps no equipment")
+        assert(core[1] == "|Hitem:6948::::::::8|h[A]|h" and core[16] == "|Hitem:2036:15::::::::8|h[A]|h" and core[2] == nil, "worn items")
+        assert(enchanted == "|Hitem:6949::::::::8|h[A]|h", "worn link read again: " .. tostring(enchanted))
+        assert(archer == "2512:200", "ammo: " .. tostring(archer))
+        assert(other.ammo == nil, "ammo of a character that uses none")
+        -- (the key of Bags -> the core's: first name, the realm after the first hyphen)
+        local keys = IF.db.charSkills
+        IF.db.charSkills = { ["-Toller"] = { worn = { [1] = "|Hitem:5|h[A]|h" } }, ["Azjol-Nerub-Toller"] = { worn = { [1] = "|Hitem:6|h[A]|h" } } }
+        local a, b = BG.Gear("Toller Troll-"), BG.Gear("Toller Troll-Azjol-Nerub")
+        local none = BG.Gear("Nobody-")
+        IF.db.charSkills = keys
+        assert(a and a[1] == "5" and b and b[1] == "6" and none == nil, "key mapping")
     end },
     -- (a face button in a text the player reads: {A} / {B} / {X} / {Y}, named for the pad in use, IF.PadText)
     { name = "button names for the pad", fn = function()
@@ -6025,7 +6055,7 @@ local CHECKS = {
             GD.RecordSkills()
             local me = IF.db.charSkills["Realm-Player"]
             assert(me and me.class == "MAGE" and me.level == 60, "class and level are stored")
-            assert(me.worn[1] == "L1" and me.worn[15] == "L15" and me.worn[4] == nil and me.worn[16] == nil, "armor slots only are stored")
+            assert(me.worn[1] == "L1" and me.worn[15] == "L15" and me.worn[4] == "L4" and me.worn[16] == "L16" and me.worn[19] == "L19" and me.worn[20] == nil, "slots 1 to 19 are stored")
         end)
         GD.PlayerSkills, C_Item.GetItemInfoInstant = savedSkills, savedInstant
         GD.ItemQuests, GD.QuestOpen, GD.SoldByVendor, GD.Recipes = unpack(saved, 1, 4)
