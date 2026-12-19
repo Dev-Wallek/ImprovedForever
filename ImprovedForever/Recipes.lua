@@ -34,12 +34,13 @@ function R.WindowUp()
     return frame and frame:IsShown() or false
 end
 
--- The recipe the profession window shows now (nil: not up, or not known)
+-- The recipe the profession window shows now (nil: not up, its recipe page
+-- hidden on another tab, or not known)
 function R.Shown()
     local frame = _G.ProfessionsFrame
     local page = R.WindowUp() and frame.CraftingPage
     local form = page and page.SchematicForm
-    if not (form and form.GetRecipeInfo) then return nil end
+    if not (form and form.GetRecipeInfo and page:IsShown()) then return nil end
     local ok, info = pcall(form.GetRecipeInfo, form)
     return ok and info and info.recipeID or nil
 end
