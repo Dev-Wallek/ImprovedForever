@@ -704,9 +704,14 @@ local function ReadWorn()
     return worn
 end
 
+-- A character's key "<realm>-<name>" (the current one by default)
+function GD.Key(realm, name)
+    return (realm or GetRealmName()) .. "-" .. (name or UnitName("player"))
+end
+
 -- One character's entry (realm as GetRealmName gives it, UnitName's name), or nil
 function GD.Character(realm, name)
-    return IF.db and IF.db.charSkills and IF.db.charSkills[realm .. "-" .. name]
+    return IF.db and IF.db.charSkills and IF.db.charSkills[GD.Key(realm, name)]
 end
 
 -- (level: the one an event gives, the game's may lag behind it)
@@ -722,7 +727,7 @@ function GD.RecordSkills(level)
     local realm, name = GetRealmName(), UnitName("player")
     if not (realm and name) then return end
     local worn = ReadWorn()
-    db.charSkills[realm .. "-" .. name] = {
+    db.charSkills[GD.Key(realm, name)] = {
         realm = realm, faction = UnitFactionGroup("player"), name = name, skills = GD.PlayerSkills(), seen = now,
         class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
         tree = IF.Upgrades and IF.Upgrades.MainTree(), worn = worn,

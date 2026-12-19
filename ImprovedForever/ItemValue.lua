@@ -155,6 +155,13 @@ local function QuestTitle(questID)
     return title and ("\"" .. title .. "\"") or "a quest"
 end
 
+-- The title of the quest in needs ({ [text] = title }) whose text holds the lowercase name, or nil
+local function NeededFor(needs, lower)
+    for text, title in pairs(needs) do
+        if text:find(lower, 1, true) then return title end
+    end
+end
+
 -- Why the item is kept for a quest, or nil
 local function QuestReason(itemID, name, bag, slot)
     if bag and C_Container and C_Container.GetContainerItemQuestInfo then
@@ -164,9 +171,8 @@ local function QuestReason(itemID, name, bag, slot)
     end
     if name then
         local lower = name:lower()
-        for text, title in pairs(QuestNeeds()) do
-            if text:find(lower, 1, true) then return "Needed for \"" .. title .. "\"" end
-        end
+        local title = NeededFor(QuestNeeds(), lower)
+        if title then return "Needed for \"" .. title .. "\"" end
     end
     local GD = IF.GameData
     if not GD then return nil end
@@ -367,13 +373,12 @@ end
 local function TwinkNeed(name, classID, subclassID, bag, slot)
     local lower, bagSize, best = name:lower(), nil, nil
     for _, alt in ipairs(IF.GameData.AltSkills()) do
-        for text, title in pairs(alt.quests or {}) do
-            if text:find(lower, 1, true) then
-                return alt.name, alt.class, "Needed for " .. alt.name .. "'s \"" .. title .. "\"", "Quest"
-            end
+        local title = NeededFor(alt.quests or {}, lower)
+        if title then
+            return alt.name, alt.class, "Needed for " .. alt.name .. "'s \"" .. title .. "\"", "Quest"
         end
         if classID == 1 and subclassID == 0 and alt.smallestBag then
-            bagSize = bagSize or BagSize(bag, slot) or false
+            if bagSize == nil then bagSize = BagSize(bag, slot) or false end
             if bagSize and bagSize > alt.smallestBag and (not best or alt.smallestBag < best.smallestBag) then best = alt end
         end
     end

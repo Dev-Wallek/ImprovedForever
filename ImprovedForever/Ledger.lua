@@ -1,5 +1,5 @@
 -- The money ledger, account-wide in IF.db.ledger: every booking of copper
--- gained or spent, for the Finances and Journal views to read.
+-- gained or spent, summed per period, source, item and character.
 --   chars = { "<realm>-<name>", ... }   each character once, bookings store its index
 --   e = { "time;char;src;amount;item;qty", ... }   single bookings, oldest first
 --   d = { "day;char;src;item;amount;qty", ... }    sums per day after 90 days
@@ -38,7 +38,7 @@ local function CharIndex(key)
 end
 
 local function Me()
-    return CharIndex(GetRealmName() .. "-" .. UnitName("player"))
+    return CharIndex(IF.GameData.Key())
 end
 
 local function ParseEntry(s)
@@ -73,13 +73,16 @@ function L.Book(src, amount, item, qty)
     local c, now = Me(), time()
     db.pend[c] = (db.pend[c] or 0) + amount
     Arm()
-    local last = db.e[#db.e]
-    if L.DAILY[src] and last then
-        local t, lc, lsrc, lamount, litem, lqty = ParseEntry(last)
-        if lc == c and lsrc == src and litem == item and date(DAY, t) == date(DAY, now) then
-            local sum = (lqty or qty) and ((lqty or 0) + (qty or 0)) or ""
-            db.e[#db.e] = table.concat({ t, c, src, lamount + amount, item or "", sum }, ";")
-            return
+    if L.DAILY[src] then
+        local today = date(DAY, now)
+        for i = #db.e, 1, -1 do
+            local t, lc, lsrc, lamount, litem, lqty = ParseEntry(db.e[i])
+            if date(DAY, t) ~= today then break end
+            if lc == c and lsrc == src and litem == item then
+                local sum = (lqty or qty) and ((lqty or 0) + (qty or 0)) or ""
+                db.e[i] = table.concat({ t, c, src, lamount + amount, item or "", sum }, ";")
+                return
+            end
         end
     end
     db.e[#db.e + 1] = table.concat({ now, c, src, amount, item or "", qty or "" }, ";")
@@ -90,7 +93,13 @@ end
 function L.Sum(from, to, filter, by)
     local db = Store()
     filter = filter or {}
-    local want = filter.char and CharIndex(filter.char)
+    local want
+    if filter.char then
+        for i, k in ipairs(db.chars) do
+            if k == filter.char then want = i end
+        end
+        if not want then return {} end
+    end
     local out = {}
     local function Add(day, c, src, item, amount, qty)
         if (want and c ~= want) or (filter.src and src ~= filter.src) or (filter.item and item ~= filter.item) then return end

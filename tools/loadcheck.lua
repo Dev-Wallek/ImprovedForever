@@ -5280,7 +5280,7 @@ local CHECKS = {
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Ledger) then return end
         local L = IF.Ledger
-        local was, wasTime, wasName, wasLedger = IF.db.ledger, time, UnitName, IF.db.ledger
+        local wasTime, wasName, wasLedger = time, UnitName, IF.db.ledger
         IF.db.ledger = nil
         local ok, e = pcall(function()
             local b, DAY = os.time({ year = 2026, month = 6, day = 10, hour = 12 }), 86400
@@ -5327,6 +5327,16 @@ local CHECKS = {
             assert(Snapshot() == before, "sums changed by compaction:\n" .. before .. "\n" .. Snapshot())
             L.Compact(b + 91 * DAY + DAY / 2)
             assert(Snapshot() == before, "second compaction changed sums")
+            -- (a sale between two coins of one day, character and zone: still one coin entry)
+            IF.db.ledger = nil
+            Book(b, "Cara", "coin", 3, 100)
+            Book(b + 10, "Cara", "sell", 9, 5, 1)
+            Book(b + 20, "Cara", "coin", 4, 100)
+            local n = 0
+            for _, s in ipairs(IF.db.ledger.e) do if s:find(";coin;", 1, true) then n = n + 1 end end
+            assert(n == 1 and #IF.db.ledger.e == 2, "coin, sale, coin: " .. n .. " coin entries")
+            -- (a read for an unknown character adds none to the saved data)
+            assert(next(L.Sum(0, b + DAY, { char = "Realm-Nobody" })) == nil and #IF.db.ledger.chars == 1, "a read added a character")
         end)
         time, UnitName, IF.db.ledger = wasTime, wasName, wasLedger
         if not ok then error(e, 0) end
