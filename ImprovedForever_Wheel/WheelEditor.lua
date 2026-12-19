@@ -841,6 +841,7 @@ function W:Press(name)
     local wheel = self:Current()
     -- The settings shown on the right: left / right change the size, Circle goes back to the wheel
     if self.settings and self.zone == nil then
+        if name == "LB" or name == "RB" then return false end
         if name == "UP" or name == "DOWN" then
             self.settingsRow = (self.settingsRow or 1) == 1 and 2 or 1
             menu.Render()
@@ -918,6 +919,11 @@ function W:OnTouch()
     if MW.renaming or self.zone ~= nil then return end
     menu.Disarm()
     self:ToggleSettings()
+end
+
+-- Popup and rename answer every press, L1 / R1 included
+function W:HoldsShoulders()
+    return self.zone == "popup" or self.zone == "rename"
 end
 
 function W:Help()

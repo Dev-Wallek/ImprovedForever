@@ -1045,7 +1045,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             menu.Render()
             return true
         end
-        if name == "LB" or name == "RB" then return self.zone == "dropdown" end
+        if name == "LB" or name == "RB" then return false end
         local item, i, fields = self:Item()
         if self.zone == "dropdown" then
             if name == "UP" or name == "DOWN" then
