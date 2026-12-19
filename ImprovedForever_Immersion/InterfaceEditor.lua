@@ -462,8 +462,8 @@ local ITEMS = {
     }, Toggle("cardThreat", "Party cards threat", function() IN.PartyCards.Apply() end)),
     Item({
         key = "partyPad", group = "bottom", section = "Party", label = "Party casting (L1, experiment)",
-        tip = "An experiment. L1 held: the D-pad picks party member 1 to 4, a face button casts its "
-            .. "slot's spell on the picked member. Set each slot's spell under Party spells below (or drag one onto a slot). "
+        tip = "An experiment. L1 held: the D-pad picks a party spell, a face button casts it on party "
+            .. "member 1 to 4. Set each slot's spell under Party spells below (or drag one onto a slot). "
             .. "Off or alone, L1 is the game's.",
     }, Toggle("partyPad", "Party casting (L1, experiment)", function() IN.PartyCards.Apply() end)),
     WithReset(Slide("partyX", "bottom", "Party/Position", "Party cards: right", "Moves the party's cards (and the party spells' "
