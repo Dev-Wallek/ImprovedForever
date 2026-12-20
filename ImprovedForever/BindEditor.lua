@@ -1454,11 +1454,6 @@ function P:Release(name)
     menu.Render()
 end
 
--- Popup and compose answer every press, L1 / R1 included
-function P:HoldsShoulders()
-    return self.popup ~= nil or self.compose ~= nil
-end
-
 function P:Help()
     local H = K.H
     if self.popup and self.popup.ranks then

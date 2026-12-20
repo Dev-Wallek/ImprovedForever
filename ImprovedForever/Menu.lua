@@ -42,8 +42,7 @@ local HINT_ROOM = W - 18 - (96 + 16 + 16)   -- the band under the list: left of 
 -- (the left stick up / down: -1 up, 1 down, repeating while held),
 -- StickSide(dir) (the left stick left / right: once a tilt), OnTouch() (the
 -- touchpad clicked), PadButton(key) -> the name of a button of its own the
--- key is bound to instead (a secure one: menu.Rebind(key) after it changes),
--- HoldsShoulders() -> true (a state that answers L1 / R1 itself: no Module hint).
+-- key is bound to instead (a secure one: menu.Rebind(key) after it changes).
 ---------------------------------------------------------------------------
 menu.TABS = {}
 
@@ -378,7 +377,7 @@ function menu.Render()
 
     -- The legend: the page's buttons, then L1 / R1 for the modules unless the page uses them
     local hints = page:Help() or {}
-    local shoulders = page.HoldsShoulders and page:HoldsShoulders() or false
+    local shoulders = false
     for _, hint in ipairs(hints) do
         for _, key in ipairs(hint.keys or {}) do
             if key == "LB" or key == "RB" then shoulders = true end
