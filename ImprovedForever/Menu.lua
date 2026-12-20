@@ -237,12 +237,10 @@ function menu.SetSearch(text)
         for _, e in ipairs(menu.Entries()) do
             if e.pick then
                 first = first or e
-                if Chosen(e) then
-                    local page = CurrentPage()
-                    local node = e.node and page:Nodes()[e.node]
-                    if not node or (node.group == page.group and node.section == page.section) then
-                        kept = true
-                    end
+                local page = CurrentPage()
+                local node = e.node and page:Nodes()[e.node]
+                if Chosen(e) and (not node or (node.group == page.group and node.section == page.section)) then
+                    kept = true
                 end
             end
         end
