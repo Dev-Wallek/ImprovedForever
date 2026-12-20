@@ -6095,13 +6095,12 @@ local CHECKS = {
             local L = IF.Ledger
             local H = 3600
             local function Case()
-                r.Fire("AUCTION_HOUSE_CLOSED"); r.Fire("MAIL_CLOSED")
+                r.Fire("AUCTION_HOUSE_CLOSED")
                 r.Clear(); r.Drain()
                 r.time, r.owned, r.letters, r.faction = 1700000000, {}, {}, nil
                 r.itemNames = { [77] = "Widget" }
             end
             local function Open() r.Fire("AUCTION_HOUSE_SHOW") end
-            local function Mail() r.Fire("MAIL_SHOW"); r.Fire("MAIL_INBOX_UPDATE"); r.Fire("MAIL_CLOSED") end
             local function Money(d) r.Move(r.money + d) end
             local function Post(id, qty, unit, deposit)
                 r.deposit = deposit
@@ -6146,25 +6145,7 @@ local CHECKS = {
             -- (gone after its end, nothing sold: expired once)
             Case(); Post(1, 20, 50, 20); r.time = r.time + 9 * H
             Open(); r.Fire("OWNED_AUCTIONS_UPDATED"); r.Fire("OWNED_AUCTIONS_UPDATED")
-            Want(DEP); assert(Open_(), "the mailbox decides")
-            Mail(); Mail()
             Want(DEP .. " ahexpired;0;77;20;A"); assert(not Open_())
-            -- (sold unseen, the AH visited before the mailbox: no expiry, the letter books the sale with item and house)
-            Case(); Post(1, 20, 50, 20); r.time = r.time + 9 * H
-            Open(); r.Fire("OWNED_AUCTIONS_UPDATED")
-            Letter(20, 1000, 20, 50); Mail()
-            Want(DEP); r.Hook("TakeInboxMoney", 1); Money(970)
-            Want(DEP .. SALE); assert(not Open_())
-            -- (two identical auctions sold, letters not taken: each ends in one outcome)
-            Case(); Post(1, 20, 50, 20); Post(2, 20, 50, 20); r.time = r.time + 9 * H
-            local inv = { "seller", "Widget", "Bob", 1000, 1000, 20, 50, 0, 0, 0, 20 }
-            r.letters = { { sender = "Ah", money = 970, invoice = inv }, { sender = "Ah", money = 970, invoice = inv } }
-            Mail(); Open(); r.Fire("OWNED_AUCTIONS_UPDATED"); Mail()
-            assert(not r.Flat():find("ahexpired", 1, true), "expired: " .. r.Flat())
-            r.Hook("TakeInboxMoney", 1); Money(970); r.letters = { r.letters[2] }
-            r.Hook("TakeInboxMoney", 1); Money(970)
-            assert(not Open_(), "both auctions ended"); assert(not r.Flat():find("ahexpired", 1, true))
-            assert(not r.Flat():find("ahsale;1000;;", 1, true), "an unmatched sale: " .. r.Flat())
             -- (still listed up: nothing happens)
             Case(); Post(1, 20, 50, 20); r.owned = { { auctionID = 1, status = 0 } }
             Open(); r.time = r.time + 9 * H; r.Fire("OWNED_AUCTIONS_UPDATED")
@@ -6185,9 +6166,8 @@ local CHECKS = {
             assert(not Open_(), "all sold")
             assert(r.Flat():find("ahsale;750;77;15;A", 1, true))
             -- (5 sold, the rest expires)
-            Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12); Mail(); r.Hook("TakeInboxMoney", 1); Money(238)
-            r.letters = {}
-            r.time = r.time + 9 * H; Open(); r.Fire("OWNED_AUCTIONS_UPDATED"); Mail()
+            Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12, true)
+            r.time = r.time + 9 * H; Open(); r.Fire("OWNED_AUCTIONS_UPDATED")
             Want(DEP .. " ahsale;250;77;5;A ahcut;-12;77;5;A ahexpired;0;77;15;A"); assert(not Open_())
             -- (buying: a bid, a commodity purchase)
             Case(); r.auctionInfo = { itemKey = { itemID = 88 }, quantity = 1 }

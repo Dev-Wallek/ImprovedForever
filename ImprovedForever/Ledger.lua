@@ -4,8 +4,8 @@
 --   e = { "time;char;src;amount;item;qty[;house]", ... }   single bookings, oldest first;
 --       house (A/H/N) only on auction bookings
 --   d = { "day;char;src;item;amount;qty[;house]", ... }    sums per day after 90 days
---   a = { [auctionID] = "char;house;item;qty;unitPrice;deposit;endsAt[;state]" }   auctions posted and not yet ended
---       (LedgerSources); state 1 marks one that is sold, its letter not taken yet, 2 one gone after its end, sold or expired
+--   a = { [auctionID] = "char;house;item;qty;unitPrice;deposit;endsAt[;1]" }   auctions posted and not yet ended
+--       (LedgerSources); a trailing 1 marks one that is sold, its letter not taken yet
 --   bal = { [char] = copper }           the purse as last reconciled
 --   pend = { [char] = copper }          booked since then, kept so a reload inside the window loses nothing
 --   imported = { [char] = true }        the character's old journal days were taken over (L.Import)
