@@ -187,8 +187,13 @@ Hook(_G, "BuybackItem", function(slot)
     Offer({ src = "sell", sign = -1, amount = -price, item = ItemID(GetBuybackItemLink(slot)), qty = -quantity })
 end)
 
+-- (a purchase paid in honor or tokens has no copper price and moves no copper)
 Hook(_G, "BuyMerchantItem", function(index, qty)
-    Offer({ src = "buy", sign = -1, item = Num(GetMerchantItemID(index)), qty = qty or 1 })
+    qty = Num(qty) or 1
+    local _, _, price, stack = GetMerchantItemInfo(index)
+    price, stack = Num(price), Num(stack) or 1
+    if not price or price <= 0 then return end
+    Offer({ src = "buy", sign = -1, amount = -math.ceil(price * qty / stack), item = Num(GetMerchantItemID(index)), qty = qty })
 end)
 
 -- (a repair paid by the guild bank moves none of our money)

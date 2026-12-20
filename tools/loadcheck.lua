@@ -519,6 +519,7 @@ local function LedgerRig(body)
         Set(_G, "GetBuybackItemInfo", function() return "n", "i", r.buybackPrice, r.buybackQty end)
         Set(_G, "GetBuybackItemLink", function() return "|Hitem:25:0|h[x]|h" end)
         Set(_G, "GetMerchantItemID", function() return r.merchantItem end)
+        Set(_G, "GetMerchantItemInfo", function() return "n", "i", r.merchantPrice, r.merchantStack or 1 end)
         Set(_G, "GetInboxHeaderInfo", function(i)
             local l = r.letters[i] or {}
             return nil, nil, l.sender, nil, l.money or 0, l.cod or 0
@@ -5887,9 +5888,9 @@ local CHECKS = {
             r.buybackPrice, r.buybackQty = 40, 2
             r.Hook("BuybackItem", 1); r.Move(10540)
             Is("sell;-40;25;-2")
-            r.merchantItem = 77
-            r.Hook("BuyMerchantItem", 3, 2); r.Move(10525)
-            Is("buy;-15;77;2")
+            r.merchantItem, r.merchantPrice = 77, 5
+            r.Hook("BuyMerchantItem", 3, 3); r.Move(10525)
+            Is("buy;-15;77;3")
             r.repairCost = 60
             r.Hook("RepairAllItems", false); r.Move(10465)
             Is("repair;-60;;")
@@ -5964,7 +5965,7 @@ local CHECKS = {
             local L = rawget(_G, "ImprovedForever").Ledger
             local function Is(want) local got = r.Flat(); assert(got == want, "want '" .. want .. "' got '" .. got .. "'"); r.Clear(); r.Drain() end
             -- (sign: a purchase hint, a gain)
-            r.merchantItem = 77
+            r.merchantItem, r.merchantPrice = 77, 40
             r.Hook("BuyMerchantItem", 3, 1); r.Move(10040)
             Is("")
             r.Hook("BuyMerchantItem", 3, 1); r.Move(10000)
@@ -5976,8 +5977,16 @@ local CHECKS = {
             r.Hook("RepairAllItems", false); r.Move(9890)
             Is("repair;-60;;")
             -- (age)
-            r.Hook("BuyMerchantItem", 3, 1); r.now = r.now + 6; r.Move(9880)
+            r.Hook("BuyMerchantItem", 3, 1); r.now = r.now + 6; r.Move(9850)
             Is("")
+            -- (a purchase with no copper price leaves no hint: the single repair after it is booked as a repair)
+            r.merchantPrice, r.repairMode = 0, true
+            r.Fire("MERCHANT_SHOW")
+            r.Hook("BuyMerchantItem", 3, 1); r.Move(9825)
+            Is("repair;-25;;")
+            r.repairMode = nil
+            r.Fire("MERCHANT_CLOSED")
+            r.Move(9850); r.Clear(); r.Drain()
             -- (a claim after 3 s books nothing)
             r.Move(9920); r.now = r.now + 4; r.Fire("CHAT_MSG_MONEY")
             assert(r.Flat() == "", "a late claim booked " .. r.Flat())
