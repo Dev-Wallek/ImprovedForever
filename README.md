@@ -82,11 +82,9 @@ opens it in the Wiki and Alt + right-click a bag item marks it junk or not junk;
 on the item under the mouse. `/if input pad` or `/if input mouse` keeps the windows on one
 (`/if input auto`: the one used last).
 
-Double-tap **Menu** (or `/if`) to open the configuration, laid out as the game's own options window:
-the loaded modules down the left, each a heading with its categories under it (the right stick steps
-through them, L1 / R1 jump to the next module, the left stick or L2 / R2 to the next category), the
-category's settings beside it (left / right change one, Cross picks from its list; what a setting
-does shows beside it as you move). "Defaults" over the settings puts the category's sliders back.
+Double-tap **Menu** (or `/if`) to open the configuration: a tab per loaded module down the right
+(L1 / R1, or the right stick), the module's sections down the left (the left stick, or L2 / R2), its
+settings in the middle (left / right change one, Cross picks from its list on the right).
 
 ## Install
 

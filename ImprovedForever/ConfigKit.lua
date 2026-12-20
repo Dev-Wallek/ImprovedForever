@@ -298,8 +298,7 @@ function K.H(keys, verb, press)
 end
 
 -- A help bar hint: its glyph(s), then a short verb; a click presses its key.
--- style = { glyph = px, font = pt, color } (default 30 / 15 / cream), or fontObject = a game font's name
--- instead of the last two
+-- style = { glyph = px, font = pt, color } (default 30 / 15 / cream)
 function K.Hint(parent, onPress, style)
     style = style or {}
     local size = style.glyph or 30
@@ -307,8 +306,7 @@ function K.Hint(parent, onPress, style)
     h:SetHeight(size)
     h.glyphs = K.GlyphRow(h, size)
     h.glyphs:SetPoint("LEFT")
-    h.verb = style.fontObject and h:CreateFontString(nil, "OVERLAY", style.fontObject)
-        or K.Text(h, style.font or 15, style.color or C.cream)
+    h.verb = K.Text(h, style.font or 15, style.color or C.cream)
     h:SetScript("OnClick", function(self) if self.press then onPress(self.press) end end)
     function h:Set(hint)
         local w = self.glyphs:Set(hint.keys)
