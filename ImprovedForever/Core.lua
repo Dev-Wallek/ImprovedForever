@@ -207,9 +207,14 @@ loader:SetScript("OnEvent", function()
     local db = IF.db
     -- (probes' logs and the removed Vibration module's, What's new's and Mail to Bank's settings, cleared once)
     for _, key in ipairs({ "ahLog", "fishLog", "probe", "padProbe", "wheelFocusLog", "vibration", "whatsNew", "bankMail",
-        "ringLog" }) do
+        "ringLog", "journal" }) do
         db[key] = nil
     end
+    -- (the removed Journal's days, its money and damage takeover marks)
+    IF.charDB.journal = nil
+    if db.ledger then db.ledger.imported = nil end
+    if IF.charDB.diary then IF.charDB.diary.imported = nil end
+    if IF.charDB.damage then IF.charDB.damage.imported = nil end
     local renames = { library = "wiki" }
     local A = _G.C_AddOns
     if A and A.DoesAddOnExist and A.DoesAddOnExist("ImprovedForever_Minimap") then
@@ -233,6 +238,18 @@ loader:SetScript("OnEvent", function()
     end
     Rename(db.keyBinds, {}); Rename(db.combos, {}); Rename(db.wheelKeys, {})
     Rename(IF.charDB.wheels, {}); Rename(IF.charDB.recent, {})
+    -- The removed Journal's action opens the Diary: values only, so no key moves onto db.diary
+    local function Retarget(t, seen)
+        if type(t) ~= "table" or seen[t] then return end
+        seen[t] = true
+        for k, v in pairs(t) do
+            if v == "journal" then t[k] = "diary" else Retarget(v, seen) end
+        end
+    end
+    for _, t in ipairs({ db.touch or {}, db.panelSlots or {}, db.keyBinds or {}, db.combos or {}, db.wheelKeys or {},
+        IF.charDB.wheels or {}, IF.charDB.recent or {} }) do
+        Retarget(t, {})
+    end
     -- The camera a removed module shifted for its logout scene: put back once
     local cam = IF.charDB.campCamSaved
     if cam then

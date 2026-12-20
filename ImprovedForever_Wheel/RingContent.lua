@@ -250,7 +250,7 @@ IF.BuildConsumables = BuildConsumables
 
 -- The Improved Forever wheel: Improved Forever's own functions, the
 -- player's pick (account), by default its windows
-local DEFAULT_PANELS = { "icmenu", "journal", "wiki", "fishcollection", "destroy" }
+local DEFAULT_PANELS = { "icmenu", "diary", "wiki", "fishcollection", "destroy" }
 
 function IF.ResetPanelSlots()
     local slots = {}

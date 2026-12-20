@@ -30,7 +30,7 @@ function P.Settings()
     return s
 end
 
--- Leather as the Journal's cover, darker, as a gradient (bottom, top)
+-- Leather as a book's cover, darker, as a gradient (bottom, top)
 local LEATHER_BOTTOM = { 0.16, 0.07, 0.035, 0.92 }
 local LEATHER_TOP = { 0.25, 0.11, 0.055, 0.92 }
 local LINE_ATLAS = "UI-World-Quest-golden-line"   -- (Forever's own legend trim)

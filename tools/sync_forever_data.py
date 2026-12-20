@@ -9,7 +9,7 @@
    listed under).
 3. WorldData.lua (core) rebuilt (tools/make_library_data.py).
 4. The IDs and names written into the code checked against Forever's data:
-   Tasks' vendor reagents, Minimap's node names, the Journal's hearthstone.
+   Tasks' vendor reagents, Minimap's node names, the weapon proficiency spells.
 5. The Lua checks: syntax of the data files, tools/loadcheck.lua.
 
 A Lua 5.1 is needed for step 1 (LuaJIT can't load QuestieDB's largest
@@ -122,18 +122,6 @@ def check_code():
             problems.append(f"Tasks.lua SEED_VENDOR: {row.get(1)} ({iid}) has no Forever vendor")
 
     build, names = forever_spell_names()
-
-    # Journal: the hearthstone's spell
-    src = (ROOT / "ImprovedForever_Journal" / "Journal.lua").read_text()
-    m = re.search(r"local HEARTHSTONE = (\d+)", src)
-    if not m or names.get(int(m.group(1))) != "Hearthstone":
-        problems.append(f"Journal.lua HEARTHSTONE: spell {m and m.group(1)} isn't Forever's Hearthstone ({build})")
-    want = {"GATHER_SPELLS": {"Herb Gathering", "Mining", "Skinning", "Fishing"}, "MEAL_SPELLS": {"Food", "Drink"}}
-    for table, expected in want.items():
-        m = re.search(r"local " + table + r" = \{([^}]*)\}", src)
-        found = {names.get(sid) for sid in lua_ids(m.group(1))} if m else set()
-        if found != expected:
-            problems.append(f"Journal.lua {table}: spells name {sorted(n or '?' for n in found)}, not {sorted(expected)} ({build})")
 
     # Upgrades: the weapon proficiency spells (type -> spell), by their English names
     src = (ROOT / "ImprovedForever" / "Upgrades.lua").read_text()

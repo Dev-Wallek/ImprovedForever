@@ -133,8 +133,6 @@ local WINDOWS = {
     { key = "peekmap", label = "Peek map", ours = true, desc = "Shows the map, see-through", icon = IF.TEX .. "ic_fn_peekmap",
         macroIcon = "Interface\\Icons\\INV_Misc_Map_01",
         buttons = { "ImprovedForeverPeekMapToggle", "WorldMapMicroButton", "MiniMapWorldMapButton", "QuestLogMicroButton" } },
-    { key = "journal", label = "Journal", ours = true, desc = "Opens the Journal", icon = IF.TEX .. "ic_mod_journal",
-        macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverJournalToggle" } },
     { key = "damage", label = "Damage", ours = true, desc = "Opens the Damage window", icon = IF.TEX .. "ic_mod_threat",
         macroIcon = "Interface\\Icons\\Ability_DualWield", buttons = { "ImprovedForeverDamageToggle" } },
     { key = "diary", label = "Diary", ours = true, desc = "Opens the Diary window", icon = IF.TEX .. "ic_mod_journal",

@@ -5,9 +5,7 @@
 -- more space): "minutes;kind;fields", the minutes since the realm's midnight:
 --   level;12   quest;questID;name   zone;name   death;zone;by
 --   loot;itemID;count;quality
--- (";" stripped from names). Dy.Import takes the old Journal's days
--- (IF.charDB.journal, never written) over once, up to the first day kept
--- here; diary.imported marks it done.
+-- (";" stripped from names).
 local IF = ImprovedForever
 local Secret = IF.Secret
 
@@ -141,49 +139,8 @@ end
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, ...) Dy.Handle(event, ...) end)
 IF.OnLogin(function()
-    Dy.Import(IF.charDB.journal, (Dy.Realm()))
     for event in pairs(HANDLERS) do events:RegisterEvent(event) end
 end)
-
----------------------------------------------------------------------------
--- The old Journal's days
----------------------------------------------------------------------------
-local FROM_JOURNAL = {
-    level = function(e) return { e.level } end,
-    quest = function(e) return { e.id, e.name or "" } end,
-    zone = function(e) return { e.name } end,
-    death = function(e) return { e.zone, e.by } end,
-    loot = function(e) return { e.item, e.count or 1, e.q or Quality(e.item, "") } end,
-}
-
--- Once per character: the journal's days up to `today` and before the first day kept here
--- become days of lines, loot below rare left out.
-function Dy.Import(journal, today)
-    local db = Store()
-    if db.imported then return end
-    db.imported = true
-    if not (journal and journal.days) then return end
-    local limit
-    for key in pairs(db.d) do
-        if not limit or key < limit then limit = key end
-    end
-    for key, old in pairs(journal.days) do
-        if key <= today and not (limit and key >= limit) then
-            local day = {}
-            for _, e in ipairs(old.events or {}) do
-                local read = FROM_JOURNAL[e.k]
-                local f = read and read(e)
-                if f and (e.k ~= "loot" or (tonumber(f[3]) or 0) >= MIN_QUALITY) then
-                    for i = 1, #f do f[i] = Plain(f[i]) end
-                    table.insert(f, 1, e.k)
-                    table.insert(f, 1, e.rm or 0)
-                    day[#day + 1] = table.concat(f, ";")
-                end
-            end
-            if #day > 0 then db.d[key] = day end
-        end
-    end
-end
 
 ---------------------------------------------------------------------------
 -- Reading: entries { t = minutes, k = kind, a, b, c } in time order

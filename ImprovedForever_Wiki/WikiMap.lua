@@ -2,11 +2,11 @@
 -- Square on an entry) shows its zone's map in a window of ours, its areas drawn
 -- (a soft blue fill: its spawns, near ones together), the game's own waypoint set
 -- at the nearest spawn (the arrow in the world). The book it's shown from (the
--- Wiki's, the Journal's) steps aside while the map is up and comes back, on the
+-- Wiki's) steps aside while the map is up and comes back, on the
 -- same page, once it's closed.
 -- The game's own WorldMapFrame is never opened or touched: OpenWorldMap() from
 -- addon code taints the gamepad UI (SetPreferredGamepadInteractTarget forbidden
--- when a window closes, #29). The zone's art is drawn from C_Map as the Journal does.
+-- when a window closes, #29). The zone's art is drawn from C_Map.
 local IF = ImprovedForever
 
 local LB = IF.Wiki

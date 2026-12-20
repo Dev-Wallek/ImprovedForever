@@ -18,7 +18,6 @@ Work planned from the launch threads' feature requests and bug reports. Review, 
 | 10 | Swap the A/B glyphs on screen only | Core | P2 | S | review |
 | 11 | Totems wheel preset | Wheel | P2 | S | test |
 | 12 | Easy Controller - Forever compatibility | All | P2 | S | todo |
-| 13 | Journal: talks (chat, whispers) as an option | Journal | P2 | S | review |
 | 14 | One vendor-sell path, confirmed sales | Junk, Auction | P2 | M | test |
 | 15 | Override binding cleared before it's removed | Core | P2 | S | test |
 | 16 | README: outdated file locations | Docs | P2 | S | test |
@@ -95,10 +94,6 @@ Work planned from the launch threads' feature requests and bug reports. Review, 
 ### 12. Easy Controller - Forever compatibility
 - **Asked by:** u/wang_johnson, u/cesarito27. Install both, check bindings (crossbar slots,
   override bindings) and taint on window close. If they clash, say so once at login.
-
-### 13. Journal: talks as an option
-- **From:** u/Sentiray: the Journal records whispers by default. **Review:** add a "Talks
-  (chat, whispers)" setting, off by default, shown in the Journal tab; or keep on and say so.
 
 ### 14. One vendor-sell path, confirmed sales
 - **From:** u/Sentiray: two "sell to vendor" paths with different rules; a sale request is

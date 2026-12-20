@@ -7,7 +7,7 @@
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_mod_immersion
 ## Group: ImprovedForever
-## Dependencies: ImprovedForever, ImprovedForever_Journal, Spoken
+## Dependencies: ImprovedForever, Spoken
 ## OptionalDeps: Spoken_Quests
 
 Module.lua

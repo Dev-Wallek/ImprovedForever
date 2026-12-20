@@ -33,7 +33,7 @@ touch.DOUBLE_DEFAULTS = {}
 -- button is there: the module loaded; "none": the player's choice)
 touch.LAYER_DEFAULTS = {
     LT = { upright = "questlog", downleft = "professions", upleft = "talents" },
-    RT = { upleft = "journal", upright = "fishcollection", downleft = "wiki" },
+    RT = { upleft = "diary", upright = "fishcollection", downleft = "wiki" },
 }
 touch.RECORD_DOUBLE = true
 

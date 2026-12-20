@@ -1,5 +1,9 @@
 # Changelog
 
+## Diary 0.1.0
+
+- Removed: the Journal module. The Diary, Finances and Damage replace it and keep its old days. A Journal key binding, touchpad corner or wheel slot now opens the Diary. Immersion no longer needs the Journal.
+
 ## Breathing 0.1.0
 
 - New module: a quiet line at the screen's left edge to breathe along with. It grows for 5.5 seconds (in) and shrinks for 5.5 seconds (out), without a pause. Its thickness and opacity are in the Breathing tab.

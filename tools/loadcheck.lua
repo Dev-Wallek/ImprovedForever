@@ -516,7 +516,7 @@ local function LedgerRig(body)
             if f.__events.PLAYER_MONEY and fn and Up(fn, "EVENTS", 0) then onEvent, frame = fn, f end
         end
         assert(onEvent, "the sources listen to PLAYER_MONEY")
-        -- (the last hook registered for a name: the Journal's own hooks come first)
+        -- (the last hook registered for a name)
         local hooks = {}
         -- (the auction calls: the core's hook is the first, the Auction module hooks the same names after it)
         local ours = { PostItem = 1, PostCommodity = 1, ConfirmPostItem = 1, ConfirmPostCommodity = 1, CancelAuction = 1 }
@@ -599,58 +599,6 @@ local function DialogTick()
         local tick = fn and Up(fn, "Tick", 2)
         if tick then return tick end
     end
-end
-
--- The Journal's damage of one group fight, read twice: its seconds and damage each time, the
--- player in another place at the second; today's damage after it
-local function FightReadTwice(first, second)
-    local J = ImprovedForever.Journal
-    local read
-    for _, f in ipairs(frames) do
-        if f.__events.DAMAGE_METER_RESET then read = Up(f.__scripts.OnEvent, "Read", 0) or read end
-    end
-    local journal, zone, meter = ImprovedForever.charDB.journal, J.Zone, C_DamageMeter
-    ImprovedForever.charDB.journal = nil
-    local now, place = first, "First"
-    J.Zone = function() return place end
-    C_DamageMeter = {
-        GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = now[1] } } end,
-        GetCombatSessionSourceFromID = function()
-            return { combatSpells = { { spellID = 686, totalAmount = now[2], creatureName = "" } } }
-        end,
-    }
-    local ok, e = pcall(function()
-        read()
-        now, place = second, "Second"
-        read()
-    end)
-    local day = ok and J.Day().damage
-    -- (its sessions forgotten, for the next check's)
-    C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
-    read()
-    ImprovedForever.charDB.journal, J.Zone, C_DamageMeter = journal, zone, meter
-    assert(ok, e)
-    return day
-end
-
--- The Journal's book opened; returns press(key) and shown(text): whether a text in it is in sight
-local function OpenBook()
-    ImprovedForever.JournalBook.Open()
-    local book = rawget(_G, "IFJournalJournalFrame")
-    local function press(key)
-        for _, f in ipairs(frames) do
-            local fn = f.__parent == book and f.__scripts.OnGamePadButtonDown
-            if fn then fn(f, key) end
-        end
-    end
-    local function shown(text)
-        for _, f in ipairs(frames) do
-            local t = rawget(f, "__text")
-            if type(t) == "string" and t:find(text, 1, true) and f:IsVisible() then return true end
-        end
-        return false
-    end
-    return press, shown
 end
 
 -- The auction item screen with its own clock and the server's calls recorded
@@ -5105,15 +5053,15 @@ local CHECKS = {
         if not ok then error(e, 0) end
     end },
     -- (S-235: five kinds of event, in time order from either store; rare loot only, and only the player's own)
-    { name = "diary: a day shows level, quest, zone, death and blue loot in time order; the journal's day the same", fn = function()
+    { name = "diary: a day shows level, quest, zone, death and blue loot in time order", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Diary) then return end
         local Dy = IF.Diary
-        local was = { IF.charDB.diary, IF.charDB.journal, rawget(_G, "C_DateAndTime"), rawget(_G, "GetRealZoneText"),
+        local was = { IF.charDB.diary, rawget(_G, "C_DateAndTime"), rawget(_G, "GetRealZoneText"),
             C_Item.GetItemQualityByID, rawget(_G, "LOOT_ITEM_SELF"), rawget(_G, "LOOT_ITEM_PUSHED_SELF"),
             rawget(_G, "LOOT_ITEM_CREATED_SELF") }
         local ok, e = pcall(function()
-            IF.charDB.diary, IF.charDB.journal = nil, nil
+            IF.charDB.diary = nil
             local at = 0
             _G.C_DateAndTime = { GetCurrentCalendarTime = function()
                 return { year = 2026, month = 6, day = 10, monthDay = 10, hour = math.floor(at / 60), minute = at % 60 }
@@ -5148,122 +5096,11 @@ local CHECKS = {
             Fire(590, "CHAT_MSG_LOOT", "You receive loot: " .. Link(101) .. "|rx2")
             assert(Kinds(Dy.Day("2026-06-10")) == "level,quest,zone,death,loot" and tonumber(Dy.Day("2026-06-10")[5].b) == 3,
                 "the item counted on its line")
-            -- (a day only in the journal: its green loot out, the order by time)
-            IF.charDB.journal = { v = 1, days = { ["2026-06-09"] = { events = {
-                { k = "loot", item = 101, count = 1, q = 3, rm = 580 }, { k = "loot", item = 102, count = 1, q = 2, rm = 581 },
-                { k = "quest", id = 77, name = "Q", rm = 550 }, { k = "level", level = 12, rm = 540 },
-                { k = "death", zone = "Westfall", rm = 570 }, { k = "zone", name = "Westfall", rm = 560 },
-                { k = "accept", id = 5, rm = 500 } } } } }
-            Dy.Import(IF.charDB.journal, "2026-06-10")
-            assert(Kinds(Dy.Day("2026-06-09")) == "level,quest,zone,death,loot", "the journal's day: " .. Kinds(Dy.Day("2026-06-09")))
             local days = Dy.Days()
-            assert(#days == 2 and days[1] == "2026-06-10" and days[2] == "2026-06-09", "the days, newest first")
+            assert(#days == 1 and days[1] == "2026-06-10", "the days")
         end)
-        IF.charDB.diary, IF.charDB.journal, _G.C_DateAndTime, _G.GetRealZoneText, C_Item.GetItemQualityByID,
-            _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_CREATED_SELF = unpack(was, 1, 8)
-        if not ok then error(e, 0) end
-    end },
-    -- (S-305: four real characters' journal days become diary days and damage sums, once, by the fixture of their saved data)
-    { name = "diary: journal import", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        if not (IF and IF.Diary) then return end
-        local Dy = IF.Diary
-        local fixture = dofile(ROOT .. "tools/fixtures/journal-diary-damage.lua")
-        local was = IF.charDB.diary
-        local ok, e = pcall(function()
-            local lines = 0
-            local function Count(list, kind)
-                local n = 0
-                for _, x in ipairs(list) do
-                    if x.k == kind then n = n + 1 end
-                end
-                return n
-            end
-            for name, j in pairs(fixture) do
-                IF.charDB.diary = nil
-                Dy.Import(j, "2099-01-01")
-                local first = 0
-                for day, d in pairs(j.days) do
-                    local got = Dy.Day(day)
-                    first = first + #got
-                    for kind in pairs({ level = 1, quest = 1, zone = 1, death = 1, loot = 1 }) do
-                        local want = 0
-                        for _, ev in ipairs(d.events) do
-                            if ev.k == kind and (kind ~= "loot" or ev.q >= 3) then want = want + 1 end
-                        end
-                        assert(Count(got, kind) == want, name .. " " .. day .. " " .. kind .. ": " .. Count(got, kind) .. " of " .. want)
-                    end
-                end
-                assert(first > 0, name .. " has no entries")
-                lines = lines + first
-                Dy.Import(j, "2099-01-01")
-                local again = 0
-                for day in pairs(j.days) do again = again + #Dy.Day(day) end
-                assert(again == first, name .. ": a second import added " .. again - first)
-            end
-            assert(lines > 0)
-            -- (a later load never takes a day the first one left)
-            Dy.Import({ days = { ["2000-01-01"] = { events = { { k = "level", level = 2, rm = 1 } } } } }, "2099-01-01")
-            assert(#Dy.Day("2000-01-01") == 0, "a second import took a day")
-            -- (a day kept already stays as it is, and the days from it on are not taken)
-            local j = fixture.Char2
-            IF.charDB.diary = { v = 1, d = { ["2026-11-22"] = { "5;zone;Mine" } } }
-            Dy.Import(j, "2099-01-01")
-            assert(#Dy.Day("2026-11-22") == 1 and Dy.Day("2026-11-22")[1].a == "Mine", "the kept day")
-            assert(#Dy.Day("2026-11-23") == 0 and #Dy.Day("2026-11-17") > 0, "days from the kept one on, and before it")
-            -- (days after today are not taken)
-            IF.charDB.diary = nil
-            Dy.Import(j, "2026-11-17")
-            assert(#Dy.Day("2026-11-22") == 0 and #Dy.Day("2026-11-17") > 0, "today's bound")
-        end)
-        IF.charDB.diary = was
-        if not ok then error(e, 0) end
-    end },
-    { name = "damage: journal import", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        if not (IF and IF.Damage) then return end
-        local D = IF.Damage
-        local fixture = dofile(ROOT .. "tools/fixtures/journal-diary-damage.lua")
-        local was = IF.charDB.damage
-        local ok, e = pcall(function()
-            local function Sums()
-                local n, d = 0, 0
-                for _, sum in pairs(IF.charDB.damage.s) do n, d = n + sum.n, d + sum.d end
-                return n, d
-            end
-            local seen = 0
-            for name, j in pairs(fixture) do
-                IF.charDB.damage = nil
-                D.Import(j, "2099-01-01")
-                local wn, wd = 0, 0
-                for _, day in pairs(j.days) do
-                    for _, places in pairs(day.damage or {}) do
-                        for _, r in pairs(places) do wn, wd = wn + r.n, wd + r.d end
-                    end
-                end
-                local n, d = Sums()
-                assert(n == wn and d == wd, name .. ": " .. n .. " fights " .. d .. " damage, journal " .. wn .. " " .. wd)
-                seen = seen + wn
-                D.Import(j, "2099-01-01")
-                local n2, d2 = Sums()
-                assert(n2 == n and d2 == d, name .. ": a second import changed the sums")
-            end
-            assert(seen > 0, "the fixture has fights")
-            -- (a day folds under the level it ended at)
-            local function Day(from, to) return { stats = { levelFrom = from, levelTo = to },
-                damage = { Z = { [""] = { s = 10, d = 100, n = 2, i = { [1] = 100 } } } } } end
-            IF.charDB.damage = nil
-            D.Import({ days = { ["2026-01-01"] = Day(3, 5) } }, "2026-02-01")
-            assert(D.Journey()[5] == 10 and D.Journey()[3] == nil, "the day's level")
-            -- (a fight kept from the 5th on: days from it on are not taken, nor days after today)
-            local at = os.time({ year = 2026, month = 1, day = 5, hour = 12 })
-            IF.charDB.damage = { f = { ("%d;5;10;1;Wolf;normal;50;1=50"):format(at) }, s = {} }
-            D.Import({ days = { ["2026-01-01"] = Day(3, 5), ["2026-01-05"] = Day(6, 7), ["2026-01-10"] = Day(6, 7), ["2026-03-01"] = Day(8, 9) } }, "2026-02-01")
-            local j = D.Journey()
-            assert(j[5] and not j[7] and not j[9], "the days taken")
-            assert(IF.charDB.damage.s["5;"].n == 2, "the first day only")
-        end)
-        IF.charDB.damage = was
+        IF.charDB.diary, _G.C_DateAndTime, _G.GetRealZoneText, C_Item.GetItemQualityByID,
+            _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_CREATED_SELF = unpack(was, 1, 7)
         if not ok then error(e, 0) end
     end },
     -- (S-235: the longest day pages inside the frame and every line can be reached)
@@ -5272,9 +5109,9 @@ local CHECKS = {
         if not (IF and IF.Diary) then return end
         local Dy = IF.Diary
         local V, layout = Dy.Window, Dy.Layout
-        local was = { IF.charDB.diary, IF.charDB.journal, rawget(_G, "C_DateAndTime") }
+        local was = { IF.charDB.diary, rawget(_G, "C_DateAndTime") }
         local ok, e = pcall(function()
-            IF.charDB.diary, IF.charDB.journal = nil, nil
+            IF.charDB.diary = nil
             _G.C_DateAndTime = { GetCurrentCalendarTime = function()
                 return { year = 2026, month = 6, day = 10, monthDay = 10, hour = 9, minute = 0 }
             end }
@@ -5299,45 +5136,8 @@ local CHECKS = {
             assert(layout.rowTop(layout.rows) + layout.rowH <= layout.panelH, "the rows fit the panel")
             Dy.Toggle()
         end)
-        IF.charDB.diary, IF.charDB.journal, _G.C_DateAndTime = unpack(was, 1, 3)
+        IF.charDB.diary, _G.C_DateAndTime = unpack(was, 1, 2)
         if not ok then error(e, 0) end
-    end },
-    { name = "journal damage: a fight counts once, in its first place", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        if not (IF and IF.Journal) then return end
-        -- (a fight going on without the player)
-        local day = FightReadTwice({ 10, 100 }, { 60, 100 })
-        assert(day.First[""].s == 10, "its time grew to " .. tostring(day.First[""].s))
-        assert(day.Second == nil, "a place without damage")
-        -- (a fight read again counts in its first place)
-        day = FightReadTwice({ 10, 100 }, { 20, 300 })
-        local first = day.First[""]
-        assert(first.d == 300 and first.s == 20 and first.n == 1 and first.i[686] == 300, "damage there: " .. first.d)
-    end },
-    { name = "journal: opened again on Today", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        if not (IF and IF.JournalBook) then return end
-        local press, shown = OpenBook()
-        press("PAD3")
-        local turned = shown("Day by day")
-        IF.JournalBook.Open()
-        local today = shown("Today, so far")
-        IF.JournalBook.Toggle()
-        assert(turned, "the next tab didn't open")
-        assert(today, "still on the last tab")
-    end },
-    { name = "journal damage: the setting off is said", fn = function()
-        local IF = rawget(_G, "ImprovedForever")
-        if not (IF and IF.JournalBook) then return end
-        local s = IF.Journal.Settings()
-        local fights = s.fights
-        s.fights = false
-        local press, shown = OpenBook()
-        press("PADRSHOULDER")
-        local said = shown("turn on \"Fights and deaths\"")
-        IF.JournalBook.Toggle()
-        s.fights = fights
-        assert(said, "not said on the Damage page")
     end },
     -- (the rares by map, from the bundled data: Mother Fang in Elwynn Forest, none in an instance)
     { name = "rares by map", fn = function()
@@ -5381,7 +5181,6 @@ local CHECKS = {
             W.ToggleSearch()
             W.ToggleSearch()
         end
-        if IF.Journal then none(IF.Journal.Giver(1), "Journal Giver") end
         -- (what stays: the portraits and the trainers' asks)
         assert(GD.Display(3) == 987, "portrait of NPC 3")
         assert(GD.TrainerAsks(2153) == 15, "skill a trainer asks")
@@ -5967,93 +5766,32 @@ local CHECKS = {
         time, UnitName, IF.db.ledger = wasTime, wasName, wasLedger
         if not ok then error(e, 0) end
     end },
-    -- (S-303: four real characters' journal days become ledger sums, by the fixture of their saved data)
-    { name = "ledger: journal import", fn = function()
+    -- (S-236: the removed Journal's data is cleared at login and its action opens the Diary, values only)
+    { name = "core: the removed Journal's data and slots", fn = function()
         local IF = rawget(_G, "ImprovedForever")
-        if not (IF and IF.Ledger) then return end
-        local L = IF.Ledger
-        local fixture = dofile(ROOT .. "tools/fixtures/journal-money.lua")
-        local wasTime, wasName, wasLedger = time, UnitName, IF.db.ledger
-        IF.db.ledger = nil
+        if not (IF and IF.charDB) then return end
+        local db, char = IF.db, IF.charDB
+        local saved = { db.journal, char.journal, db.ledger, char.diary, char.damage, db.panelSlots, db.diary, db.touch }
         local ok, e = pcall(function()
-            local now, who = os.time(), "Char1"
-            time = function(t) if t then return os.time(t) end return now end
-            UnitName = function() return who end
-            local function Parts(day)
-                local y, m, d = day:match("^(%d+)-(%d+)-(%d+)$")
-                return tonumber(y), tonumber(m), tonumber(d)
-            end
-            local function Range(day)
-                local y, m, d = Parts(day)
-                return os.time({ year = y, month = m, day = d, hour = 0 }), os.time({ year = y, month = m, day = d + 1, hour = 0 })
-            end
-            local function Src(day, src)
-                local from, to = Range(day)
-                local g = L.Sum(from, to, { char = IF.GameData.Key() }, "src")[src]
-                return g and g.amount or 0
-            end
-            local function Net(day)
-                local from, to = Range(day)
-                local g = L.Sum(from, to, { char = IF.GameData.Key() }).all
-                return g and g.amount or 0
-            end
-            local function Today(j)
-                local last = ""
-                for day in pairs(j.days) do if day > last then last = day end end
-                local y, m, d = Parts(last)
-                return date("%Y-%m-%d", os.time({ year = y, month = m, day = d + 1, hour = 12 }))
-            end
-            for name, j in pairs(fixture) do
-                who = name
-                L.Import(j, Today(j))
-                local n = 0
-                for day, d in pairs(j.days) do
-                    n = n + 1
-                    local want = d.stats.money.earned - d.stats.money.spent
-                    assert(Net(day) == want, name .. " " .. day .. ": ledger " .. Net(day) .. ", journal " .. want)
-                end
-                assert(n > 0, name .. " has no days")
-            end
-            local before = #IF.db.ledger.d
-            for name, j in pairs(fixture) do who = name; L.Import(j, Today(j)) end
-            assert(#IF.db.ledger.d == before, "a second import added " .. #IF.db.ledger.d - before .. " entries")
-            -- (the ledger of the day against the money lines: Char2's empty one loses, Char4's wins)
-            who = "Char2"
-            assert(Src("2026-11-29", "sell") == 112967, "sell " .. Src("2026-11-29", "sell"))
-            assert(Src("2026-11-29", "coin") == 1002 + 122, "coin " .. Src("2026-11-29", "coin"))
-            assert(Src("2026-11-29", "auction") == 10180 - 100778, "auction " .. Src("2026-11-29", "auction"))
-            who = "Char4"
-            assert(Src("2026-11-30", "trade") == 1500, "trade " .. Src("2026-11-30", "trade"))
-            assert(Src("2026-11-30", "coin") == 209 + 136, "coin " .. Src("2026-11-30", "coin"))
-            assert(Src("2026-11-30", "mail") == 0, "the coins are not mail")
-            -- (a line of source "other" is not explained: it ends in unknown)
-            who = "Char1"
-            assert(Src("2026-11-21", "unknown") == 197 - 216, "unknown " .. Src("2026-11-21", "unknown"))
-            -- (days this ledger has booked itself are never imported over)
-            IF.db.ledger = nil
-            who = "Char2"
-            now = os.time({ year = 2026, month = 12, day = 7, hour = 12 })
-            L.Book("sell", 50, 5, 1)
-            L.Import(fixture.Char2, "2026-12-19")
-            assert(Net("2026-12-06") == 471 and Net("2026-11-29") == 126593 - 114440, "days before the live ones are imported")
-            assert(Net("2026-12-07") == 50, "the live day is not imported over: " .. Net("2026-12-07"))
-            assert(Net("2026-12-08") == 0, "days after the first live one are not imported: " .. Net("2026-12-08"))
-            -- (once per character: a first import that wrote nothing leaves no booking to stop a second)
-            IF.db.ledger = nil
-            who = "Char9"
-            local quiet = { days = { ["2026-11-14"] = { stats = { money = { earned = 0, spent = 0 } } } } }
-            L.Import(quiet, "2026-12-01")
-            quiet.days["2026-11-20"] = { stats = { money = { earned = 70, spent = 0 } } }
-            L.Import(quiet, "2026-12-01")
-            assert(#IF.db.ledger.d == 0, "the journal was taken over twice")
-            -- (today's journal day, while this ledger has booked nothing for the character)
-            IF.db.ledger = nil
-            who = "Char8"
-            now = os.time({ year = 2026, month = 12, day = 1, hour = 12 })
-            L.Import({ days = { ["2026-12-01"] = { stats = { money = { earned = 40, spent = 0 } } } } }, "2026-12-01")
-            assert(Net("2026-12-01") == 40, "today's journal day is not imported: " .. Net("2026-12-01"))
+            db.journal, char.journal = { fights = true }, { days = {} }
+            db.ledger = { chars = {}, e = {}, d = {}, bal = {}, imported = { x = true } }
+            char.diary, char.damage = { v = 1, d = {}, imported = true }, { f = {}, s = {}, imported = true }
+            db.panelSlots = { "journal", "wiki" }
+            local mine = { kept = true }
+            db.diary = mine
+            db.touch = db.touch or {}
+            db.touch.layers = db.touch.layers or {}
+            db.touch.layers.RT = db.touch.layers.RT or {}
+            db.touch.layers.RT.upleft = "journal"
+            fire("PLAYER_LOGIN")
+            assert(db.journal == nil and char.journal == nil, "the Journal's settings or days are still there")
+            assert(db.ledger.imported == nil, "ledger.imported is still there")
+            assert(char.diary.imported == nil and char.damage.imported == nil, "diary or damage imported is still there")
+            assert(db.touch.layers.RT.upleft == "diary", "the corner: " .. tostring(db.touch.layers.RT.upleft))
+            assert(db.panelSlots[1] == "diary" and db.panelSlots[2] == "wiki", "the slots: " .. tostring(db.panelSlots[1]))
+            assert(db.diary == mine and mine.kept and next(mine, "kept") == nil, "the Diary's settings were touched")
         end)
-        time, UnitName, IF.db.ledger = wasTime, wasName, wasLedger
+        db.journal, char.journal, db.ledger, char.diary, char.damage, db.panelSlots, db.diary, db.touch = unpack(saved, 1, 8)
         if not ok then error(e, 0) end
     end },
     -- (S-229: the purse against the booked; a difference is booked as unknown)

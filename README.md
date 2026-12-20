@@ -35,9 +35,8 @@ the core, **Improved Forever**:
 | `ImprovedForever_Junk` | Finds and marks junk, sells it with the vendor's Sell All Junk, destroys it from the bags or the loot window. Formerly Destroy. |
 | `ImprovedForever_Addons` | Every installed addon with the controller: its commands, settings pages and launchers gathered per addon in the panel's Addons tab (`/if addons`): a heading per addon, L1 / R1 to the next one, A runs a command as typed or opens a page or launcher; a window that opens meanwhile gets the controller, the panel waits behind it. |
 | `ImprovedForever_Wiki` | Everything about an item. |
-| `ImprovedForever_Journal` | A diary of your days, read as a book. |
 | `ImprovedForever_Fishing` | Fishing from the controller: fishing mode, a cast bar of its own, the session's stringer, the Fish Collection. |
-| `ImprovedForever_Immersion` | The game's HUD made immersive: the target's health across the top, yours bottom left in the same look in a ring of your experience, your health and power as lines along the bottom edge, your pet and party as cards, the gamepad bar as Hogwarts Legacy's spell diamonds bottom right, the chat as just its lines until used, your quests as sorted cards (zone, level, title, distance, completed) with a sound when an objective completes. Needs Journal and Spoken. |
+| `ImprovedForever_Immersion` | The game's HUD made immersive: the target's health across the top, yours bottom left in the same look in a ring of your experience, your health and power as lines along the bottom edge, your pet and party as cards, the gamepad bar as Hogwarts Legacy's spell diamonds bottom right, the chat as just its lines until used, your quests as sorted cards (zone, level, title, distance, completed) with a sound when an objective completes. Needs Spoken. |
 
 ## Features
 
@@ -66,13 +65,7 @@ the core, **Improved Forever**:
   camera comes in, the fish of that water swim round your bobber), the catches hang on a stringer under
   the minimap, and the **Fish Collection** (D-pad up) keeps every fish you've caught, with a cinematic
   for each new one. Triangle frames the fishing camera.
-- **Journal**: a diary of each day you play, per character: the lands you passed through, the quests you
-  finished, your fights and falls, what you looted, earned and made, written in your own words. Read it in
-  a book like the Wiki's (`/if journal`, a key binding or a wheel); with the Wiki, a quest, creature or item
-  in it opens its page. The book opens on the **Ledger**: the gold of the run going on and of the place
-  you're in (loot at its auction and its vendor worth, sales and quests, each an hour, and spent), every
-  day as a stacked bar, and every place over every day sorted by what it earned, with what it gave most.
-  The **Damage** page after it does the same for your fights, pets included: DPS, best fight, damage and the spells that dealt it. It reads the game's own damage meter, which has to be on.
+- **Diary**, **Finances** and **Damage**: your days per character (levels, quests, zones, deaths, rare loot), the gold earned and spent, and your fights (pets included: DPS, best fight, damage and the spells that dealt it, read from the game's own damage meter, which has to be on).
 
 **Bindings**: every binding has a controller press and a keyboard / mouse press, both working, set
 on the Bindings tab (or the module's own tab): record either, it goes on the press of the input you

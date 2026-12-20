@@ -1,5 +1,5 @@
 -- A book: the Wiki's window, for any module to write in (the Wiki's
--- pages of items, creatures and quests; the Journal's days). Forever's
+-- pages of items, creatures and quests). Forever's
 -- spellbook window (its frame, its page): the page's title (its icon in the
 -- spellbook's frame), under the rule its notes (paragraphs, who wrote them),
 -- then entries in two columns as the spellbook's spells, as many pages as
@@ -89,7 +89,7 @@ local QUALITY_INK = { [0] = "|cff5c5c5c", [1] = "|cff3b2a1a", [2] = "|cff1a6b12"
     [4] = "|cff6a1b9a", [5] = "|cffa64b00", [6] = "|cff8a6d2b" }
 local QUALITY_NAMES = { [0] = "Poor", [1] = "Common", [2] = "Uncommon", [3] = "Rare", [4] = "Epic",
     [5] = "Legendary", [6] = "Artifact" }
-BK.INK, BK.ACCENT, BK.QUALITY_INK, BK.QUALITY_NAMES = INK, ACCENT, QUALITY_INK, QUALITY_NAMES
+BK.QUALITY_INK, BK.QUALITY_NAMES = QUALITY_INK, QUALITY_NAMES
 
 local function Atlas(tex, name)
     if IF.HasAtlas(name) then
@@ -126,7 +126,6 @@ local function Script(fs, text, font, fallback)
     fs.scripted = chat and true or nil
     fs:SetText(text)
 end
-BK.Script = Script
 
 local function Text(parent, font, fallback, layer)
     return Ink(parent:CreateFontString(nil, layer or "ARTWORK"), font, fallback)
@@ -155,7 +154,6 @@ local function Sound(kit)
     local id = SOUNDKIT and SOUNDKIT[kit]
     if id and PlaySound then pcall(PlaySound, id) end
 end
-BK.Sound = Sound
 
 local function ItemInfo(id)
     if C_Item and C_Item.GetItemInfo then return C_Item.GetItemInfo(id) end
@@ -216,16 +214,6 @@ function BK.Coins(copper)
     return table.concat(parts, " ")
 end
 
--- (parts may have gaps: a nil or false one is left out, the rest kept)
-function BK.Join(parts, sep)
-    local out = {}
-    for i = 1, table.maxn(parts) do
-        local p = parts[i]
-        if p and p ~= "" then out[#out + 1] = p end
-    end
-    return table.concat(out, sep or "  ·  ")
-end
-
 -- An item's quality and type in the page's ink: "Uncommon Cloth"
 function BK.ItemKind(id)
     local _, _, quality, _, _, itemType, subType = ItemInfo(id)
@@ -261,7 +249,6 @@ local function TipsOn()
     local get = C_CVar and C_CVar.GetCVarBool or GetCVarBool
     return not (get and get("GamepadDisableTooltips"))
 end
-BK.TipsOn = TipsOn
 
 local function ToggleTips()
     local set = C_CVar and C_CVar.SetCVar or SetCVar
