@@ -390,7 +390,9 @@ On("OWNED_AUCTIONS_UPDATED", function()
             L.Auctions()[id] = nil
         elseif e.c == me then
             if listed[id] ~= nil then
-                if listed[id] and e.state ~= 1 then e.state = 1; Put(id, e) end
+                -- (up again clears a sale guessed while the list briefly omitted it)
+                local state = listed[id] and 1 or nil
+                if e.state ~= state then e.state = state; Put(id, e) end
             elseif cancelCost[id] == nil and e.state ~= 1 then
                 -- (a sale nobody saw looks like an expiry: the mailbox decides, see MAIL_INBOX_UPDATE)
                 local state = now >= e.ends and 2 or 1
@@ -404,7 +406,9 @@ end)
 -- With the mailbox open, a lapsed auction without such a letter has expired.
 On("MAIL_INBOX_UPDATE", function()
     local claimed = {}
-    for i = 1, (GetInboxNumItems and GetInboxInvoiceInfo and GetInboxNumItems() or 0) do
+    local shown, total = 0, 0
+    if GetInboxNumItems and GetInboxInvoiceInfo then shown, total = GetInboxNumItems() end
+    for i = 1, shown or 0 do
         local inv = { GetInboxInvoiceInfo(i) }
         local money = Num(select(5, GetInboxHeaderInfo(i))) or 0
         if inv[1] == "seller_temp_invoice" or (inv[1] == "seller" and money > 0) then
@@ -415,7 +419,8 @@ On("MAIL_INBOX_UPDATE", function()
             end
         end
     end
-    if not open.mail then return end
+    -- (letters not shown yet may be a seller's: no verdict until all are shown)
+    if not open.mail or (total or 0) > (shown or 0) then return end
     local me = L.Me()
     for id in pairs(L.Auctions()) do
         local e = Get(id)
