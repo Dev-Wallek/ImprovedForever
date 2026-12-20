@@ -240,18 +240,19 @@ end
 
 local function Get(id)
     local s = L.Auctions()[id]
-    local c, house, item, qty, unit, deposit, ends, sold = (s or ""):match("^(%d+);([^;]*);(%d*);(%d+);(%d+);(%d+);(%d+);?(%d*)$")
+    local c, house, item, qty, unit, deposit, ends, sold, name = (s or ""):match("^(%d+);([^;]*);(%d*);(%d+);(%d+);(%d+);(%d+);?(%d*);?(.*)$")
     if c then
         return { c = tonumber(c), house = house, item = tonumber(item), qty = tonumber(qty), unit = tonumber(unit),
-            deposit = tonumber(deposit), ends = tonumber(ends), state = tonumber(sold) }
+            deposit = tonumber(deposit), ends = tonumber(ends), state = tonumber(sold), name = name ~= "" and name or nil }
     end
 end
 
 local function Put(id, e)
-    L.Auctions()[id] = table.concat({ e.c, e.house, e.item or "", e.qty, e.unit, e.deposit, e.ends, e.state or "" }, ";")
+    L.Auctions()[id] = table.concat({ e.c, e.house, e.item or "", e.qty, e.unit, e.deposit, e.ends, e.state or "", e.name or "" }, ";")
 end
 
--- An auction's state: nil open, 1 sold (its letter books it), 2 gone after its end (sold or expired: the mailbox tells).
+-- An auction's state: nil open, 1 sold (a letter or the list's Sold says so), 2 gone after its end (sold or expired: the mailbox tells).
+-- Its name is the one it was posted under (a random suffix's too), as the seller's letter names it.
 -- The open auction of this character that `count` of `name` at `bid` belongs to: the one at that price, else the oldest that fits.
 -- `claimed` holds ids already taken by another letter of the same pass.
 local function Match(name, count, bid, claimed)
@@ -261,7 +262,7 @@ local function Match(name, count, bid, claimed)
     table.sort(ids)
     for _, id in ipairs(ids) do
         local e = Get(id)
-        if e and e.c == me and not (claimed and claimed[id]) and e.item and C_Item.GetItemNameByID(e.item) == name and (not count or count <= e.qty) then
+        if e and e.c == me and not (claimed and claimed[id]) and (e.name or e.item and C_Item.GetItemNameByID(e.item)) == name and (not count or count <= e.qty) then
             if bid and e.unit * (count or e.qty) == bid then return id, e end
             first = first or id
         end
@@ -282,8 +283,8 @@ local function Sale(money, inv)
     if e then
         e.qty = e.qty - (count or e.qty)
         if e.qty > 0 then
-            -- (the rest is open again; one that already lapsed stays lapsed)
-            if e.state == 1 then e.state = nil end
+            -- (the rest is open again, or lapsed once its end has passed: the mailbox judges it then)
+            e.state = time() >= e.ends and 2 or nil
             Put(id, e)
         else L.Auctions()[id] = nil end
     end
@@ -293,16 +294,18 @@ end
 local function Posting(commodity)
     -- (PostCommodity's fourth argument is the unit price; PostItem's fifth is the buyout, a unit's too)
     return function(loc, duration, qty, bid, buyout)
-        local ok, item, deposit = pcall(function()
+        local ok, item, deposit, name = pcall(function()
             local id = C_Item.GetItemID(loc)
-            if commodity then return id, AH.CalculateCommodityDeposit(id, duration, qty) end
-            return id, AH.CalculateItemDeposit(loc, duration, qty)
+            local name = C_Item.GetItemName and C_Item.GetItemName(loc)
+            if commodity then return id, AH.CalculateCommodityDeposit(id, duration, qty), name end
+            return id, AH.CalculateItemDeposit(loc, duration, qty), name
         end)
         qty = Num(qty) or 1
         if not (ok and item) then return end
         deposit = Num(deposit)
         local unit = Num(commodity and bid or buyout) or 0
-        local p = { item = item, qty = qty, unit = unit, deposit = deposit or 0, duration = duration, house = L.HouseHere(), at = GetTime() }
+        name = type(name) == "string" and not IF.Secret(name) and name or nil
+        local p = { item = item, name = name, qty = qty, unit = unit, deposit = deposit or 0, duration = duration, house = L.HouseHere(), at = GetTime() }
         -- (a confirm call replaces the post call it follows: its hint never paid anything)
         for i = #pending, 1, -1 do
             local q = pending[i]
@@ -332,7 +335,7 @@ On("AUCTION_HOUSE_AUCTION_CREATED", function(id)
     local p = table.remove(pending, 1)
     id = Num(id)
     if not (id and p) then return end
-    Put(id, { c = L.Me(), house = p.house, item = p.item, qty = p.qty, unit = p.unit, deposit = p.deposit,
+    Put(id, { c = L.Me(), house = p.house, item = p.item, name = p.name, qty = p.qty, unit = p.unit, deposit = p.deposit,
         ends = time() + (DURATION_HOURS[p.duration] or 24) * 3600 })
 end)
 
@@ -373,7 +376,8 @@ Hook(AH, "ConfirmCommoditiesPurchase", function(item, qty)
 end)
 
 -- The owned list is only taken while the auction house is open (it is empty before it has answered).
--- Gone before its end: sold, its letter books it. Gone after its end and no sale seen: expired.
+-- Gone before its end: no verdict (the list may omit one for a moment); its letter books a sale.
+-- Gone after its end and no sale seen: lapsed, the mailbox decides.
 On("OWNED_AUCTIONS_UPDATED", function()
     if not open.auction then return end
     local listed = {}
@@ -393,10 +397,10 @@ On("OWNED_AUCTIONS_UPDATED", function()
                 -- (up again clears a sale guessed while the list briefly omitted it)
                 local state = listed[id] and 1 or nil
                 if e.state ~= state then e.state = state; Put(id, e) end
-            elseif cancelCost[id] == nil and e.state ~= 1 then
+            elseif cancelCost[id] == nil and e.state == nil and now >= e.ends then
                 -- (a sale nobody saw looks like an expiry: the mailbox decides, see MAIL_INBOX_UPDATE)
-                local state = now >= e.ends and 2 or 1
-                if e.state ~= state then e.state = state; Put(id, e) end
+                e.state = 2
+                Put(id, e)
             end
         end
     end
