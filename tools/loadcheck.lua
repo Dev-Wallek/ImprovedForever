@@ -5783,6 +5783,89 @@ local CHECKS = {
         time, UnitName, IF.db.ledger = wasTime, wasName, wasLedger
         if not ok then error(e, 0) end
     end },
+    -- (S-303: four real characters' journal days become ledger sums, by the fixture of their saved data)
+    { name = "ledger: journal import", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Ledger) then return end
+        local L = IF.Ledger
+        local fixture = dofile(ROOT .. "tools/fixtures/journal-money.lua")
+        local wasTime, wasName, wasLedger = time, UnitName, IF.db.ledger
+        IF.db.ledger = nil
+        local ok, e = pcall(function()
+            local now, who = os.time(), "Char1"
+            time = function(t) if t then return os.time(t) end return now end
+            UnitName = function() return who end
+            local function Parts(day)
+                local y, m, d = day:match("^(%d+)-(%d+)-(%d+)$")
+                return tonumber(y), tonumber(m), tonumber(d)
+            end
+            local function Range(day)
+                local y, m, d = Parts(day)
+                return os.time({ year = y, month = m, day = d, hour = 0 }), os.time({ year = y, month = m, day = d + 1, hour = 0 })
+            end
+            local function Src(day, src)
+                local from, to = Range(day)
+                local g = L.Sum(from, to, { char = IF.GameData.Key() }, "src")[src]
+                return g and g.amount or 0
+            end
+            local function Net(day)
+                local from, to = Range(day)
+                local g = L.Sum(from, to, { char = IF.GameData.Key() }).all
+                return g and g.amount or 0
+            end
+            local function Today(j)
+                local last = ""
+                for day in pairs(j.days) do if day > last then last = day end end
+                local y, m, d = Parts(last)
+                return date("%Y-%m-%d", os.time({ year = y, month = m, day = d + 1, hour = 12 }))
+            end
+            for name, j in pairs(fixture) do
+                who = name
+                L.Import(j, Today(j))
+                local n = 0
+                for day, d in pairs(j.days) do
+                    n = n + 1
+                    local want = d.stats.money.earned - d.stats.money.spent
+                    assert(Net(day) == want, name .. " " .. day .. ": ledger " .. Net(day) .. ", journal " .. want)
+                end
+                assert(n > 0, name .. " has no days")
+            end
+            local before = #IF.db.ledger.d
+            for name, j in pairs(fixture) do who = name; L.Import(j, Today(j)) end
+            assert(#IF.db.ledger.d == before, "a second import added " .. #IF.db.ledger.d - before .. " entries")
+            -- (the ledger of the day against the money lines: Olaaf's empty one loses, Un-Gestorben's wins)
+            who = "Char2"
+            assert(Src("2026-11-29", "sell") == 112967, "sell " .. Src("2026-11-29", "sell"))
+            assert(Src("2026-11-29", "coin") == 1002 + 122, "coin " .. Src("2026-11-29", "coin"))
+            assert(Src("2026-11-29", "auction") == 10180 - 100778, "auction " .. Src("2026-11-29", "auction"))
+            who = "Char4"
+            assert(Src("2026-11-30", "trade") == 1500, "trade " .. Src("2026-11-30", "trade"))
+            assert(Src("2026-11-30", "coin") == 209 + 136, "coin " .. Src("2026-11-30", "coin"))
+            assert(Src("2026-11-30", "mail") == 0, "the coins are not mail")
+            -- (a line of source "other" is not explained: it ends in unknown)
+            who = "Char1"
+            assert(Src("2026-11-21", "unknown") == 197 - 216, "unknown " .. Src("2026-11-21", "unknown"))
+            -- (days this ledger has booked itself are never imported over)
+            IF.db.ledger = nil
+            who = "Char2"
+            now = os.time({ year = 2026, month = 12, day = 7, hour = 12 })
+            L.Book("sell", 50, 5, 1)
+            L.Import(fixture.Char2, "2026-12-19")
+            assert(Net("2026-12-06") == 471 and Net("2026-11-29") == 126593 - 114440, "days before the live ones are imported")
+            assert(Net("2026-12-07") == 50, "the live day is not imported over: " .. Net("2026-12-07"))
+            assert(Net("2026-12-08") == 0, "days after the first live one are not imported: " .. Net("2026-12-08"))
+            -- (once per character: a first import that wrote nothing leaves no booking to stop a second)
+            IF.db.ledger = nil
+            who = "Char9"
+            local quiet = { days = { ["2026-11-14"] = { stats = { money = { earned = 0, spent = 0 } } } } }
+            L.Import(quiet, "2026-12-01")
+            quiet.days["2026-11-20"] = { stats = { money = { earned = 70, spent = 0 } } }
+            L.Import(quiet, "2026-12-01")
+            assert(#IF.db.ledger.d == 0, "the journal was taken over twice")
+        end)
+        time, UnitName, IF.db.ledger = wasTime, wasName, wasLedger
+        if not ok then error(e, 0) end
+    end },
     -- (S-229: the purse against the booked; a difference is booked as unknown)
     { name = "ledger: balance", fn = function()
         local IF = rawget(_G, "ImprovedForever")

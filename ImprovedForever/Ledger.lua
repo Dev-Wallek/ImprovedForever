@@ -5,6 +5,7 @@
 --   d = { "day;char;src;item;amount;qty", ... }    sums per day after 90 days
 --   bal = { [char] = copper }           the purse as last reconciled
 --   pend = { [char] = copper }          booked since then, kept so a reload inside the window loses nothing
+--   imported = { [char] = true }        the character's old journal days were taken over (L.Import)
 -- What the purse shows but nothing booked is booked as "unknown", never dropped.
 local IF = ImprovedForever
 
@@ -162,6 +163,89 @@ function L.Compact(now)
     db.e, db.d = keep, d
 end
 
+-- Journal money lines by source; "other" and anything else stays unexplained (ends in "unknown")
+local JOURNAL_SRC = {
+    sell = "sell", sale = "auction", refund = "auction", auction = "auction", letter = "mail", mail = "mail",
+    postage = "mail", buy = "buy", repair = "repair", training = "training", flight = "flight", trade = "trade",
+}
+
+local function Total(t)
+    local n = 0
+    for _, v in pairs(t) do n = n + v end
+    return n
+end
+
+-- One journal day as sums per source, "unknown" for what the journal's earned and spent say beyond them.
+-- Reading A is the day's own ledger, reading B the money lines; the one explaining more copper wins.
+local function JournalDay(d)
+    local up, down, quest, hunt, legacy = {}, {}, 0, 0, 0
+    for _, e in ipairs(d.events or {}) do
+        if e.k == "money" and e.amount then
+            local src = JOURNAL_SRC[e.src]
+            if e.amount > 0 then
+                -- a mail line without sender or item was a coin picked up with the mailbox wrongly open
+                if e.src == "mail" and not e.from and not e.what then legacy = legacy + e.amount
+                elseif src then up[src] = (up[src] or 0) + e.amount end
+            elseif src then
+                down[src] = (down[src] or 0) + e.amount
+            end
+        elseif e.k == "quest" then quest = quest + (e.money or 0)
+        elseif e.k == "hunt" then hunt = hunt + (e.coin or 0) end
+    end
+    local pick = { quest = quest, coin = hunt + legacy }
+    for src, v in pairs(up) do pick[src] = v end
+    local led = d.ledger
+    if led then
+        local a = { coin = 0, sell = led.sell, auction = led.sale, trade = led.trade, mail = led.mail, quest = led.quest }
+        for _, subs in pairs(led.p or {}) do
+            for _, r in pairs(subs) do a.coin = a.coin + (r.c or 0) end
+        end
+        local moved = math.min(a.mail or 0, legacy)
+        a.mail, a.coin = (a.mail or 0) - moved, a.coin + moved
+        if Total(a) >= Total(pick) then pick = a end
+    end
+    for src, v in pairs(down) do pick[src] = (pick[src] or 0) + v end
+    local m = d.stats and d.stats.money or {}
+    pick.unknown = (m.earned or 0) - (m.spent or 0) - Total(pick)
+    return pick
+end
+
+-- Once per character: the journal's days before the first day this ledger has booked become sums per day
+-- and source in db.d, the rest of each day "unknown". The journal itself is left alone.
+function L.Import(journal, today)
+    local db = Store()
+    local c = Me()
+    db.imported = db.imported or {}
+    if db.imported[c] then return end
+    db.imported[c] = true
+    if not (journal and journal.days) then return end
+    local limit = today
+    for _, s in ipairs(db.e) do
+        local t, lc = ParseEntry(s)
+        if lc == c and date(DAY, t) < limit then limit = date(DAY, t) end
+    end
+    for _, s in ipairs(db.d) do
+        local day, lc = ParseDay(s)
+        if lc == c and day < limit then limit = day end
+    end
+    local days = {}
+    for day in pairs(journal.days) do
+        if day < limit then days[#days + 1] = day end
+    end
+    table.sort(days)
+    for _, day in ipairs(days) do
+        local sums = JournalDay(journal.days[day])
+        local srcs = {}
+        for src, v in pairs(sums) do
+            if v ~= 0 then srcs[#srcs + 1] = src end
+        end
+        table.sort(srcs)
+        for _, src in ipairs(srcs) do
+            db.d[#db.d + 1] = table.concat({ day, c, src, "", sums[src], "" }, ";")
+        end
+    end
+end
+
 -- The purse against the balance last reconciled plus what was booked since
 function L.Reconcile()
     if not IF.db then return end
@@ -178,6 +262,7 @@ function L.Reconcile()
 end
 
 IF.OnLogin(function()
+    L.Import(IF.charDB and IF.charDB.journal, date(DAY, time()))
     L.Compact(time())
     L.Reconcile()
 end)
