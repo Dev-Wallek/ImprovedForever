@@ -153,6 +153,8 @@ for i = 1, ROWS do
     r.cols[1]:SetWidth(300)
     for c = 2, 4 do r.cols[c]:SetWidth(COL_W) end
     r:SetScript("OnClick", function(self)
+        -- (the "nothing booked" placeholder has no row behind it)
+        if not self.index then return end
         view.sel = self.index
         view:Render()
         if not view.detail then view:Open() end
@@ -241,7 +243,7 @@ function view:Render()
     end
     if #items == 0 then
         rows[1]:Show()
-        rows[1].index = nil
+        rows[1].index = false
         rows[1].cols[1]:SetText(DIM .. (self.detail and "No bookings." or "Nothing booked in this period.") .. "|r")
         for c = 2, 4 do rows[1].cols[c]:SetText("") end
         rows[1].focus:Hide()

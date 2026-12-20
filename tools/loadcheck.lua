@@ -5422,6 +5422,14 @@ local CHECKS = {
             assert(V.sel == 40 and V.rows[layout.rows]:IsShown() and V.rows[layout.rows].index == 40, "the last booking in the last row")
             V.Press("B", false)
             assert(not V.detail, "back")
+            -- (nothing booked: clicking the placeholder row does nothing)
+            IF.db.ledger = nil
+            V.sel, V.top, V.detail = 1, 1, nil
+            F.Open()
+            assert(V.count == 0 and V.rows[1]:IsShown(), "the placeholder row")
+            V.rows[1]:GetScript("OnClick")(V.rows[1])
+            V:Render()
+            assert(V.sel == 1 and not V.detail, "the placeholder opened nothing")
         end)
         time, UnitName, IF.db.ledger, _G.GetMoneyString = wasTime, wasName, wasLedger, wasMoney
         if not ok then error(e, 0) end
