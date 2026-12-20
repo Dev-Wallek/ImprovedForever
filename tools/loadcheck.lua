@@ -5062,9 +5062,9 @@ local CHECKS = {
             rawget(_G, "LOOT_ITEM_CREATED_SELF") }
         local ok, e = pcall(function()
             IF.charDB.diary = nil
-            local at = 0
+            local at, today = 0, 10
             _G.C_DateAndTime = { GetCurrentCalendarTime = function()
-                return { year = 2026, month = 6, day = 10, monthDay = 10, hour = math.floor(at / 60), minute = at % 60 }
+                return { year = 2026, month = 6, day = today, monthDay = today, hour = math.floor(at / 60), minute = at % 60 }
             end }
             _G.GetRealZoneText = function() return "Westfall" end
             local quality = { [101] = 3, [102] = 2, [103] = 0 }
@@ -5096,8 +5096,11 @@ local CHECKS = {
             Fire(590, "CHAT_MSG_LOOT", "You receive loot: " .. Link(101) .. "|rx2")
             assert(Kinds(Dy.Day("2026-06-10")) == "level,quest,zone,death,loot" and tonumber(Dy.Day("2026-06-10")[5].b) == 3,
                 "the item counted on its line")
+            -- (an earlier day, written last: the days come newest first)
+            today = 9
+            Fire(500, "PLAYER_LEVEL_UP", 11)
             local days = Dy.Days()
-            assert(#days == 1 and days[1] == "2026-06-10", "the days")
+            assert(#days == 2 and days[1] == "2026-06-10" and days[2] == "2026-06-09", "the days, newest first")
         end)
         IF.charDB.diary, _G.C_DateAndTime, _G.GetRealZoneText, C_Item.GetItemQualityByID,
             _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_CREATED_SELF = unpack(was, 1, 7)
