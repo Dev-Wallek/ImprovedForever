@@ -106,22 +106,60 @@ function L.Book(src, amount, item, qty, house)
     db.e[#db.e + 1] = table.concat({ now, c, src, amount, item or "", qty or "" }, ";") .. (house and ";" .. house or "")
 end
 
--- Sum(from, to, filter, by): bookings in [from, to) as { [group] = { amount, qty } };
--- filter = { char = key, src = code, item = id, house = "A"/"H"/"N" }; by = "src", "item", "char", "day" or nil (key "all")
-function L.Sum(from, to, filter, by)
-    local db = Store()
-    filter = filter or {}
+-- (the filter's test, one for Sum and Entries; nil when its character was never booked)
+local function Matcher(db, filter)
     local want
     if filter.char then
         for i, k in ipairs(db.chars) do
             if k == filter.char then want = i end
         end
-        if not want then return {} end
+        if not want then return nil end
     end
+    return function(c, src, item, house)
+        return not ((want and c ~= want) or (filter.src and src ~= filter.src)
+            or (filter.srcs and not filter.srcs[src]) or (filter.item and item ~= filter.item)
+            or (filter.house and house ~= filter.house))
+    end
+end
+
+-- Entries(from, to, filter): the bookings Sum adds up (same window, same filter), newest first, as
+-- { t, char = key, src, amount, item, qty, house, day }; day marks the sum of a whole day (t: its start)
+function L.Entries(from, to, filter)
+    local db = Store()
+    local match = Matcher(db, filter or {})
+    if not match then return {} end
+    local out = {}
+    local function Add(t, c, src, item, amount, qty, house, day)
+        if t >= from and t < to and match(c, src, item, house) then
+            out[#out + 1] = { t = t, char = db.chars[c], src = src, amount = amount, item = item, qty = qty,
+                house = house, day = day, seq = #out }
+        end
+    end
+    for _, s in ipairs(db.e) do
+        local t, c, src, amount, item, qty, house = ParseEntry(s)
+        Add(t, c, src, item, amount, qty, house)
+    end
+    for _, s in ipairs(db.d) do
+        local day, c, src, item, amount, qty, house = ParseDay(s)
+        Add(DayStart(day), c, src, item, amount, qty, house, true)
+    end
+    table.sort(out, function(a, b)
+        if a.t ~= b.t then return a.t > b.t end
+        return a.seq > b.seq
+    end)
+    return out
+end
+
+-- Sum(from, to, filter, by): bookings in [from, to) as { [group] = { amount, qty } };
+-- filter = { char = key, src = code, srcs = { [code] = true }, item = id, house = "A"/"H"/"N" };
+-- by = "src", "item", "char", "day" or nil (key "all")
+function L.Sum(from, to, filter, by)
+    local db = Store()
+    local match = Matcher(db, filter or {})
+    if not match then return {} end
     local out = {}
     local function Add(day, c, src, item, amount, qty, house)
-        if (want and c ~= want) or (filter.src and src ~= filter.src) or (filter.item and item ~= filter.item)
-            or (filter.house and house ~= filter.house) then return end
+        if not match(c, src, item, house) then return end
         local key = "all"
         if by == "src" then key = src
         elseif by == "item" then key = item or 0

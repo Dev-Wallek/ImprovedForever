@@ -1,0 +1,14 @@
+## Interface: 16001, 16002, 16003, 16100, 16101, 16200
+## Title: Improved Forever: Finances
+## Notes: Your money in and out from every source, by day and by source, for this or all of your characters.
+## Author: markg
+## Version: 0.1.0
+## X-Website: https://github.com/markgravity/ImprovedForever
+## X-License: MIT
+## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_mod_auction
+## Group: ImprovedForever
+## Dependencies: ImprovedForever
+
+Module.lua
+Finances.lua
+FinancesWindow.lua

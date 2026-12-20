@@ -5234,6 +5234,198 @@ local CHECKS = {
         D.Fights()
         assert(ok, e)
     end },
+    -- (S-233: the ledger's bookings of two characters over days, one compacted, read by Finances)
+    { name = "finances: head, sources and bookings equal the ledger", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Finances and IF.Ledger) then return end
+        local F, L, V = IF.Finances, IF.Ledger, IF.Finances.Window
+        local wasTime, wasName, wasLedger, wasMoney = time, UnitName, IF.db.ledger, rawget(_G, "GetMoneyString")
+        IF.db.ledger = nil
+        _G.GetMoneyString = function(c) return tostring(c) end
+        local ok, e = pcall(function()
+            local DAY, b = 86400, os.time({ year = 2026, month = 6, day = 10, hour = 12 })
+            local now, who = b, "Anna"
+            time = function(t) if t then return os.time(t) end return now end
+            UnitName = function() return who end
+            local function Book(at, name, ...) now, who = at, name; L.Book(...) end
+            -- (old: compacted into day sums)
+            Book(b, "Anna", "ahsale", 1000, 5, 2, "A")
+            Book(b, "Anna", "ahcut", -50, 5, 2, "A")
+            Book(b, "Bob", "sell", 70, 6, 1)
+            local today = b + 119 * DAY
+            Book(today - 3 * DAY, "Bob", "quest", 200)
+            Book(today - 3 * DAY + 5, "Bob", "transfer", 100)
+            Book(today - DAY, "Anna", "auction", 40)
+            Book(today, "Anna", "coin", 30, 100)
+            Book(today, "Anna", "repair", -20)
+            Book(today, "Anna", "ahsale", 500, 5, 1, "A")
+            Book(today + 5, "Anna", "ahexpired", 0, 5, 3, "A")
+            Book(today + 10, "Anna", "transfer", -100)
+            -- (on the period's edges: the first instant of the 7 days is in, the end is out)
+            local from7, to7 = F.Range(7, today)
+            assert(from7 == F.Midnight(today) - 6 * DAY, "7 days begin six days back")
+            Book(from7, "Anna", "buy", -10, 9, 1)
+            Book(to7, "Anna", "buy", -3, 9, 1)
+            now = today + 20
+            L.Compact(b + 120 * DAY)
+            assert(#IF.db.ledger.d == 3 and #IF.db.ledger.e == 10, "compaction moved " .. #IF.db.ledger.d)
+            now = today + 20
+            local function Strip(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+            local function GroupOf(src) return (src == "auction" or src:sub(1, 2) == "ah") and "auction" or src end
+            local function Signed(n) return n == 0 and "-" or (n > 0 and "+" or "-") .. math.abs(n) end
+
+            -- (the head and the source list, one character and all, equal the ledger's sums)
+            for _, period in ipairs({ 1, 2, 3 }) do
+                for _, all in ipairs({ false, true }) do
+                    local days = ({ 7, 30, false })[period]
+                    local from, to = F.Range(days, now)
+                    local filter = { char = not all and "Realm-Anna" or nil }
+                    local data = F.Data(days, all, now)
+                    local whole = (L.Sum(from, to, filter).all or { amount = 0 }).amount
+                    assert(data.net == whole and data.earned + data.spent == whole,
+                        ("head %s/%s: net %d earned %d spent %d, ledger %d"):format(tostring(days), tostring(all),
+                            data.net, data.earned, data.spent, whole))
+                    local want = {}
+                    for src, g in pairs(L.Sum(from, to, filter, "src")) do
+                        want[GroupOf(src)] = (want[GroupOf(src)] or 0) + g.amount
+                    end
+                    local seen = 0
+                    for _, row in ipairs(data.sources) do
+                        seen = seen + 1
+                        assert(want[row.key] == row.net and row.earned + row.spent == row.net,
+                            ("source %s (%s/%s): %s, ledger %s"):format(row.key, tostring(days), tostring(all), row.net,
+                                tostring(want[row.key])))
+                    end
+                    for _ in pairs(want) do seen = seen - 1 end
+                    assert(seen == 0, "a source missing or too many")
+                    -- (the window shows the same)
+                    V.mode, V.period, V.all, V.sel, V.top, V.detail = 1, period, all, 1, 1, nil
+                    IF.Finances.Open()
+                    local texts = {}
+                    for _, p in ipairs(V.sums) do if p:IsShown() then texts[#texts + 1] = Strip(p.value:GetText()) end end
+                    assert(table.concat(texts, " ") == Signed(data.earned) .. " " .. Signed(data.spent) .. " " .. Signed(data.net),
+                        "head shows " .. table.concat(texts, " "))
+                    for i, row in ipairs(F.Rows(data, "all")) do
+                        if i <= #V.rows then
+                            assert(V.rows[i]:IsShown() and Strip(V.rows[i].cols[4]:GetText()) == Signed(row.net),
+                                "row " .. i .. " shows " .. tostring(V.rows[i].cols[4]:GetText()))
+                        end
+                    end
+                end
+            end
+            -- (the groups and their sums, all time, all characters, by hand)
+            local data = F.Data(false, true, now)
+            local by = {}
+            for _, r in ipairs(data.sources) do by[r.key] = r end
+            assert(by.auction and by.auction.net == 1490 and by.auction.earned == 1540 and by.auction.spent == -50,
+                "the auction group: " .. tostring(by.auction and by.auction.net))
+            assert(not by.ahsale and not by.ahcut, "an auction code listed by itself")
+            assert(by.transfer.net == 0 and by.transfer.earned == 100 and by.transfer.spent == -100, "the transfer pair")
+            -- (the sort: the biggest net first, the earned filter only what earned, the spent filter only what spent)
+            local rows = F.Rows(data, "all")
+            for i = 2, #rows do assert(math.abs(rows[i - 1].net) >= math.abs(rows[i].net), "sorted by net") end
+            for _, r in ipairs(F.Rows(data, "earned")) do assert(r.earned > 0, "earned rows") end
+            for _, r in ipairs(F.Rows(data, "spent")) do assert(r.spent < 0, "spent rows") end
+            assert(#F.Rows(data, "spent") == 4 and F.Rows(data, "spent")[1].key == "transfer", "spent rows: " .. #F.Rows(data, "spent"))
+
+            -- (A on a source lists exactly its bookings in the period)
+            local function Amounts(list)
+                local out = {}
+                for _, x in ipairs(list) do out[#out + 1] = x.src .. "=" .. x.amount .. (x.day and "d" or "") end
+                return table.concat(out, " ")
+            end
+            local codes = { auction = true, ahsale = true, ahcut = true, ahexpired = true }
+            local from, to = F.Range(false, now)
+            local all = F.Bookings(false, true, "auction", "all", now)
+            assert(Amounts(all) == Amounts(L.Entries(from, to, { srcs = codes })), "bookings: " .. Amounts(all))
+            assert(#all == 5 and Amounts(all):find("ahsale=1000d", 1, true) and Amounts(all):find("ahcut=-50d", 1, true),
+                "the compacted days came as day entries: " .. Amounts(all))
+            for _, x in ipairs(all) do assert(F.Group(x.src) == "auction", "another source: " .. x.src) end
+            local month = F.Bookings(30, true, "auction", "all", now)
+            assert(#month == 3, "30 days leave the old ones out: " .. Amounts(month))
+            assert(#F.Bookings(30, false, "auction", "earned", now) == 2 and #F.Bookings(30, false, "auction", "spent", now) == 0,
+                "this character's earned side")
+            -- (the window: A opens it, B goes back)
+            V.mode, V.period, V.all, V.sel, V.top, V.detail = 1, 3, true, 1, 1, nil
+            F.Open()
+            for i, r in ipairs(F.Rows(F.Data(false, true, now), "all")) do if r.key == "auction" then V.sel = i end end
+            V.Press("A", true)
+            assert(V.detail == "auction" and V.rows[5]:IsShown() and not V.rows[6]:IsShown(), "A listed " .. tostring(V.detail))
+            assert(Strip(V.rows[1].cols[1]:GetText()):find("^ahexpired") and Strip(V.rows[2].cols[4]:GetText()) == "+500",
+                "newest first: " .. V.rows[1].cols[1]:GetText())
+            V.Press("B", false)
+            assert(not V.detail and V.list:IsShown(), "B went back")
+
+            -- (a booking on the end instant is not in; the one on the first instant is)
+            assert(#L.Entries(from7, to7, { src = "buy" }) == 1 and #L.Entries(to7, to7 + 1, { src = "buy" }) == 1
+                and L.Entries(from7 - 1, from7, { src = "buy" })[1] == nil, "the period's edges")
+            -- (entries add up to the sum, whatever the filter)
+            for _, filter in ipairs({ {}, { char = "Realm-Anna" }, { char = "Realm-Bob" }, { char = "Realm-Nobody" },
+                { src = "coin" }, { srcs = { ahsale = true, ahcut = true } }, { item = 5 }, { house = "A" },
+                { char = "Realm-Anna", srcs = { transfer = true, buy = true } } }) do
+                local n, sum = 0, 0
+                for _, x in ipairs(L.Entries(0, 2000000000, filter)) do n, sum = n + 1, sum + x.amount end
+                local s = L.Sum(0, 2000000000, filter).all
+                assert(sum == (s and s.amount or 0), "entries and sum differ for " .. Amounts(L.Entries(0, 2000000000, filter)))
+            end
+        end)
+        time, UnitName, IF.db.ledger, _G.GetMoneyString = wasTime, wasName, wasLedger, wasMoney
+        IF.Finances.Window.sel = 1
+        if not ok then error(e, 0) end
+    end },
+    -- (S-233: the longest list of sources and of bookings stays in its frame and every row can be reached)
+    { name = "finances: the longest lists scroll inside the frame", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Finances and IF.Ledger) then return end
+        local F, L, V = IF.Finances, IF.Ledger, IF.Finances.Window
+        local wasTime, wasName, wasLedger, wasMoney = time, UnitName, IF.db.ledger, rawget(_G, "GetMoneyString")
+        IF.db.ledger = nil
+        _G.GetMoneyString = function(c) return tostring(c) end
+        local ok, e = pcall(function()
+            local b = os.time({ year = 2026, month = 6, day = 10, hour = 12 })
+            time = function(t) if t then return os.time(t) end return b end
+            UnitName = function() return "Anna" end
+            local codes = { "coin", "quest", "sell", "buy", "repair", "training", "flight", "mail", "trade", "transfer",
+                "guildbank", "barber", "unknown", "ahsale" }
+            for i, code in ipairs(codes) do L.Book(code, 100 + i) end
+            V.mode, V.period, V.all, V.sel, V.top, V.detail = 1, 3, false, 1, 1, nil
+            F.Open()
+            local layout = F.Layout
+            assert(#F.Data(false, false).sources == #codes and #codes == 14, "every source present")
+            local reached = {}
+            for step = 1, #codes do
+                V:Render()
+                local shown = 0
+                for i, r in ipairs(V.rows) do
+                    if r:IsShown() then
+                        shown = shown + 1
+                        local _, _, _, _, y = r:GetPoint(1)
+                        assert(-y == layout.rowTop(i) and -y + r:GetHeight() <= V.list:GetHeight(),
+                            ("row %d reaches %s of %s"):format(i, -y + r:GetHeight(), V.list:GetHeight()))
+                        if r.index == V.sel then reached[V.sel] = true end
+                    end
+                end
+                assert(shown == layout.rows, "rows shown: " .. shown)
+                V.Press("DOWN", true)
+            end
+            assert(V.sel == 14, "the pick reached the end: " .. V.sel)
+            for i = 1, 14 do assert(reached[i], "row " .. i .. " never shown lit") end
+            assert(layout.rowTop(layout.rows) + layout.rowH <= layout.listH, "rows fit the list's height")
+            -- (one source's 40 bookings, the same)
+            IF.db.ledger = nil
+            for i = 1, 40 do L.Book("sell", i, 5, 1) end
+            V.sel, V.top, V.detail = 1, 1, nil
+            F.Open()
+            V.Press("A", true)
+            assert(V.detail == "sell" and V.count == 40, "40 bookings: " .. tostring(V.count))
+            for _ = 1, 39 do V.Press("DOWN", true) end
+            assert(V.sel == 40 and V.rows[layout.rows]:IsShown() and V.rows[layout.rows].index == 40, "the last booking in the last row")
+            V.Press("B", false)
+            assert(not V.detail, "back")
+        end)
+        time, UnitName, IF.db.ledger, _G.GetMoneyString = wasTime, wasName, wasLedger, wasMoney
+        if not ok then error(e, 0) end
+    end },
     { name = "journal damage: a fight counts once, in its first place", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Journal) then return end
