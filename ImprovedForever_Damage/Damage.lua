@@ -153,7 +153,7 @@ local function Fold(sums, f)
         sum = { s = 0, d = 0, n = 0, i = {} }
         sums[key] = sum
     end
-    sum.s, sum.d, sum.n = Round(sum.s + f.s), sum.d + f.d, sum.n + 1
+    sum.s, sum.d, sum.n = sum.s + f.s, sum.d + f.d, sum.n + 1
     for spell, amount in pairs(f.i) do sum.i[spell] = (sum.i[spell] or 0) + amount end
     local rate = D.Rate(f)
     if rate and (not sum.b or rate > D.Rate(D.Parse(sum.b))) then sum.b = f.line end
