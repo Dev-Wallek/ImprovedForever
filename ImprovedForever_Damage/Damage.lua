@@ -147,19 +147,15 @@ end
 ---------------------------------------------------------------------------
 -- Folding the old fights
 ---------------------------------------------------------------------------
-local function AddTo(sums, key, s, d, n, i)
+local function Fold(sums, f)
+    local key = f.level .. ";" .. f.class
     local sum = sums[key]
     if not sum then
         sum = { s = 0, d = 0, n = 0, i = {} }
         sums[key] = sum
     end
-    sum.s, sum.d, sum.n = sum.s + s, sum.d + d, sum.n + n
-    for spell, amount in pairs(i) do sum.i[spell] = (sum.i[spell] or 0) + amount end
-    return sum
-end
-
-local function Fold(sums, f)
-    local sum = AddTo(sums, f.level .. ";" .. f.class, f.s, f.d, 1, f.i)
+    sum.s, sum.d, sum.n = sum.s + f.s, sum.d + f.d, sum.n + 1
+    for spell, amount in pairs(f.i) do sum.i[spell] = (sum.i[spell] or 0) + amount end
     local rate = D.Rate(f)
     if rate and (not sum.b or rate > D.Rate(D.Parse(sum.b))) then sum.b = f.line end
 end

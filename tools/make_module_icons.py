@@ -190,7 +190,7 @@ def make():
     icon.polygon(dm, [(84, 20), (100, 20), (100, 60), (92, 52), (84, 60)])
     save("ic_mod_wiki", [(book, GOLD), (mark, GREEN)])
 
-    # Journal: a closed diary, its spine and two lines cut in the cover, a
+    # Diary: a closed diary, its spine and two lines cut in the cover, a
     # quill (green) across it
     diary, dd = new()
     rounded(dd, 18, 14, 90, 114, 8)

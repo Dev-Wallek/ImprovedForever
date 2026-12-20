@@ -2,7 +2,7 @@
 window of ours put on a press), in the module icons' style
 (make_module_icons.py: line_icon's render_solid, cream shapes, green
 accents, holes cut). A function that opens a module's panel keeps that
-module's icon (Journal, the Improved Forever panel, Destroy's bin).
+module's icon (Diary, the Improved Forever panel, Destroy's bin).
   ic_fn_junkmark  a bag slot, a green junk coin stamped on its corner
   ic_fn_peekmap   a folded map, a green eye over it (see-through)
   ic_fn_reload    two arrows chasing round a circle, one green

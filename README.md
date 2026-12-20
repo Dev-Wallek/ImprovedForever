@@ -34,6 +34,9 @@ the core, **Improved Forever**:
 | `ImprovedForever_Auction` | The controller auction window, prices over time, tasks, what is listed under a vendor's pay, a watchlist that buys up to your price. Other addons read its prices (see Development). |
 | `ImprovedForever_Junk` | Finds and marks junk, sells it with the vendor's Sell All Junk, destroys it from the bags or the loot window. Formerly Destroy. |
 | `ImprovedForever_Addons` | Every installed addon with the controller: its commands, settings pages and launchers gathered per addon in the panel's Addons tab (`/if addons`): a heading per addon, L1 / R1 to the next one, A runs a command as typed or opens a page or launcher; a window that opens meanwhile gets the controller, the panel waits behind it. |
+| `ImprovedForever_Diary` | Your days as a timeline: levels, quests, places, deaths and rare loot. |
+| `ImprovedForever_Finances` | Your money in and out from every source, by day and by source, for this or all of your characters. |
+| `ImprovedForever_Damage` | Your fights from Forever's damage meter, kept for good: each fight's spells and enemy, your damage per second from level 1 to 60. |
 | `ImprovedForever_Wiki` | Everything about an item. |
 | `ImprovedForever_Fishing` | Fishing from the controller: fishing mode, a cast bar of its own, the session's stringer, the Fish Collection. |
 | `ImprovedForever_Immersion` | The game's HUD made immersive: the target's health across the top, yours bottom left in the same look in a ring of your experience, your health and power as lines along the bottom edge, your pet and party as cards, the gamepad bar as Hogwarts Legacy's spell diamonds bottom right, the chat as just its lines until used, your quests as sorted cards (zone, level, title, distance, completed) with a sound when an objective completes. Needs Spoken. |

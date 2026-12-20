@@ -2,7 +2,16 @@
 
 ## Diary 0.1.0
 
-- Removed: the Journal module. The Diary, Finances and Damage replace it and keep its old days. A Journal key binding, touchpad corner or wheel slot now opens the Diary. Immersion no longer needs the Journal.
+- New module: your days as a timeline: levels, quests, places, deaths and rare loot.
+- Removed: the Journal module. The Diary, Finances and Damage replace it and keep its old days. A Journal touchpad corner or wheel slot now opens the Diary; a key bound to the Journal is gone, set the Diary's in the Bindings tab. Immersion no longer needs the Journal.
+
+## Finances 0.1.0
+
+- New module: your money in and out from every source, by day and by source, for this or all of your characters.
+
+## Damage 0.1.0
+
+- New module: your fights from Forever's damage meter, kept for good: each fight's spells and enemy, your damage per second from level 1 to 60.
 
 ## Breathing 0.1.0
 

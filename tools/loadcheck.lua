@@ -5782,10 +5782,7 @@ local CHECKS = {
             db.panelSlots = { "journal", "wiki" }
             local mine = { kept = true }
             db.diary = mine
-            db.touch = db.touch or {}
-            db.touch.layers = db.touch.layers or {}
-            db.touch.layers.RT = db.touch.layers.RT or {}
-            db.touch.layers.RT.upleft = "journal"
+            db.touch = { layers = { RT = { upleft = "journal" } } }
             fire("PLAYER_LOGIN")
             assert(db.journal == nil and char.journal == nil, "the Journal's settings or days are still there")
             assert(db.ledger.imported == nil, "ledger.imported is still there")
