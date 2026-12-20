@@ -158,7 +158,8 @@ IF.OnLogin(function() last = GetMoney() end)
 ---------------------------------------------------------------------------
 local function Hook(target, name, fn)
     if type(target) == "table" and type(rawget(target, name)) == "function" then
-        hooksecurefunc(target, name, fn)
+        -- (an error in a booking must not break the game's call: the movement ends as unknown)
+        hooksecurefunc(target, name, function(...) pcall(fn, ...) end)
     end
 end
 
@@ -173,7 +174,9 @@ Hook(C_Container, "UseContainerItem", function(bag, slot)
     if not info then return end
     local id, count = Num(info.itemID), Num(info.stackCount) or 1
     local price = id and SellPrice(id)
-    Offer({ src = "sell", sign = 1, amount = price and price > 0 and price * count or nil, item = id, qty = count })
+    -- (an item the vendor won't buy brings no money: no hint to take another's)
+    if price == 0 then return end
+    Offer({ src = "sell", sign = 1, amount = price and price * count or nil, item = id, qty = count })
 end)
 
 Hook(_G, "BuybackItem", function(slot)

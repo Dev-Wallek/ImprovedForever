@@ -5847,7 +5847,7 @@ local CHECKS = {
             local before = #IF.db.ledger.d
             for name, j in pairs(fixture) do who = name; L.Import(j, Today(j)) end
             assert(#IF.db.ledger.d == before, "a second import added " .. #IF.db.ledger.d - before .. " entries")
-            -- (the ledger of the day against the money lines: Olaaf's empty one loses, Un-Gestorben's wins)
+            -- (the ledger of the day against the money lines: Char2's empty one loses, Char4's wins)
             who = "Char2"
             assert(Src("2026-11-29", "sell") == 112967, "sell " .. Src("2026-11-29", "sell"))
             assert(Src("2026-11-29", "coin") == 1002 + 122, "coin " .. Src("2026-11-29", "coin"))
@@ -5876,6 +5876,12 @@ local CHECKS = {
             quiet.days["2026-11-20"] = { stats = { money = { earned = 70, spent = 0 } } }
             L.Import(quiet, "2026-12-01")
             assert(#IF.db.ledger.d == 0, "the journal was taken over twice")
+            -- (today's journal day, while this ledger has booked nothing for the character)
+            IF.db.ledger = nil
+            who = "Char8"
+            now = os.time({ year = 2026, month = 12, day = 1, hour = 12 })
+            L.Import({ days = { ["2026-12-01"] = { stats = { money = { earned = 40, spent = 0 } } } } }, "2026-12-01")
+            assert(Net("2026-12-01") == 40, "today's journal day is not imported: " .. Net("2026-12-01"))
         end)
         time, UnitName, IF.db.ledger = wasTime, wasName, wasLedger
         if not ok then error(e, 0) end
@@ -5997,6 +6003,10 @@ local CHECKS = {
             r.repairMode = true
             r.Move(10380)
             Is("repair;-25;;")
+            -- (an item the vendor won't buy leaves no hint: the next sale is the window's)
+            r.sellPrice, r.repairMode = 0, nil
+            r.Hook("UseContainerItem", 0, 1); r.Move(10392)
+            Is("sell;12;;")
         end)
     end },
     -- (S-230: training, flight, auction window, guild bank and barber)

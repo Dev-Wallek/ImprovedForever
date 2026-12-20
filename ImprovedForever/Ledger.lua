@@ -211,7 +211,7 @@ local function JournalDay(d)
     return pick
 end
 
--- Once per character: the journal's days before the first day this ledger has booked become sums per day
+-- Once per character: the journal's days up to today and before the first day this ledger has booked become sums per day
 -- and source in db.d, the rest of each day "unknown". The journal itself is left alone.
 function L.Import(journal, today)
     local db = Store()
@@ -220,18 +220,19 @@ function L.Import(journal, today)
     if db.imported[c] then return end
     db.imported[c] = true
     if not (journal and journal.days) then return end
-    local limit = today
+    -- (the first day this ledger has booked for the character; today counts while it has none)
+    local limit
     for _, s in ipairs(db.e) do
         local t, lc = ParseEntry(s)
-        if lc == c and date(DAY, t) < limit then limit = date(DAY, t) end
+        if lc == c and not (limit and date(DAY, t) >= limit) then limit = date(DAY, t) end
     end
     for _, s in ipairs(db.d) do
         local day, lc = ParseDay(s)
-        if lc == c and day < limit then limit = day end
+        if lc == c and not (limit and day >= limit) then limit = day end
     end
     local days = {}
     for day in pairs(journal.days) do
-        if day < limit then days[#days + 1] = day end
+        if day <= today and not (limit and day >= limit) then days[#days + 1] = day end
     end
     table.sort(days)
     for _, day in ipairs(days) do
