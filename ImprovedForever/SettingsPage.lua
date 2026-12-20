@@ -8,7 +8,7 @@
 -- under it: the D-pad moves, Cross picks, Circle closes), runs a button,
 -- records a press. What the focused field does shows in the game's tooltip
 -- beside it. Square records another press for a field that runs on one
--- (Recorder.lua). The config window's search box narrows the fields (SetFilter).
+-- (Recorder.lua).
 local _, IF = ...
 
 local K = IF.ConfigKit
@@ -532,30 +532,12 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
     end
     local function SectionName(section) return section:match("([^/]+)$") end
 
-    -- The config window's search: only the fields whose name, note or tip hold the
-    -- text (a plain, lower-cased part of it); nil / "" shows all
-    function G:SetFilter(text)
-        text = strtrim(text or ""):lower()
-        self.filter = text ~= "" and text or nil
-    end
-
-    local function Matches(item, q)
-        for _, field in ipairs({ "label", "note", "tip" }) do
-            local s = Resolve(item[field])
-            if type(s) == "string" and s:lower():find(q, 1, true) then return true end
-        end
-    end
-
-    local function Shown(item, q)
-        return not Resolve(item.hidden) and (not q or Matches(item, q))
-    end
-
     -- The current category's fields
     function G:Fields()
         local key = GROUPS[self.group].key
         local list = {}
         for _, item in ipairs(ITEMS) do
-            if item.group == key and Shown(item, self.filter)
+            if item.group == key and not Resolve(item.hidden)
                 and (not (tab.tree and self.section) or InSection(item.section, self.section)) then
                 list[#list + 1] = item
             end
@@ -572,7 +554,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
     function G:Sections()
         local key, out, seen = GROUPS[self.group].key, {}, {}
         for _, item in ipairs(ITEMS) do
-            if item.group == key and item.section and Shown(item, self.filter) then
+            if item.group == key and item.section and not Resolve(item.hidden) then
                 -- ("Parent/Child": only the parent is a sub-category, the child a title inside it)
                 local top = item.section:match("^([^/]+)")
                 if not seen[top] then
@@ -588,13 +570,8 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
     function G:Nodes()
         local nodes = {}
         for gi, g in ipairs(GROUPS) do
-            local hit = not self.filter
-            for _, item in ipairs(ITEMS) do
-                if hit then break end
-                hit = item.group == g.key and Shown(item, self.filter)
-            end
-            if hit then nodes[#nodes + 1] = { label = g.label, group = gi } end
-            if hit and tab.tree and gi == self.group then
+            nodes[#nodes + 1] = { label = g.label, group = gi }
+            if tab.tree and gi == self.group then
                 for _, sec in ipairs(self:Sections()) do
                     nodes[#nodes + 1] = { label = "    " .. sec, group = gi, section = sec }
                 end
@@ -882,11 +859,12 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
     -- The left stick, up / down (Menu.lua): the categories
     function G:StickStep(dir)
         if self.zone == "dropdown" then return end
-        -- (the nodes: the categories a search leaves, a tree's sections too)
-        local nodes = self:Nodes()
-        if #nodes == 0 then return end
-        local node = nodes[(self:NodeIndex(nodes) - 1 + dir) % #nodes + 1]
-        self:SetGroup(node.group, node.section)
+        if tab.tree then
+            local nodes = self:Nodes()
+            local node = nodes[(self:NodeIndex(nodes) - 1 + dir) % #nodes + 1]
+            return self:SetGroup(node.group, node.section)
+        end
+        self:SetGroup(self.group + dir)
     end
 
     function G:Show()
@@ -1083,11 +1061,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         end
         -- (the "Defaults" button, over the first row: Cross asks, Cross again resets; down goes back)
         if self.zone == "defaults" and name ~= "LT" and name ~= "RT" then
-            if name == "UP" and not tab.hosted then
-                self.zone = "fields"
-                menu.FocusSearch()
-                return true
-            elseif name == "A" then
+            if name == "A" then
                 self:RunDefaults()
             elseif name == "DOWN" or name == "B" then
                 self.zone = "fields"
@@ -1096,18 +1070,11 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
             return true
         end
         if name == "LT" or name == "RT" then
-            self:StickStep(name == "LT" and -1 or 1)
+            self:SetGroup(self.group + (name == "LT" and -1 or 1))
             menu.Render()
             return true
         end
-        if not item then
-            -- (no field, a search without a hit: up still reaches the box)
-            if name == "UP" and not tab.hosted then
-                menu.FocusSearch()
-                return true
-            end
-            return false
-        end
+        if not item then return false end
         if name == "X" then
             if item.bindable then self:StartCapture() end
             if item.slider then self:Reset(item); menu.Render() end
@@ -1123,9 +1090,6 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         end
         if name == "UP" and i == 1 and not tab.hosted and self:HasDefaults() then
             self.zone = "defaults"
-        elseif name == "UP" and i == 1 and not tab.hosted then
-            menu.FocusSearch()
-            return true
         elseif name == "UP" or name == "DOWN" then
             self.index[self:Key()] = math.max(1, math.min(#fields, i + (name == "UP" and -1 or 1)))
             menu.Disarm()
@@ -1328,7 +1292,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
                 end
                 r:SetControl(it, Kind(it), on and self.zone ~= "dropdown", on and self.zone == "dropdown")
                 r.focus:Light(on, self.zone ~= "fields")
-                r.pad = on and IF.Input.Pad() and not menu.searchFocus and true or false
+                r.pad = on and IF.Input.Pad() and true or false
                 r.hover:SetShown(r.pad)
                 if r.pad and self.zone == "fields" then padRow = r end
                 y = y + heights[n] + ROW_GAP
@@ -1342,7 +1306,7 @@ function IF.SettingsPage(tab, GROUPS, ITEMS, hooks)
         f.moreUp:SetShown(top > 1)
         f.moreDown:SetShown(top + drawn - 1 < #lines)
         local placed = 0
-        for i = top, math.min(want, #lines) do placed = placed + heights[i] + ROW_GAP end
+        for i = top, want do placed = placed + heights[i] + ROW_GAP end
 
         -- The dropdown, under its field's control
         local open = self.zone == "dropdown" and item and item.options

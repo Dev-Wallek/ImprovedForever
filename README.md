@@ -86,7 +86,7 @@ Double-tap **Menu** (or `/if`) to open the configuration, laid out as the game's
 the loaded modules down the left, each a heading with its categories under it (the right stick steps
 through them, L1 / R1 jump to the next module, the left stick or L2 / R2 to the next category), the
 category's settings beside it (left / right change one, Cross picks from its list; what a setting
-does shows beside it as you move). "Defaults" over the settings puts the category's sliders back. The search box over them narrows every module to the settings whose name or help holds the text (Up from the first setting reaches it, Cross types).
+does shows beside it as you move). "Defaults" over the settings puts the category's sliders back.
 
 ## Install
 
