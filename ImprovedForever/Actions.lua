@@ -129,6 +129,8 @@ local WINDOWS = {
         buttons = { "ImprovedForeverPeekMapToggle", "WorldMapMicroButton", "MiniMapWorldMapButton", "QuestLogMicroButton" } },
     { key = "journal", label = "Journal", ours = true, desc = "Opens the Journal", icon = IF.TEX .. "ic_mod_journal",
         macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverJournalToggle" } },
+    { key = "damage", label = "Damage", ours = true, desc = "Opens the Damage window", icon = IF.TEX .. "ic_mod_threat",
+        macroIcon = "Interface\\Icons\\Ability_DualWield", buttons = { "ImprovedForeverDamageToggle" } },
     { key = "icmenu", label = "Improved Forever panel", ours = true, desc = "Opens this settings panel", icon = IF.TEX .. "ic_addon",
         macroIcon = "Interface\\Icons\\INV_Misc_Gear_01", buttons = { "ImprovedForeverMenuToggle" } },
     -- (other modules' windows: each there with its module)

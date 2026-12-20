@@ -5132,6 +5132,85 @@ local CHECKS = {
         def.reset()
         assert(DS.OpenKey() == "PADRTRIGGER+PADRSTICK", "reset: the default press")
     end },
+    { name = "damage: a session read twice is one fight; a hidden enemy leaves its fields empty", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D, meter, store = IF.Damage, C_DamageMeter, IF.charDB.damage
+        IF.charDB.damage = nil
+        local seconds, damage, enemy = 10, 100, { { sourceCreatureID = 7, name = "Boar", classification = "normal", totalAmount = 5 },
+            { sourceCreatureID = 8, name = "Wolf", classification = "elite", totalAmount = 9 } }
+        C_DamageMeter = {
+            GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = seconds } } end,
+            GetCombatSessionSourceFromID = function()
+                return { combatSpells = { { spellID = 686, totalAmount = damage, creatureName = "" } } }
+            end,
+            GetCombatSessionFromID = function() return { combatSources = enemy } end,
+        }
+        local ok, e = pcall(function()
+            D.Read()
+            seconds, damage = 20, 300
+            D.Read()
+            local fights = D.Fights()
+            assert(#IF.charDB.damage.f == 1 and #fights == 1, "stored twice: " .. #IF.charDB.damage.f)
+            local f = fights[1]
+            assert(f.d == 300 and f.s == 20 and f.i["686"] == 300, "second values: " .. f.d)
+            assert(f.id == 8 and f.name == "Wolf" and f.class == "elite", "the enemy that took most: " .. tostring(f.name))
+            -- (a new session, its enemy hidden)
+            C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = 2, durationSeconds = 8 } } end
+            enemy = { { sourceCreatureID = 5, name = 1, totalAmount = 5 } }
+            local secret = rawget(_G, "issecretvalue")
+            _G.issecretvalue = function(v) return v == 5 or v == 1 end
+            local read = pcall(D.Read)
+            _G.issecretvalue = secret
+            assert(read, "a hidden enemy broke the read")
+            fights = D.Fights()
+            assert(#fights == 2 and fights[1].id == nil and fights[1].name == "" and fights[1].d == 300,
+                "the fight kept without its enemy")
+        end)
+        -- (its sessions forgotten, for the next check's)
+        C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
+        D.Read()
+        IF.charDB.damage, C_DamageMeter = store, meter
+        assert(ok, e)
+    end },
+    { name = "damage: old fights fold into their level and enemy class, the best stays, the journey and Best hold", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D, store = IF.Damage, IF.charDB.damage
+        local DAY, NOW = 86400, 100 * 86400
+        local function Fight(age, level, s, d, id, spell)
+            return ("%d;%d;%d;%d;Wolf;normal;%d;%d=%d"):format(NOW - age * DAY, level, s, id, d, spell, d)
+        end
+        IF.charDB.damage = { f = {
+            Fight(40, 5, 10, 100, 1, 11),     -- (old, 10 a second)
+            Fight(41, 5, 4, 400, 1, 11),      -- (old, under 5 s: never the best)
+            Fight(42, 5, 10, 50, 1, 12),      -- (old, worse than the first)
+            Fight(2, 5, 10, 200, 1, 11),      -- (recent)
+            Fight(1, 6, 10, 90, 2, 11),
+        }, s = {} }
+        local ok, e = pcall(function()
+            local before = D.Journey()
+            D.Compact(NOW)
+            local db = IF.charDB.damage
+            local sum = db.s["5;normal"]
+            assert(#db.f == 2, "recent fights kept: " .. #db.f)
+            assert(sum and sum.s == 24 and sum.d == 550 and sum.n == 3, "the sum: " .. tostring(sum and sum.d))
+            assert(sum.i["11"] == 500 and sum.i["12"] == 50, "its spells")
+            assert(sum.b == Fight(40, 5, 10, 100, 1, 11), "the best stayed: " .. tostring(sum.b))
+            local after = D.Journey()
+            for level, rate in pairs(before) do assert(after[level] == rate, "the journey at level " .. level) end
+            assert(after[5] and after[6] and not after[7], "a value for each level with fights")
+            -- (a folded fight better than b replaces it)
+            D.Compact(NOW + 100 * DAY)
+            assert(IF.charDB.damage.s["5;normal"].b == Fight(2, 5, 10, 200, 1, 11), "a better fight became the best")
+            local best = D.Best(1)
+            assert(best and best.d == 200, "Best among folded bests")
+            assert(D.Best(2).d == 90 and not D.Best(3), "Best of each enemy")
+        end)
+        IF.charDB.damage = store
+        D.Fights()
+        assert(ok, e)
+    end },
     { name = "journal damage: a fight counts once, in its first place", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Journal) then return end
