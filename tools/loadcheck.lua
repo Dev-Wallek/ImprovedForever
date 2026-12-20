@@ -5484,12 +5484,116 @@ local CHECKS = {
                 { k = "quest", id = 77, name = "Q", rm = 550 }, { k = "level", level = 12, rm = 540 },
                 { k = "death", zone = "Westfall", rm = 570 }, { k = "zone", name = "Westfall", rm = 560 },
                 { k = "accept", id = 5, rm = 500 } } } } }
+            Dy.Import(IF.charDB.journal, "2026-06-10")
             assert(Kinds(Dy.Day("2026-06-09")) == "level,quest,zone,death,loot", "the journal's day: " .. Kinds(Dy.Day("2026-06-09")))
             local days = Dy.Days()
             assert(#days == 2 and days[1] == "2026-06-10" and days[2] == "2026-06-09", "the days, newest first")
         end)
         IF.charDB.diary, IF.charDB.journal, _G.C_DateAndTime, _G.GetRealZoneText, C_Item.GetItemQualityByID,
             _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_CREATED_SELF = unpack(was, 1, 8)
+        if not ok then error(e, 0) end
+    end },
+    -- (S-305: four real characters' journal days become diary days and damage sums, once, by the fixture of their saved data)
+    { name = "diary: journal import", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Diary) then return end
+        local Dy = IF.Diary
+        local fixture = dofile(ROOT .. "tools/fixtures/journal-diary-damage.lua")
+        local was = IF.charDB.diary
+        local ok, e = pcall(function()
+            local lines = 0
+            local function Count(list, kind)
+                local n = 0
+                for _, x in ipairs(list) do
+                    if x.k == kind then n = n + 1 end
+                end
+                return n
+            end
+            for name, j in pairs(fixture) do
+                IF.charDB.diary = nil
+                Dy.Import(j, "2099-01-01")
+                local first = 0
+                for day, d in pairs(j.days) do
+                    local got = Dy.Day(day)
+                    first = first + #got
+                    for kind in pairs({ level = 1, quest = 1, zone = 1, death = 1, loot = 1 }) do
+                        local want = 0
+                        for _, ev in ipairs(d.events) do
+                            if ev.k == kind and (kind ~= "loot" or ev.q >= 3) then want = want + 1 end
+                        end
+                        assert(Count(got, kind) == want, name .. " " .. day .. " " .. kind .. ": " .. Count(got, kind) .. " of " .. want)
+                    end
+                end
+                assert(first > 0, name .. " has no entries")
+                lines = lines + first
+                Dy.Import(j, "2099-01-01")
+                local again = 0
+                for day in pairs(j.days) do again = again + #Dy.Day(day) end
+                assert(again == first, name .. ": a second import added " .. again - first)
+            end
+            assert(lines > 0)
+            -- (a later load never takes a day the first one left)
+            Dy.Import({ days = { ["2000-01-01"] = { events = { { k = "level", level = 2, rm = 1 } } } } }, "2099-01-01")
+            assert(#Dy.Day("2000-01-01") == 0, "a second import took a day")
+            -- (a day kept already stays as it is, and the days from it on are not taken)
+            local j = fixture.Char2
+            IF.charDB.diary = { v = 1, d = { ["2026-11-22"] = { "5;zone;Mine" } } }
+            Dy.Import(j, "2099-01-01")
+            assert(#Dy.Day("2026-11-22") == 1 and Dy.Day("2026-11-22")[1].a == "Mine", "the kept day")
+            assert(#Dy.Day("2026-11-23") == 0 and #Dy.Day("2026-11-17") > 0, "days from the kept one on, and before it")
+            -- (days after today are not taken)
+            IF.charDB.diary = nil
+            Dy.Import(j, "2026-11-17")
+            assert(#Dy.Day("2026-11-22") == 0 and #Dy.Day("2026-11-17") > 0, "today's bound")
+        end)
+        IF.charDB.diary = was
+        if not ok then error(e, 0) end
+    end },
+    { name = "damage: journal import", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D = IF.Damage
+        local fixture = dofile(ROOT .. "tools/fixtures/journal-diary-damage.lua")
+        local was = IF.charDB.damage
+        local ok, e = pcall(function()
+            local function Sums()
+                local n, d = 0, 0
+                for _, sum in pairs(IF.charDB.damage.s) do n, d = n + sum.n, d + sum.d end
+                return n, d
+            end
+            local seen = 0
+            for name, j in pairs(fixture) do
+                IF.charDB.damage = nil
+                D.Import(j, "2099-01-01")
+                local wn, wd = 0, 0
+                for _, day in pairs(j.days) do
+                    for _, places in pairs(day.damage or {}) do
+                        for _, r in pairs(places) do wn, wd = wn + r.n, wd + r.d end
+                    end
+                end
+                local n, d = Sums()
+                assert(n == wn and d == wd, name .. ": " .. n .. " fights " .. d .. " damage, journal " .. wn .. " " .. wd)
+                seen = seen + wn
+                D.Import(j, "2099-01-01")
+                local n2, d2 = Sums()
+                assert(n2 == n and d2 == d, name .. ": a second import changed the sums")
+            end
+            assert(seen > 0, "the fixture has fights")
+            -- (a day folds under the level it ended at)
+            local function Day(from, to) return { stats = { levelFrom = from, levelTo = to },
+                damage = { Z = { [""] = { s = 10, d = 100, n = 2, i = { [1] = 100 } } } } } end
+            IF.charDB.damage = nil
+            D.Import({ days = { ["2026-01-01"] = Day(3, 5) } }, "2026-02-01")
+            assert(D.Journey()[5] == 10 and D.Journey()[3] == nil, "the day's level")
+            -- (a fight kept from the 5th on: days from it on are not taken, nor days after today)
+            local at = os.time({ year = 2026, month = 1, day = 5, hour = 12 })
+            IF.charDB.damage = { f = { ("%d;5;10;1;Wolf;normal;50;1=50"):format(at) }, s = {} }
+            D.Import({ days = { ["2026-01-01"] = Day(3, 5), ["2026-01-05"] = Day(6, 7), ["2026-01-10"] = Day(6, 7), ["2026-03-01"] = Day(8, 9) } }, "2026-02-01")
+            local j = D.Journey()
+            assert(j[5] and not j[7] and not j[9], "the days taken")
+            assert(IF.charDB.damage.s["5;"].n == 2, "the first day only")
+        end)
+        IF.charDB.damage = was
         if not ok then error(e, 0) end
     end },
     -- (S-235: the longest day pages inside the frame and every line can be reached)
