@@ -1,11 +1,8 @@
 -- The money ledger, account-wide in IF.db.ledger: every booking of copper
 -- gained or spent, summed per period, source, item and character.
 --   chars = { "<realm>-<name>", ... }   each character once, bookings store its index
---   e = { "time;char;src;amount;item;qty[;house]", ... }   single bookings, oldest first;
---       house (A/H/N) only on auction bookings
---   d = { "day;char;src;item;amount;qty[;house]", ... }    sums per day after 90 days
---   a = { [auctionID] = "char;house;item;qty;unitPrice;deposit;endsAt[;1]" }   auctions posted and not yet ended
---       (LedgerSources); a trailing 1 marks one that is sold, its letter not taken yet
+--   e = { "time;char;src;amount;item;qty", ... }   single bookings, oldest first
+--   d = { "day;char;src;item;amount;qty", ... }    sums per day after 90 days
 --   bal = { [char] = copper }           the purse as last reconciled
 --   pend = { [char] = copper }          booked since then, kept so a reload inside the window loses nothing
 --   imported = { [char] = true }        the character's old journal days were taken over (L.Import)
@@ -44,28 +41,15 @@ end
 local function Me()
     return CharIndex(IF.GameData.Key())
 end
-L.Me = Me
-
-function L.Auctions()
-    local db = Store()
-    db.a = db.a or {}
-    return db.a
-end
-
--- The house of the auction house open now: the auctioneer's faction, else the player's; N when neither has one
-local FACTION_HOUSE = { Alliance = "A", Horde = "H" }
-function L.HouseHere()
-    return FACTION_HOUSE[UnitFactionGroup(UnitExists("npc") and "npc" or "player")] or "N"
-end
 
 local function ParseEntry(s)
-    local t, c, src, amount, item, qty, house = s:match("^(%d+);(%d+);([^;]*);(-?%d+);([^;]*);([^;]*);?([^;]*)$")
-    return tonumber(t), tonumber(c), src, tonumber(amount), tonumber(item), tonumber(qty), house ~= "" and house or nil
+    local t, c, src, amount, item, qty = s:match("^(%d+);(%d+);([^;]*);(-?%d+);([^;]*);([^;]*)$")
+    return tonumber(t), tonumber(c), src, tonumber(amount), tonumber(item), tonumber(qty)
 end
 
 local function ParseDay(s)
-    local day, c, src, item, amount, qty, house = s:match("^([^;]+);(%d+);([^;]*);([^;]*);(-?%d+);([^;]*);?([^;]*)$")
-    return day, tonumber(c), src, tonumber(item), tonumber(amount), tonumber(qty), house ~= "" and house or nil
+    local day, c, src, item, amount, qty = s:match("^([^;]+);(%d+);([^;]*);([^;]*);(-?%d+);([^;]*)$")
+    return day, tonumber(c), src, tonumber(item), tonumber(amount), tonumber(qty)
 end
 
 local function DayStart(day)
@@ -86,7 +70,7 @@ local function Arm()
     end)
 end
 
-function L.Book(src, amount, item, qty, house)
+function L.Book(src, amount, item, qty)
     local db = Store()
     local c, now = Me(), time()
     db.pend[c] = (db.pend[c] or 0) + amount
@@ -103,11 +87,11 @@ function L.Book(src, amount, item, qty, house)
             end
         end
     end
-    db.e[#db.e + 1] = table.concat({ now, c, src, amount, item or "", qty or "" }, ";") .. (house and ";" .. house or "")
+    db.e[#db.e + 1] = table.concat({ now, c, src, amount, item or "", qty or "" }, ";")
 end
 
 -- Sum(from, to, filter, by): bookings in [from, to) as { [group] = { amount, qty } };
--- filter = { char = key, src = code, item = id, house = "A"/"H"/"N" }; by = "src", "item", "char", "day" or nil (key "all")
+-- filter = { char = key, src = code, item = id }; by = "src", "item", "char", "day" or nil (key "all")
 function L.Sum(from, to, filter, by)
     local db = Store()
     filter = filter or {}
@@ -119,9 +103,8 @@ function L.Sum(from, to, filter, by)
         if not want then return {} end
     end
     local out = {}
-    local function Add(day, c, src, item, amount, qty, house)
-        if (want and c ~= want) or (filter.src and src ~= filter.src) or (filter.item and item ~= filter.item)
-            or (filter.house and house ~= filter.house) then return end
+    local function Add(day, c, src, item, amount, qty)
+        if (want and c ~= want) or (filter.src and src ~= filter.src) or (filter.item and item ~= filter.item) then return end
         local key = "all"
         if by == "src" then key = src
         elseif by == "item" then key = item or 0
@@ -133,13 +116,13 @@ function L.Sum(from, to, filter, by)
         g.qty = g.qty + (qty or 0)
     end
     for _, s in ipairs(db.e) do
-        local t, c, src, amount, item, qty, house = ParseEntry(s)
-        if t >= from and t < to then Add(date(DAY, t), c, src, item, amount, qty, house) end
+        local t, c, src, amount, item, qty = ParseEntry(s)
+        if t >= from and t < to then Add(date(DAY, t), c, src, item, amount, qty) end
     end
     for _, s in ipairs(db.d) do
-        local day, c, src, item, amount, qty, house = ParseDay(s)
+        local day, c, src, item, amount, qty = ParseDay(s)
         local t = DayStart(day)
-        if t >= from and t < to then Add(day, c, src, item, amount, qty, house) end
+        if t >= from and t < to then Add(day, c, src, item, amount, qty) end
     end
     return out
 end
@@ -149,8 +132,8 @@ function L.Compact(now)
     local db = Store()
     local cutoff = now - KEEP
     local keep, sums, keys = {}, {}, {}
-    local function Add(day, c, src, item, amount, qty, house)
-        local key = table.concat({ day, c, src, item or "", house or "" }, ";")
+    local function Add(day, c, src, item, amount, qty)
+        local key = table.concat({ day, c, src, item or "" }, ";")
         local g = sums[key]
         if not g then g = { amount = 0, qty = 0 }; sums[key] = g; keys[#keys + 1] = key end
         g.amount = g.amount + amount
@@ -158,25 +141,25 @@ function L.Compact(now)
     end
     local moved
     for _, s in ipairs(db.e) do
-        local t, c, src, amount, item, qty, house = ParseEntry(s)
+        local t, c, src, amount, item, qty = ParseEntry(s)
         if t < cutoff then
             moved = true
-            Add(date(DAY, t), c, src, item, amount, qty, house)
+            Add(date(DAY, t), c, src, item, amount, qty)
         else
             keep[#keep + 1] = s
         end
     end
     if not moved then return end
     for _, s in ipairs(db.d) do
-        local day, c, src, item, amount, qty, house = ParseDay(s)
-        Add(day, c, src, item, amount, qty, house)
+        local day, c, src, item, amount, qty = ParseDay(s)
+        Add(day, c, src, item, amount, qty)
     end
     table.sort(keys)
     local d = {}
     for i, key in ipairs(keys) do
         local g = sums[key]
-        local day, c, src, item, house = key:match("^([^;]+);(%d+);([^;]*);([^;]*);([^;]*)$")
-        d[i] = table.concat({ day, c, src, item, g.amount, g.qty ~= 0 and g.qty or "" }, ";") .. (house ~= "" and ";" .. house or "")
+        local day, c, src, item = key:match("^([^;]+);(%d+);([^;]*);([^;]*)$")
+        d[i] = table.concat({ day, c, src, item, g.amount, g.qty ~= 0 and g.qty or "" }, ";")
     end
     db.e, db.d = keep, d
 end

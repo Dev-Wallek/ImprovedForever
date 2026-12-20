@@ -2044,7 +2044,13 @@ events:SetScript("OnEvent", function(_, event, arg)
     elseif event == "AUCTION_HOUSE_SHOW" then
         queued = false
         A.open = true
-        A.house = IF.Ledger.HouseHere()
+        -- (the auctioneer's faction: English tokens; a goblin's has none.
+        -- No auctioneer to ask: the player's faction's)
+        if UnitExists("npc") then
+            A.house = FACTION_HOUSE[UnitFactionGroup("npc")] or "N"
+        else
+            A.house = PlayerHouse() or "N"
+        end
         Realm().lastHouse = A.house
         if A.Available() and A.Settings().scan and A.ScanWait() == 0 then
             -- (once the frame has settled)
