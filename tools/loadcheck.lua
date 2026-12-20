@@ -1267,6 +1267,14 @@ local CHECKS = {
             check(focused == 1 and edits == 1, "A focuses the box without the keyboard")
             M.Press("B")
             check(not M.searchFocus and M.IsOpen(), "Circle leaves the box, the window stays")
+            -- (a page without "Defaults": up from the first row reaches the box)
+            page1.zone = "fields"
+            local hasDefaults = page1.HasDefaults
+            page1.HasDefaults = function() return false end
+            M.Press("UP")
+            page1.HasDefaults = hasDefaults
+            check(M.searchFocus, "up from the first row reaches the box without Defaults")
+            M.Press("B")
 
             -- (the box inside the window, clear of the container)
             local point, _, _, x, y = M.searchBox:GetPoint(1)
