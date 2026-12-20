@@ -150,7 +150,7 @@ end)
 ---------------------------------------------------------------------------
 local FROM_JOURNAL = {
     level = function(e) return { e.level } end,
-    quest = function(e) return { e.id, e.name } end,
+    quest = function(e) return { e.id, e.name or "" } end,
     zone = function(e) return { e.name } end,
     death = function(e) return { e.zone, e.by } end,
     loot = function(e) return { e.item, e.count or 1, e.q or Quality(e.item, "") } end,
