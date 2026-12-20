@@ -117,7 +117,8 @@ end
 -- (built once, each layer sets their text), the legend
 ---------------------------------------------------------------------------
 local board = K.NewFrame("Frame", "ImprovedForeverChatKeyboard", UIParent)
-board:SetFrameStrata("DIALOG")
+-- (over the config window, which has the pad's keyboard for its search)
+board:SetFrameStrata("FULLSCREEN_DIALOG")
 board:EnableMouse(false)
 board:Hide()
 
@@ -550,6 +551,7 @@ local function Show(window, list, index)
     commands, sugSel = nil, nil
     channels, channelIndex = list, index
     board:Show()
+    board:Raise()
     Layout()
     ChannelRender()
     MessageRender()
