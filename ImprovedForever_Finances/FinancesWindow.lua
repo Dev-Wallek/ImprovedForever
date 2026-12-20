@@ -45,12 +45,6 @@ local function Money(copper, color)
     return (color or (copper > 0 and GREEN or RED)) .. sign .. "|r" .. text
 end
 
-local function ItemText(id)
-    local info = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local _, link = info(id)
-    return link or ("Item " .. id)
-end
-
 ---------------------------------------------------------------------------
 -- The chips, the sums, the bars
 ---------------------------------------------------------------------------
@@ -228,7 +222,7 @@ function view:Render()
         if e then
             r.index = index
             if self.detail then
-                r.cols[1]:SetText(DIM .. e.src .. "|r" .. (e.item and ("  " .. ItemText(e.item)) or ""))
+                r.cols[1]:SetText(DIM .. e.src .. "|r" .. (e.item and ("  " .. IF.ItemLinkByID(e.item)) or ""))
                 r.cols[2]:SetText(e.day and (date("%d %b", e.t) .. " (day)") or date("%d %b %H:%M", e.t))
                 r.cols[3]:SetText(e.qty and tostring(e.qty) or "")
                 r.cols[4]:SetText(Money(e.amount))
@@ -383,7 +377,7 @@ IF.Binds.Watch({ name = "finances window", key = F.Key, when = IF.Binds.WorldWat
 local Binds = IF.Binds
 Binds.Add({
     id = "finances", label = "Finances", group = "Other",
-    icon = IF.TEX .. "ic_mod_auction", context = "world", order = 39,
+    icon = IF.TEX .. "ic_mod_auction", context = "world", order = 41,
     desc = "Opens / closes the Finances window",
     tip = "Opens / closes the Finances window: your money in and out, by day and by source. Watched only: the buttons"
         .. " keep their own actions too.",

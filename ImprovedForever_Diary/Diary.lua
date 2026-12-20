@@ -93,11 +93,13 @@ local function ZoneChanged()
     Add("zone", Plain(zone))
 end
 
+local LOOT_SELF = IF.ChatPatterns(true, _G.LOOT_ITEM_SELF)
+local LOOT_PUSHED = IF.ChatPatterns(true, _G.LOOT_ITEM_PUSHED_SELF)
+
 local function Looted(msg)
-    if Secret(msg) or type(msg) ~= "string" then return end
     -- (found or given to the player; not what others loot nor what was made; from a letter, the mail's)
-    local pushed = IF.ChatMatch(msg, IF.ChatPatterns(true, _G.LOOT_ITEM_PUSHED_SELF))
-    if not (pushed or IF.ChatMatch(msg, IF.ChatPatterns(true, _G.LOOT_ITEM_SELF))) then return end
+    local pushed = IF.ChatMatch(msg, LOOT_PUSHED)
+    if not (pushed or IF.ChatMatch(msg, LOOT_SELF)) then return end
     if pushed and _G.MailFrame and MailFrame:IsShown() then return end
     local id = tonumber(msg:match("|Hitem:(%d+)"))
     if not id then return end
@@ -186,7 +188,8 @@ end
 ---------------------------------------------------------------------------
 -- Reading: entries { t = minutes, k = kind, a, b, c } in time order
 ---------------------------------------------------------------------------
-local function Entries(key)
+-- The day's entries in time order
+function Dy.Day(key)
     local out = {}
     for _, line in ipairs(Store().d[key] or {}) do
         local f = Split(line)
@@ -199,9 +202,6 @@ local function Entries(key)
     end)
     return out
 end
-
--- The day's entries in time order
-function Dy.Day(key) return Entries(key) end
 
 -- The days with entries, the newest first
 function Dy.Days()

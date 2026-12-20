@@ -209,6 +209,7 @@ function GetCVar() return "1" end
 function GetCVarBool() return false end
 function SetCVar() end
 function GetLocale() return "enUS" end
+LOOT_ITEM_SELF, LOOT_ITEM_PUSHED_SELF, LOOT_ITEM_CREATED_SELF = "You receive loot: %s.", "You receive item: %s.", "You create: %s."
 function GetRealmName() return "Realm" end
 CONTAINER_SLOTS = "%d Slot %s"
 function UnitName() return "Player", "Realm" end
@@ -5336,6 +5337,7 @@ local CHECKS = {
             end
             local codes = { auction = true, ahsale = true, ahcut = true, ahexpired = true }
             local from, to = F.Range(false, now)
+            assert(next(L.Entries(from, to, { srcs = codes })) and L.Entries(from, to, { srcs = codes })[1].seq == nil, "no seq on entries")
             local all = F.Bookings(false, true, "auction", "all", now)
             assert(Amounts(all) == Amounts(L.Entries(from, to, { srcs = codes })), "bookings: " .. Amounts(all))
             assert(#all == 5 and Amounts(all):find("ahsale=1000d", 1, true) and Amounts(all):find("ahcut=-50d", 1, true),

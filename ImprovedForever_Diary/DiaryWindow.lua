@@ -102,10 +102,8 @@ local function DateText(key)
 end
 
 local function ItemText(e)
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local link = select(2, get(tonumber(e.a)))
     local count = tonumber(e.b) or 1
-    return (link or ("Item " .. e.a)) .. (count > 1 and (" x" .. count) or "")
+    return IF.ItemLinkByID(tonumber(e.a)) .. (count > 1 and (" x" .. count) or "")
 end
 
 local function EntryText(e)
@@ -273,7 +271,7 @@ IF.Binds.Watch({ name = "diary window", key = Dy.Key, when = IF.Binds.WorldWatch
 local Binds = IF.Binds
 Binds.Add({
     id = "diary", label = "Diary", group = "Other",
-    icon = IF.TEX .. "ic_mod_journal", context = "world", order = 38,
+    icon = IF.TEX .. "ic_mod_journal", context = "world", order = 39,
     desc = "Opens / closes the Diary window",
     tip = "Opens / closes the Diary window: your days with their levels, quests, places, deaths and rare loot."
         .. " Watched only: the buttons keep their own actions too.",

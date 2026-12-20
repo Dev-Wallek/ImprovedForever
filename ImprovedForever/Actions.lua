@@ -46,6 +46,12 @@ function IF.ItemNameByID(id)
     return getName and getName(id)
 end
 
+-- The item's link, "Item <id>" while the client has not loaded it
+function IF.ItemLinkByID(id)
+    local _, link = (C_Item and C_Item.GetItemInfo or GetItemInfo)(id)
+    return link or ("Item " .. id)
+end
+
 function IF.ItemIconByID(id)
     local getIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
     return getIcon and getIcon(id)

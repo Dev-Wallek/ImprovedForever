@@ -147,6 +147,7 @@ function L.Entries(from, to, filter)
         if a.t ~= b.t then return a.t > b.t end
         return a.seq > b.seq
     end)
+    for _, e in ipairs(out) do e.seq = nil end
     return out
 end
 
