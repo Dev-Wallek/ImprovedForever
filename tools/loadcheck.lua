@@ -484,6 +484,80 @@ local function Up(fn, want, depth)
     end
 end
 
+-- The ledger's sources (S-230) driven as the game would: a purse that moves (Move fires PLAYER_MONEY),
+-- events, the sources' hooks, and the bookings read back as "src;amount;item;qty".
+-- body(r): r.Move(copper), r.Fire(event, ...), r.Hook(name, ...), r.Flat(), r.Drain(), r.set = stubbed API values
+local function LedgerRig(body)
+    local IF = rawget(_G, "ImprovedForever")
+    if not (IF and IF.Ledger and IF.Ledger.Sources) then return end
+    local L = IF.Ledger
+    local saved = {}
+    local function Set(t, k, v)
+        saved[#saved + 1] = { t, k, rawget(t, k) }
+        rawset(t, k, v)
+    end
+    local wasLedger, wasChars, wasAfter = IF.db.ledger, IF.db.charSkills, C_Timer.After
+    local r = { money = 10000, now = 5000, me = "Player", npc = nil, letters = {}, zone = 12, cost = {} }
+    local ok, e = pcall(function()
+        local onEvent, frame
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnEvent
+            if f.__events.PLAYER_MONEY and fn and Up(fn, "EVENTS", 0) then onEvent, frame = fn, f end
+        end
+        assert(onEvent, "the sources listen to PLAYER_MONEY")
+        IF.db.ledger = nil
+        IF.db.charSkills = { ["Realm-Player"] = {}, ["Realm-Alt"] = {} }
+        C_Timer.After = function() end
+        Set(_G, "GetMoney", function() return r.money end)
+        Set(_G, "GetTime", function() return r.now end)
+        Set(_G, "time", function(t) if t then return os.time(t) end return 1700000000 end)
+        Set(_G, "UnitName", function(u) if u == "NPC" then return r.npc end return r.me, "Realm" end)
+        Set(_G, "ERR_TRADE_COMPLETE", "Trade complete.")
+        Set(_G, "InRepairMode", function() return r.repairMode end)
+        Set(_G, "GetRepairAllCost", function() return r.repairCost or 0 end)
+        Set(_G, "TaxiNodeCost", function() return r.taxiCost or 0 end)
+        Set(_G, "GetBuybackItemInfo", function() return "n", "i", r.buybackPrice, r.buybackQty end)
+        Set(_G, "GetBuybackItemLink", function() return "|Hitem:25:0|h[x]|h" end)
+        Set(_G, "GetMerchantItemID", function() return r.merchantItem end)
+        Set(_G, "GetInboxHeaderInfo", function(i)
+            local l = r.letters[i] or {}
+            return nil, nil, l.sender, nil, l.money or 0, l.cod or 0
+        end)
+        Set(_G, "GetInboxInvoiceInfo", function(i) return (r.letters[i] or {}).invoice end)
+        Set(_G, "GetInboxItem", function() return "n", 99, "t", 2 end)
+        Set(_G, "GetInboxItemLink", function() return "|Hitem:99:0|h[x]|h" end)
+        Set(_G, "GetSendMailPrice", function() return r.postage or 0 end)
+        Set(_G, "GetSendMailMoney", function() return r.gold or 0 end)
+        Set(_G, "GetPlayerTradeMoney", function() return r.tradeMine or 0 end)
+        Set(_G, "GetTargetTradeMoney", function() return r.tradeTheirs or 0 end)
+        Set(C_Container, "GetContainerItemInfo", function() return r.bagItem end)
+        Set(C_Item, "GetItemInfo", function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, r.sellPrice end)
+        Set(C_Map, "GetBestMapForUnit", function() return r.zone end)
+        Set(C_BarberShop, "GetCurrentCost", function() return r.barberCost end)
+        function r.Fire(event, ...) onEvent(frame, event, ...) end
+        function r.Move(money) r.money = money; r.Fire("PLAYER_MONEY") end
+        function r.Hook(name, ...) IF.Ledger.Sources.hooks[name](...) end
+        function r.Drain() r.now = r.now + 100 end
+        function r.Flat()
+            local out = {}
+            for _, s in ipairs(IF.db.ledger and IF.db.ledger.e or {}) do out[#out + 1] = s:match("^%d+;%d+;(.*)$") end
+            return table.concat(out, " ")
+        end
+        function r.Clear() IF.db.ledger = nil; L.Reconcile() end
+        -- (the purse starts known; hints of earlier checks are long gone)
+        r.Move(r.money)
+        r.Drain()
+        r.Clear()
+        body(r)
+        for _, ev in ipairs({ "MERCHANT_CLOSED", "TRAINER_CLOSED", "TAXIMAP_CLOSED", "AUCTION_HOUSE_CLOSED", "MAIL_CLOSED" }) do
+            r.Fire(ev)
+        end
+    end)
+    for i = #saved, 1, -1 do rawset(saved[i][1], saved[i][2], saved[i][3]) end
+    IF.db.ledger, IF.db.charSkills, C_Timer.After = wasLedger, wasChars, wasAfter
+    if not ok then error(e, 0) end
+end
+
 -- The NPC dialog's Tick (Immersion)
 local function DialogTick()
     for _, f in ipairs(frames) do
@@ -5792,6 +5866,141 @@ local CHECKS = {
         C_Timer.After = wasAfter
         IF.db.ledger = wasLedger
         if not ok then error(e, 0) end
+    end },
+    -- (S-230: loot, quest and vendor money is booked under its source with item and quantity)
+    { name = "ledger sources: loot, quest, vendor", fn = function()
+        LedgerRig(function(r)
+            local function Is(want) local got = r.Flat(); assert(got == want, "want '" .. want .. "' got '" .. got .. "'"); r.Clear(); r.Drain() end
+            r.Move(10030); r.Fire("CHAT_MSG_MONEY")
+            Is("coin;30;12;")
+            r.zone = 13
+            r.Fire("CHAT_MSG_MONEY"); r.Move(10050)
+            Is("coin;20;13;")
+            r.Fire("QUEST_TURNED_IN", 1, 100, 500); r.Move(10550)
+            Is("quest;500;;")
+            r.Fire("MERCHANT_SHOW")
+            r.bagItem, r.sellPrice = { itemID = 25, stackCount = 3 }, 7
+            r.Hook("UseContainerItem", 0, 1); r.Move(10571)
+            Is("sell;21;25;3")
+            r.Move(10580)
+            Is("sell;9;;")
+            r.buybackPrice, r.buybackQty = 40, 2
+            r.Hook("BuybackItem", 1); r.Move(10540)
+            Is("sell;-40;25;-2")
+            r.merchantItem = 77
+            r.Hook("BuyMerchantItem", 3, 2); r.Move(10525)
+            Is("buy;-15;77;2")
+            r.repairCost = 60
+            r.Hook("RepairAllItems", false); r.Move(10465)
+            Is("repair;-60;;")
+            -- (paid by the guild bank: no hint left over to call a later purchase a repair)
+            r.Hook("RepairAllItems", true); r.Move(10405)
+            Is("buy;-60;;")
+            r.repairMode = true
+            r.Move(10380)
+            Is("repair;-25;;")
+        end)
+    end },
+    -- (S-230: training, flight, auction window, guild bank and barber)
+    { name = "ledger sources: services", fn = function()
+        LedgerRig(function(r)
+            local function Is(want) local got = r.Flat(); assert(got == want, "want '" .. want .. "' got '" .. got .. "'"); r.Clear(); r.Drain() end
+            r.Fire("TRAINER_SHOW"); r.Move(9900)
+            Is("training;-100;;")
+            r.Fire("TRAINER_CLOSED")
+            r.taxiCost = 44
+            r.Hook("TakeTaxiNode", 2); r.Move(9856)
+            Is("flight;-44;;")
+            -- (the money first, the call after it)
+            r.Move(9812); r.Hook("TakeTaxiNode", 2)
+            Is("flight;-44;;")
+            r.Fire("TAXIMAP_OPENED"); r.Move(9768)
+            Is("flight;-44;;")
+            r.Fire("TAXIMAP_CLOSED")
+            r.Fire("AUCTION_HOUSE_SHOW"); r.Move(10068)
+            Is("auction;300;;")
+            r.Fire("AUCTION_HOUSE_CLOSED")
+            r.Hook("DepositGuildBankMoney", 500); r.Move(9568)
+            Is("guildbank;-500;;")
+            r.Hook("WithdrawGuildBankMoney", 200); r.Move(9768)
+            Is("guildbank;200;;")
+            r.barberCost = 150
+            r.Hook("ApplyCustomizationChoices"); r.Move(9618)
+            Is("barber;-150;;")
+        end)
+    end },
+    -- (S-230: letters, cash on delivery, sent letters and trades; money between our own characters is transfer)
+    { name = "ledger sources: mail and trade", fn = function()
+        LedgerRig(function(r)
+            local function Is(want) local got = r.Flat(); assert(got == want, "want '" .. want .. "' got '" .. got .. "'"); r.Clear(); r.Drain() end
+            r.letters = { { sender = "Bob", money = 80 }, { sender = "Alt", money = 90 }, { sender = "Alt-Realm", money = 5 },
+                { sender = "Bob", money = 300, invoice = "seller" }, { sender = "Bob", cod = 55 } }
+            r.Hook("TakeInboxMoney", 1); r.Move(10080)
+            Is("mail;80;;")
+            r.Hook("TakeInboxMoney", 2); r.Move(10170)
+            Is("transfer;90;;")
+            r.Hook("AutoLootMailItem", 3); r.Move(10175)
+            Is("transfer;5;;")
+            r.Hook("TakeInboxMoney", 4); r.Move(10475)
+            Is("auction;300;;")
+            r.Hook("TakeInboxItem", 5, 1); r.Move(10420)
+            Is("mail;-55;99;2")
+            r.postage, r.gold = 30, 200
+            r.Hook("SendMail", "Bob"); r.Move(10190)
+            Is("mail;-30;; mail;-200;;")
+            r.Hook("SendMail", "Alt"); r.Move(9960)
+            Is("mail;-30;; transfer;-200;;")
+            r.npc, r.tradeMine = "Bob", 100
+            r.Fire("TRADE_SHOW"); r.Fire("TRADE_ACCEPT_UPDATE"); r.Fire("UI_INFO_MESSAGE", 1, "Trade complete."); r.Move(9860)
+            Is("trade;-100;;")
+            r.npc, r.tradeMine, r.tradeTheirs = "Alt", 0, 250
+            r.Fire("TRADE_SHOW"); r.Fire("TRADE_ACCEPT_UPDATE"); r.Fire("UI_INFO_MESSAGE", 1, "Trade complete."); r.Move(10110)
+            Is("transfer;250;;")
+        end)
+    end },
+    -- (S-230: a hint fits only its sign, amount and age; a claim only within 3 s; the rest is unknown; own transfers cancel)
+    { name = "ledger sources: matching", fn = function()
+        LedgerRig(function(r)
+            local L = rawget(_G, "ImprovedForever").Ledger
+            local function Is(want) local got = r.Flat(); assert(got == want, "want '" .. want .. "' got '" .. got .. "'"); r.Clear(); r.Drain() end
+            -- (sign: a purchase hint, a gain)
+            r.merchantItem = 77
+            r.Hook("BuyMerchantItem", 3, 1); r.Move(10040)
+            Is("")
+            r.Hook("BuyMerchantItem", 3, 1); r.Move(10000)
+            Is("buy;-40;77;1")
+            -- (amount: a repair of 60 is not one of 50)
+            r.repairCost = 60
+            r.Hook("RepairAllItems", false); r.Move(9950)
+            Is("")
+            r.Hook("RepairAllItems", false); r.Move(9890)
+            Is("repair;-60;;")
+            -- (age)
+            r.Hook("BuyMerchantItem", 3, 1); r.now = r.now + 6; r.Move(9880)
+            Is("")
+            -- (a claim after 3 s books nothing)
+            r.Move(9920); r.now = r.now + 4; r.Fire("CHAT_MSG_MONEY")
+            assert(r.Flat() == "", "a late claim booked " .. r.Flat())
+            r.Drain()
+            -- (nothing explains it: the reconcile books it as unknown)
+            r.Clear(); r.Drain()
+            r.Move(9977)
+            assert(r.Flat() == "", "an unexplained movement was booked by the sources: " .. r.Flat())
+            L.Reconcile()
+            Is("unknown;57;;")
+            -- (money between two of our characters sums to 0)
+            r.Clear()
+            r.letters = { { sender = "Player", money = 200 } }
+            r.postage, r.gold = 0, 200
+            r.Hook("SendMail", "Alt"); r.Move(9777)
+            r.me = "Alt"
+            r.Hook("TakeInboxMoney", 1); r.Move(9977)
+            local sum = L.Sum(0, 2000000000, { src = "transfer" })
+            assert(sum.all and sum.all.amount == 0, "transfers over both characters: " .. (sum.all and sum.all.amount or "none"))
+            local by = L.Sum(0, 2000000000, { src = "transfer" }, "char")
+            assert(by["Realm-Player"].amount == -200 and by["Realm-Alt"].amount == 200, "transfer per character")
+            r.me = "Player"
+        end)
     end },
     -- (S-191: a secret cooldown in combat never reaches SetCooldown; a spell's goes through its duration object)
     { name = "wheel: secret cooldowns", fn = function()
