@@ -1779,10 +1779,22 @@ local CHECKS = {
         -- (a first scan: the 1c listings a bargain against now, without a usual price)
         local prices = A.Store()
         prices.image = { at = 1, owners = {}, items = {
-            [-8] = "0,1,1,1,3;0,1,1,1,3;0,2,1,18000,3;0,5,1,50000,3;0,5,1,50000,3" } }
+            [-8] = "0,1,1,1,3;0,1,1,1,3;0,5,1,50000,3;0,2,1,18000,3;0,5,1,50000,3" } }
         local b = A.Bargains()
         prices.image = nil
         assert(#b == 1 and b[1].against == "now" and b[1].minPrice == 1 and b[1].totalQuantity == 2, "a bargain now")
+        -- (the listings after it, the cheapest first, beside it in the list)
+        local after = {}
+        for _, l in ipairs(b[1].after) do after[#after + 1] = l[1] .. "x" .. l[2] end
+        assert(table.concat(after, " ") == "9000x2 10000x5 10000x5", "after the bargain: " .. table.concat(after, " "))
+        -- (its ladder: bars left to right by price, heights by count against the axis' top, the line at the reference)
+        local BY = rawget(_G, "ImprovedForever").AuctionBuy
+        if BY and BY.Ladder then
+            local l = BY.Ladder(b[1].under, b[1].after, 10000)
+            assert(l.top == 5 and #l.bars == 5, "ladder: top " .. l.top .. ", bars " .. #l.bars)
+            assert(l.bars[2].good and not l.bars[3].good and l.bars[4].h == 26 and l.bars[3].h == 10 and l.bars[1].h == 5, "bar heights by count")
+            assert(l.bars[1].x < l.bars[3].x and l.bars[3].x < l.bars[4].x and l.bars[4].x == l.ref and l.ref <= 160, "x by price, the line at the reference")
+        end
         prices.image = { at = 1, owners = {}, items = {
             [-8] = "0,1,1,1,3;0,1,1,1,3;0,2,1,18000,3;0,5,1,50000,3;0,5,1,50000,3" } }
         local against = A.BargainAgainst(-8, 9000)
@@ -2913,6 +2925,14 @@ local CHECKS = {
                 says(A.Money(270), 5, 1000)
                 says("Buy 4", "all", 220)
                 says("Not enough money", "all", 49)
+                -- (under a vendor's pay: no ladder; a bargain: its ladder before the button, the name making room)
+                local r = BY.listRows[1]
+                assert(not r.ladder:IsShown(), "a vendor deal has no ladder")
+                local inset = r.inset
+                BY.results[1].sell, BY.results[1].ref, BY.results[1].against = nil, 100, "usual"
+                BY.results[1].after = { { 90, 2 }, { 110, 9 } }
+                says("Buy 7", "all", 1000)
+                assert(r.ladder:IsShown() and r.inset > inset and r.ladder.top:GetText() == 9, "a bargain's ladder")
             end)
             s.dealAmount = amount
             rawset(_G, "GetMoney", money)

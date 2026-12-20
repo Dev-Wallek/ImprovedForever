@@ -65,6 +65,10 @@ local DEAL_AFTER = 0.1             -- in a deal list, on a row: looked up (anoth
 local DEAL_UP = 38
 local DEAL_ROWS = math.floor((CONTENT_H + DEAL_UP) / LIST_H)
 local DEAL_BUY_W = 190             -- a row's buy button
+-- A bargain's price ladder: the count's axis, the bars' room, their height, the cheap listings shown
+local LADDER_AXIS, LADDER_PLOT, LADDER_H, LADDER_UNDER = 22, 160, 26, 6
+local LADDER_W = LADDER_AXIS + LADDER_PLOT + 6
+local LADDER_BARS = LADDER_UNDER + 5
 local DEALS = { "all", 1, 5, 20, "own" }
 local SIDE_ROWS = 16
 local STICK_ON, STICK_OFF = 0.6, 0.3
@@ -545,8 +549,9 @@ function BY.SlotArt(f)
 end
 
 -- A deal's row: a button at its right says what a press buys, the gain
--- under the price (the press is the whole row's). row:SetBuy(text, price,
--- off, gain) (nil: none)
+-- under the price (the press is the whole row's), a bargain's price ladder
+-- before the button. row:SetBuy(text, off, gain, ladder) (text nil: none;
+-- ladder { under, after, ref, against } or nil)
 local function DealRow(r)
     r.buy = K.NewFrame("Frame", nil, r)
     r.buy:SetPoint("RIGHT", -8, 0)
@@ -557,10 +562,17 @@ local function DealRow(r)
     r.buy.text:SetPoint("CENTER")
     r.gainText = K.ChatText(r, 11, KC.cream2)
     r.gainText:SetPoint("TOPRIGHT", r.price, "BOTTOMRIGHT", 0, -4)
-    function r:SetBuy(text, off, gain)
+    function r:SetBuy(text, off, gain, ladder)
         self.buy:SetShown(text ~= nil)
         self.gainText:SetShown(text ~= nil)
         self.inset = text and DEAL_BUY_W + 8 or 0
+        self.ladder:SetShown(text ~= nil and ladder ~= nil)
+        if text and ladder then
+            self.ladder:ClearAllPoints()
+            self.ladder:SetPoint("RIGHT", self.buy, "LEFT", -8, 0)
+            self.ladder:Set(ladder[1], ladder[2], ladder[3], ladder[4])
+            self.inset = self.inset + LADDER_W + 8
+        end
         self.price:SetPoint("TOPRIGHT", -12 - self.inset, -7)
         if not text then return end
         self.buy.text:SetText(text)
@@ -573,6 +585,84 @@ local function DealRow(r)
     end
 end
 
+-- A bargain's price ladder: its cheap listings and the ones after them as bars
+-- (left to right by price from 0, height by count), a line at the price they
+-- are measured against, the count's axis on the left
+
+-- The layout: { top (the highest count), ref (x of the line), bars = { { x, h, good } } }
+function BY.Ladder(under, after, ref)
+    local points = {}
+    for i = 1, math.min(#under, LADDER_UNDER) do points[#points + 1] = { under[i][1], under[i][2], true } end
+    for _, l in ipairs(after or {}) do points[#points + 1] = { l[1], l[2], false } end
+    local hi, top = ref or 0, 1
+    for _, p in ipairs(points) do hi, top = math.max(hi, p[1]), math.max(top, p[2]) end
+    hi = hi * 1.08
+    local bars = {}
+    for _, p in ipairs(points) do
+        bars[#bars + 1] = { x = math.floor(p[1] / hi * LADDER_PLOT + 0.5), h = math.max(2, math.floor(p[2] / top * LADDER_H + 0.5)), good = p[3] }
+    end
+    return { top = top, ref = ref and math.floor(ref / hi * LADDER_PLOT + 0.5), bars = bars }
+end
+
+local function LadderFrame(r)
+    local f = K.NewFrame("Frame", nil, r)
+    f:SetSize(LADDER_W, LADDER_H + 12)
+    f:EnableMouse(false)
+    local function Line(x, y, w, h, red, green, blue, a)
+        local t = f:CreateTexture(nil, "ARTWORK")
+        t:SetColorTexture(red, green, blue, a)
+        t:SetPoint("BOTTOMLEFT", x, y)
+        t:SetSize(w, h)
+        return t
+    end
+    -- (the axes, the count's labels at the top and the middle with a faint guide)
+    Line(LADDER_AXIS, 10, 1, LADDER_H, 0.35, 0.29, 0.17, 1)
+    Line(LADDER_AXIS, 10, LADDER_PLOT, 1, 0.35, 0.29, 0.17, 1)
+    f.guide = Line(LADDER_AXIS, 10 + LADDER_H / 2, LADDER_PLOT, 1, 0.35, 0.29, 0.17, 0.4)
+    f.top = K.ChatText(f, 9, KC.help)
+    f.top:SetPoint("RIGHT", f, "BOTTOMLEFT", LADDER_AXIS - 3, 10 + LADDER_H)
+    f.mid = K.ChatText(f, 9, KC.help)
+    f.mid:SetPoint("RIGHT", f, "BOTTOMLEFT", LADDER_AXIS - 3, 10 + LADDER_H / 2)
+    f.bars = {}
+    for i = 1, LADDER_BARS do f.bars[i] = Line(0, 11, 5, 2, 1, 1, 1, 1) end
+    -- (the line they are measured against, dashed, its name under it)
+    f.dashes = {}
+    for i = 1, 6 do
+        f.dashes[i] = Line(0, 10 + (i - 1) * LADDER_H / 6, 1, LADDER_H / 12, 1, 0.82, 0, 0.9)
+        f.dashes[i].y = 10 + (i - 1) * LADDER_H / 6
+    end
+    f.refName = K.ChatText(f, 9, KC.help)
+    function f:Set(under, after, ref, against)
+        local l = BY.Ladder(under, after, ref)
+        self.top:SetText(l.top)
+        local mid = math.floor(l.top / 2 + 0.5)
+        self.mid:SetText(mid > 0 and mid < l.top and mid or "")
+        self.guide:SetShown(mid > 0 and mid < l.top)
+        for i, t in ipairs(self.bars) do
+            local b = l.bars[i]
+            t:SetShown(b ~= nil)
+            if b then
+                t:SetPoint("BOTTOMLEFT", LADDER_AXIS + b.x - 2, 11)
+                t:SetHeight(b.h)
+                if b.good then t:SetColorTexture(0.44, 0.86, 0.44, 1) else t:SetColorTexture(0.54, 0.49, 0.38, 1) end
+            end
+        end
+        for _, t in ipairs(self.dashes) do
+            t:SetShown(l.ref ~= nil)
+            if l.ref then t:SetPoint("BOTTOMLEFT", LADDER_AXIS + l.ref, t.y) end
+        end
+        self.refName:SetShown(l.ref ~= nil)
+        if l.ref then
+            self.refName:ClearAllPoints()
+            self.refName:SetPoint("TOP", self, "BOTTOMLEFT", LADDER_AXIS + l.ref, 10)
+            self.refName:SetText(against or "")
+        end
+        self:Show()
+    end
+    f:Hide()
+    return f
+end
+
 -- The browse list's rows, under the line of the filters in use
 local listTop = K.NewFrame("Frame", nil, content)
 listTop:SetSize(SIDE_LIST_W, 1)
@@ -580,6 +670,7 @@ local listRows = {}
 BY.listRows = listRows
 for i = 1, DEAL_ROWS do
     local r = ItemRow(content, SIDE_LIST_W, LIST_H - 4, NAME_ROOM)
+    r.ladder = LadderFrame(r)
     DealRow(r)
     r:SetPoint("TOPLEFT", listTop, "TOPLEFT", 0, -(i - 1) * LIST_H)
     r:SetScript("OnClick", function(self)
@@ -1826,7 +1917,8 @@ local function RenderResults()
                 f:SetBuy(busy and "Buying..." or units == 0 and "Not enough money"
                     or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost), units == 0,
                     units > 0 and (result.sell and "|cff5fd35f+" or "|cff5fd35fsaves ")
-                        .. A.Money(math.floor((result.sell or result.ref) * units - cost)) .. "|r")
+                        .. A.Money(math.floor((result.sell or result.ref) * units - cost)) .. "|r",
+                    not result.sell and { result.under, result.after, result.ref, result.against } or nil)
                 local dearest = result.under[#result.under][1]
                 priceText = result.totalQuantity .. (dearest > price and " from " or " × ") .. priceText
             else

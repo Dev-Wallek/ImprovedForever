@@ -922,6 +922,7 @@ end
 -- setting's shares. nil: none.
 -- (BARGAIN_KEEP: the smallest share Bargains at offers, AuctionEditor.lua)
 local BARGAIN_DAYS, BARGAIN_KEEP = 3, 0.2
+local BARGAIN_NEXT = 5          -- the listings after a bargain the Bargains list shows beside it
 A.BARGAIN_DAYS = BARGAIN_DAYS
 local TREND_FIT_DAYS = 5
 
@@ -1099,8 +1100,16 @@ function A.Bargains()
         end
         if units > 0 then
             local stack = select(8, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID))
+            -- (the listings after the bargains, the cheapest first: real bargain or the others' nonsense?)
+            local dearest, after = under[#under][1], {}
+            for _, l in ipairs(Listings(itemID) or {}) do
+                if l[1] > dearest then after[#after + 1] = { math.ceil(l[1]), l[2] } end
+            end
+            table.sort(after, function(a, b) return a[1] < b[1] end)
+            for i = #after, BARGAIN_NEXT + 1, -1 do after[i] = nil end
             list[#list + 1] = { itemKey = AH.MakeItemKey(itemID), totalQuantity = units, minPrice = lowest,
-                saving = math.floor(saving), ref = ref, against = against, under = under, stacks = (stack or 1) > 1 }
+                saving = math.floor(saving), ref = ref, against = against, under = under, after = after,
+                stacks = (stack or 1) > 1 }
         end
     end
     table.sort(list, function(a, b) return a.saving > b.saving end)
