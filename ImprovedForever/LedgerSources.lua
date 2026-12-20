@@ -243,23 +243,25 @@ local function Get(id)
     local c, house, item, qty, unit, deposit, ends, sold = (s or ""):match("^(%d+);([^;]*);(%d*);(%d+);(%d+);(%d+);(%d+);?(%d*)$")
     if c then
         return { c = tonumber(c), house = house, item = tonumber(item), qty = tonumber(qty), unit = tonumber(unit),
-            deposit = tonumber(deposit), ends = tonumber(ends), sold = sold == "1" }
+            deposit = tonumber(deposit), ends = tonumber(ends), state = tonumber(sold) }
     end
 end
 
 local function Put(id, e)
-    L.Auctions()[id] = table.concat({ e.c, e.house, e.item or "", e.qty, e.unit, e.deposit, e.ends, e.sold and 1 or "" }, ";")
+    L.Auctions()[id] = table.concat({ e.c, e.house, e.item or "", e.qty, e.unit, e.deposit, e.ends, e.state or "" }, ";")
 end
 
--- The open auction of this character that `count` of `name` at `bid` belongs to: the one at that price, else the oldest that fits
-local function Match(name, count, bid)
+-- An auction's state: nil open, 1 sold (its letter books it), 2 gone after its end (sold or expired: the mailbox tells).
+-- The open auction of this character that `count` of `name` at `bid` belongs to: the one at that price, else the oldest that fits.
+-- `claimed` holds ids already taken by another letter of the same pass.
+local function Match(name, count, bid, claimed)
     if not name then return end
     local me, ids, first = L.Me(), {}, nil
     for id in pairs(L.Auctions()) do ids[#ids + 1] = id end
     table.sort(ids)
     for _, id in ipairs(ids) do
         local e = Get(id)
-        if e and e.c == me and e.item and C_Item.GetItemNameByID(e.item) == name and (not count or count <= e.qty) then
+        if e and e.c == me and not (claimed and claimed[id]) and e.item and C_Item.GetItemNameByID(e.item) == name and (not count or count <= e.qty) then
             if bid and e.unit * (count or e.qty) == bid then return id, e end
             first = first or id
         end
@@ -279,7 +281,11 @@ local function Sale(money, inv)
     end
     if e then
         e.qty = e.qty - (count or e.qty)
-        if e.qty > 0 then Put(id, e) else L.Auctions()[id] = nil end
+        if e.qty > 0 then
+            -- (the rest is open again; one that already lapsed stays lapsed)
+            if e.state == 1 then e.state = nil end
+            Put(id, e)
+        else L.Auctions()[id] = nil end
     end
     Offer({ sign = 1, amount = money, parts = parts })
 end
@@ -384,31 +390,38 @@ On("OWNED_AUCTIONS_UPDATED", function()
             L.Auctions()[id] = nil
         elseif e.c == me then
             if listed[id] ~= nil then
-                if listed[id] and not e.sold then e.sold = true; Put(id, e) end
-            elseif cancelCost[id] == nil then
-                if now >= e.ends and not e.sold then
-                    L.Auctions()[id] = nil
-                    L.Book("ahexpired", 0, e.item, e.qty, e.house)
-                elseif not e.sold then
-                    e.sold = true
-                    Put(id, e)
-                end
+                if listed[id] and e.state ~= 1 then e.state = 1; Put(id, e) end
+            elseif cancelCost[id] == nil and e.state ~= 1 then
+                -- (a sale nobody saw looks like an expiry: the mailbox decides, see MAIL_INBOX_UPDATE)
+                local state = now >= e.ends and 2 or 1
+                if e.state ~= state then e.state = state; Put(id, e) end
             end
         end
     end
 end)
 
--- A seller's letter in the inbox: that auction is sold, whatever the owned list says later
+-- A seller's letter in the inbox: that auction is sold, whatever the owned list says later.
+-- With the mailbox open, a lapsed auction without such a letter has expired.
 On("MAIL_INBOX_UPDATE", function()
+    local claimed = {}
     for i = 1, (GetInboxNumItems and GetInboxInvoiceInfo and GetInboxNumItems() or 0) do
         local inv = { GetInboxInvoiceInfo(i) }
         local money = Num(select(5, GetInboxHeaderInfo(i))) or 0
         if inv[1] == "seller_temp_invoice" or (inv[1] == "seller" and money > 0) then
-            local id, e = Match(inv[2], Num(inv[11]), Num(inv[4]))
-            if e and not e.sold then
-                e.sold = true
-                Put(id, e)
+            local id, e = Match(inv[2], Num(inv[11]), Num(inv[4]), claimed)
+            if e then
+                claimed[id] = true
+                if e.state ~= 1 then e.state = 1; Put(id, e) end
             end
+        end
+    end
+    if not open.mail then return end
+    local me = L.Me()
+    for id in pairs(L.Auctions()) do
+        local e = Get(id)
+        if e and e.c == me and e.state == 2 then
+            L.Auctions()[id] = nil
+            L.Book("ahexpired", 0, e.item, e.qty, e.house)
         end
     end
 end)
