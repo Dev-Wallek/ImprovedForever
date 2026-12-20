@@ -260,32 +260,7 @@ end
 -- they read in any language ("%s dies, you gain %d experience.")
 ---------------------------------------------------------------------------
 
--- open: the start only (a message that may go on: rested bonus...)
-local function Pattern(fmt, open)
-    if type(fmt) ~= "string" then return nil end
-    local p = fmt:gsub("%%%d?%$?([sd])", "\001%1")
-    p = p:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
-    p = p:gsub("\001s", "(.-)"):gsub("\001d", "(%%d+)")
-    if open then return "^" .. p:gsub("%%%.$", "") end
-    return "^" .. p .. "$"
-end
-
-local function Patterns(open, ...)
-    local out = {}
-    for i = 1, select("#", ...) do
-        local p = Pattern(select(i, ...), open)
-        if p then out[#out + 1] = p end
-    end
-    return out
-end
-
-local function Match(msg, patterns)
-    if type(msg) ~= "string" or Secret(msg) then return nil end
-    for _, p in ipairs(patterns) do
-        local a, b = msg:match(p)
-        if a then return a, b end
-    end
-end
+local Pattern, Patterns, Match = IF.ChatPattern, IF.ChatPatterns, IF.ChatMatch
 
 local P = {}
 local function BuildPatterns()

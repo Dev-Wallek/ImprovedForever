@@ -5434,6 +5434,100 @@ local CHECKS = {
         time, UnitName, IF.db.ledger, _G.GetMoneyString = wasTime, wasName, wasLedger, wasMoney
         if not ok then error(e, 0) end
     end },
+    -- (S-235: five kinds of event, in time order from either store; rare loot only, and only the player's own)
+    { name = "diary: a day shows level, quest, zone, death and blue loot in time order; the journal's day the same", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Diary) then return end
+        local Dy = IF.Diary
+        local was = { IF.charDB.diary, IF.charDB.journal, rawget(_G, "C_DateAndTime"), rawget(_G, "GetRealZoneText"),
+            C_Item.GetItemQualityByID, rawget(_G, "LOOT_ITEM_SELF"), rawget(_G, "LOOT_ITEM_PUSHED_SELF"),
+            rawget(_G, "LOOT_ITEM_CREATED_SELF") }
+        local ok, e = pcall(function()
+            IF.charDB.diary, IF.charDB.journal = nil, nil
+            local at = 0
+            _G.C_DateAndTime = { GetCurrentCalendarTime = function()
+                return { year = 2026, month = 6, day = 10, monthDay = 10, hour = math.floor(at / 60), minute = at % 60 }
+            end }
+            _G.GetRealZoneText = function() return "Westfall" end
+            local quality = { [101] = 3, [102] = 2, [103] = 0 }
+            C_Item.GetItemQualityByID = function(id) return quality[id] end
+            _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_CREATED_SELF =
+                "You receive loot: %s.", "You receive item: %s.", "You create: %s."
+            local function Link(id) return ("|cnIQ3:|Hitem:%d::::::::|h[Item %d]|h|r"):format(id, id) end
+            local function Fire(minutes, event, ...) at = minutes; Dy.Handle(event, ...) end
+            -- (out of time order on purpose; the green and grey ones, another's, a made one: none of them)
+            Fire(580, "CHAT_MSG_LOOT", "You receive loot: " .. Link(101))
+            Fire(581, "CHAT_MSG_LOOT", "You receive loot: " .. Link(102))
+            Fire(582, "CHAT_MSG_LOOT", "You receive loot: " .. Link(103))
+            Fire(583, "CHAT_MSG_LOOT", "Bob receives loot: " .. Link(101))
+            Fire(584, "CHAT_MSG_LOOT", "You create: " .. Link(101))
+            Fire(550, "QUEST_TURNED_IN", 77, 100, 10)
+            Fire(540, "PLAYER_LEVEL_UP", 12)
+            Fire(570, "PLAYER_DEAD")
+            Fire(560, "ZONE_CHANGED_NEW_AREA")
+            Fire(561, "ZONE_CHANGED_NEW_AREA")
+            local function Kinds(day)
+                local out = {}
+                for _, x in ipairs(day) do out[#out + 1] = x.k end
+                return table.concat(out, ",")
+            end
+            local day = Dy.Day("2026-06-10")
+            assert(Kinds(day) == "level,quest,zone,death,loot", "the day: " .. Kinds(day))
+            assert(tonumber(day[1].a) == 12 and tonumber(day[5].a) == 101, "level and item")
+            -- (the same item again: its count grows, no new entry)
+            Fire(590, "CHAT_MSG_LOOT", "You receive loot: " .. Link(101) .. "|rx2")
+            assert(Kinds(Dy.Day("2026-06-10")) == "level,quest,zone,death,loot" and tonumber(Dy.Day("2026-06-10")[5].b) == 3,
+                "the item counted on its line")
+            -- (a day only in the journal: its green loot out, the order by time)
+            IF.charDB.journal = { v = 1, days = { ["2026-06-09"] = { events = {
+                { k = "loot", item = 101, count = 1, q = 3, rm = 580 }, { k = "loot", item = 102, count = 1, q = 2, rm = 581 },
+                { k = "quest", id = 77, name = "Q", rm = 550 }, { k = "level", level = 12, rm = 540 },
+                { k = "death", zone = "Westfall", rm = 570 }, { k = "zone", name = "Westfall", rm = 560 },
+                { k = "accept", id = 5, rm = 500 } } } } }
+            assert(Kinds(Dy.Day("2026-06-09")) == "level,quest,zone,death,loot", "the journal's day: " .. Kinds(Dy.Day("2026-06-09")))
+            local days = Dy.Days()
+            assert(#days == 2 and days[1] == "2026-06-10" and days[2] == "2026-06-09", "the days, newest first")
+        end)
+        IF.charDB.diary, IF.charDB.journal, _G.C_DateAndTime, _G.GetRealZoneText, C_Item.GetItemQualityByID,
+            _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_CREATED_SELF = unpack(was, 1, 8)
+        if not ok then error(e, 0) end
+    end },
+    -- (S-235: the longest day pages inside the frame and every line can be reached)
+    { name = "diary: the longest day pages inside the frame", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Diary) then return end
+        local Dy = IF.Diary
+        local V, layout = Dy.Window, Dy.Layout
+        local was = { IF.charDB.diary, IF.charDB.journal, rawget(_G, "C_DateAndTime") }
+        local ok, e = pcall(function()
+            IF.charDB.diary, IF.charDB.journal = nil, nil
+            _G.C_DateAndTime = { GetCurrentCalendarTime = function()
+                return { year = 2026, month = 6, day = 10, monthDay = 10, hour = 9, minute = 0 }
+            end }
+            for level = 1, 205 do Dy.Handle("PLAYER_LEVEL_UP", level) end
+            assert(#Dy.Day("2026-06-10") == 200, "a day's lines are capped: " .. #Dy.Day("2026-06-10"))
+            Dy.Open()
+            V:Render()
+            local reached = 0
+            for _ = 1, 20 do
+                for i = 1, layout.rows do
+                    local r = V.rowFrames[i]
+                    if r:IsShown() then
+                        local _, _, _, _, y = r:GetPoint(1)
+                        assert(-y == layout.rowTop(i) and -y + r:GetHeight() <= layout.panelH,
+                            ("line %d reaches %s of %s"):format(i, -y + r:GetHeight(), layout.panelH))
+                        reached = math.max(reached, r.index)
+                    end
+                end
+                V.Press("RB", true)
+            end
+            assert(reached == 200, "the last line reached: " .. reached)
+            assert(layout.rowTop(layout.rows) + layout.rowH <= layout.panelH, "the rows fit the panel")
+            Dy.Toggle()
+        end)
+        IF.charDB.diary, IF.charDB.journal, _G.C_DateAndTime = unpack(was, 1, 3)
+        if not ok then error(e, 0) end
+    end },
     { name = "journal damage: a fight counts once, in its first place", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Journal) then return end

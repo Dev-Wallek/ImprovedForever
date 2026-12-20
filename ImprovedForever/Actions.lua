@@ -131,6 +131,8 @@ local WINDOWS = {
         macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverJournalToggle" } },
     { key = "damage", label = "Damage", ours = true, desc = "Opens the Damage window", icon = IF.TEX .. "ic_mod_threat",
         macroIcon = "Interface\\Icons\\Ability_DualWield", buttons = { "ImprovedForeverDamageToggle" } },
+    { key = "diary", label = "Diary", ours = true, desc = "Opens the Diary window", icon = IF.TEX .. "ic_mod_journal",
+        macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverDiaryToggle" } },
     { key = "finances", label = "Finances", ours = true, desc = "Opens the Finances window", icon = IF.TEX .. "ic_mod_auction",
         macroIcon = "Interface\\Icons\\INV_Misc_Coin_01", buttons = { "ImprovedForeverFinancesToggle" } },
     { key = "icmenu", label = "Improved Forever panel", ours = true, desc = "Opens this settings panel", icon = IF.TEX .. "ic_addon",
