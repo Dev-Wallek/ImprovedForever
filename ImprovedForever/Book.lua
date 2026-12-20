@@ -203,16 +203,8 @@ function BK.Shorten(names, keep)
     return out
 end
 
--- 6420 -> "64 silver 20 copper" (words read better in a sentence than coins)
-function BK.Coins(copper)
-    copper = math.floor(copper or 0)
-    local parts = {}
-    local gold, silver, rest = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
-    if gold > 0 then parts[#parts + 1] = gold .. " gold" end
-    if silver > 0 then parts[#parts + 1] = silver .. " silver" end
-    if rest > 0 or #parts == 0 then parts[#parts + 1] = rest .. " copper" end
-    return table.concat(parts, " ")
-end
+-- A sum in the game's coins, as everywhere (ItemValue.lua)
+function BK.Coins(copper) return IF.ItemValue.Money(copper) end
 
 -- An item's quality and type in the page's ink: "Uncommon Cloth"
 function BK.ItemKind(id)

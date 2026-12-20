@@ -15,16 +15,7 @@ local IF = ImprovedForever
 local function Auction() return IF.Auction end
 local function AuctionBuy() return IF.AuctionBuy end
 
--- A sum of copper as gold, silver and copper coins: the Auction module's way, else the game's
--- (C_CurrencyInfo's on Forever: its GetCoinTextureString global is gone)
-local function Money(copper)
-    local A = Auction()
-    if A and A.Money then return A.Money(copper) end
-    local coins = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or _G.GetCoinTextureString
-        or _G.GetMoneyString
-    if coins then return coins(copper) end
-    return tostring(copper) .. "c"
-end
+local Money = IF.ItemValue.Money
 local LB = IF.Wiki
 local BK = IF.Book
 

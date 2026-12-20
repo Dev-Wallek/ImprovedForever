@@ -84,11 +84,6 @@ end
 -- Money
 ---------------------------------------------------------------------------
 -- 10350 -> "1 [gold] 3 [silver] 50 [copper]", with the game's coin icons
-local COINS = {
-    { 10000, "Interface\\MoneyFrame\\UI-GoldIcon" },
-    { 100, "Interface\\MoneyFrame\\UI-SilverIcon" },
-    { 1, "Interface\\MoneyFrame\\UI-CopperIcon" },
-}
 -- The auction durations' names, as the game's own Sell window shows them
 -- (this client's: 2 / 8 / 24 hours; posting takes their index)
 function A.Durations()
@@ -99,16 +94,8 @@ function A.Durations()
     }
 end
 
-function A.Money(copper)
-    copper = math.floor(copper or 0)
-    local parts = {}
-    for _, coin in ipairs(COINS) do
-        local n = math.floor(copper / coin[1])
-        copper = copper - n * coin[1]
-        if n > 0 then parts[#parts + 1] = n .. " |T" .. coin[2] .. ":0:0:2:0|t" end
-    end
-    return #parts > 0 and table.concat(parts, " ") or ("0 |T" .. COINS[3][2] .. ":0:0:2:0|t")
-end
+-- (the core's coins: ItemValue.lua)
+A.Money = IF.ItemValue.Money
 
 -- Prices in whole silver where the auction house takes no copper
 function A.Round(copper)
