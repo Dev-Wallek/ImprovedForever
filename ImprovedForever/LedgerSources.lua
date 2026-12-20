@@ -7,7 +7,7 @@
 local IF = ImprovedForever
 local L = IF.Ledger
 
--- A hint lives HINT seconds; a movement waits CLAIM seconds for one (the ledger waits longer than that)
+-- A hint lives HINT seconds; a movement waits CLAIM seconds for one (the ledger's WAIT is longer than that)
 local HINT, CLAIM = 5, 3
 
 local hints = {}
@@ -15,7 +15,6 @@ local unclaimed
 local last
 local open = {}
 local trade
-local hooks = {}
 
 -- Number the game gave, or nil for a secret or missing one
 local function Num(v)
@@ -158,13 +157,10 @@ IF.OnLogin(function() last = GetMoney() end)
 -- the server answers later, so the game's state still shows the item, letter or cost)
 ---------------------------------------------------------------------------
 local function Hook(target, name, fn)
-    hooks[name] = fn
     if type(target) == "table" and type(rawget(target, name)) == "function" then
-        hooksecurefunc(target, name, function(...) pcall(fn, ...) end)
+        hooksecurefunc(target, name, fn)
     end
 end
--- (the checks call the hooks as the game would)
-L.Sources = { hooks = hooks }
 
 local function SellPrice(id)
     local info = C_Item and C_Item.GetItemInfo or GetItemInfo

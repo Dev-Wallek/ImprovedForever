@@ -231,6 +231,11 @@ function GetInventoryItemID() return nil end
 INVSLOT_AMMO, INVSLOT_LAST_EQUIPPED = 0, 19
 function GetNumSpellTabs() return 0 end
 function GetMoney() return 0 end
+-- (the calls the ledger's sources hook, there for the hooks to attach to)
+for _, name in ipairs({ "BuybackItem", "BuyMerchantItem", "RepairAllItems", "TakeTaxiNode", "DepositGuildBankMoney",
+    "WithdrawGuildBankMoney", "TakeInboxMoney", "TakeInboxItem", "AutoLootMailItem", "SendMail" }) do
+    _G[name] = function() end
+end
 function PlaySound() end
 -- (hooks on a table's function kept, for the checks to call them as the game would, and run
 -- after a function the table has itself; a hook on a global function runs after it)
@@ -284,8 +289,9 @@ Enum = Stub()
 Settings = Stub()
 C_Timer = { After = function() end, NewTicker = function() return Stub() end, NewTimer = function() return Stub() end }
 C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerItemID = function() return nil end,
-    GetContainerItemInfo = function() return nil end, GetContainerNumFreeSlots = function() return 0, 0 end }
+    GetContainerItemInfo = function() return nil end, UseContainerItem = function() end, GetContainerNumFreeSlots = function() return 0, 0 end }
 function GetContainerNumSlots() return 0 end
+C_BarberShop = { ApplyCustomizationChoices = function() end, GetCurrentCost = function() return 0 end }
 C_QuestLog = { GetNumQuestWatches = function() return 0 end, GetNumQuestLogEntries = function() return 0, 0 end,
     GetQuestIDForQuestWatchIndex = function() return nil end, AddQuestWatch = function() end,
     GetLogIndexForQuestID = function() return nil end, GetDistanceSqToQuest = function() return nil end,
@@ -489,7 +495,7 @@ end
 -- body(r): r.Move(copper), r.Fire(event, ...), r.Hook(name, ...), r.Flat(), r.Drain(), r.set = stubbed API values
 local function LedgerRig(body)
     local IF = rawget(_G, "ImprovedForever")
-    if not (IF and IF.Ledger and IF.Ledger.Sources) then return end
+    if not (IF and IF.Ledger) then return end
     local L = IF.Ledger
     local saved = {}
     local function Set(t, k, v)
@@ -505,6 +511,9 @@ local function LedgerRig(body)
             if f.__events.PLAYER_MONEY and fn and Up(fn, "EVENTS", 0) then onEvent, frame = fn, f end
         end
         assert(onEvent, "the sources listen to PLAYER_MONEY")
+        -- (the last hook registered for a name: the Journal's own hooks come first)
+        local hooks = {}
+        for _, h in ipairs(tableHooks) do hooks[h.name] = h.fn end
         IF.db.ledger = nil
         IF.db.charSkills = { ["Realm-Player"] = {}, ["Realm-Alt"] = {} }
         C_Timer.After = function() end
@@ -537,7 +546,7 @@ local function LedgerRig(body)
         Set(C_BarberShop, "GetCurrentCost", function() return r.barberCost end)
         function r.Fire(event, ...) onEvent(frame, event, ...) end
         function r.Move(money) r.money = money; r.Fire("PLAYER_MONEY") end
-        function r.Hook(name, ...) IF.Ledger.Sources.hooks[name](...) end
+        function r.Hook(name, ...) assert(hooks[name], "the sources hook " .. name)(...) end
         function r.Drain() r.now = r.now + 100 end
         function r.Flat()
             local out = {}
@@ -5769,6 +5778,11 @@ local CHECKS = {
             assert(Snapshot() == before, "sums changed by compaction:\n" .. before .. "\n" .. Snapshot())
             L.Compact(b + 91 * DAY + DAY / 2)
             assert(Snapshot() == before, "second compaction changed sums")
+            -- (a buyback books a negative qty; compaction keeps it)
+            IF.db.ledger = nil
+            Book(b, "Anna", "sell", -40, 7, -2)
+            L.Compact(b + 91 * DAY)
+            assert(#IF.db.ledger.e == 0 and L.Sum(b - DAY, b + DAY).all.qty == -2, "compaction dropped a buyback's qty")
             -- (a sale between two coins of one day, character and zone: still one coin entry)
             IF.db.ledger = nil
             Book(b, "Cara", "coin", 3, 100)

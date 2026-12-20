@@ -57,8 +57,9 @@ local function DayStart(day)
     return time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 0 })
 end
 
--- (after the last change: a source booked a moment late still counts. J.Claim takes
--- a claim up to 3 s after the money, in whole seconds, so the wait is longer)
+-- (after the last change: a source booked a moment late still counts. A booking from
+-- LedgerSources' claim lands up to its CLAIM seconds after the money and must still
+-- come before the reconcile, so WAIT is longer than CLAIM)
 local WAIT = 4
 
 local function Arm()
@@ -158,7 +159,7 @@ function L.Compact(now)
     for i, key in ipairs(keys) do
         local g = sums[key]
         local day, c, src, item = key:match("^([^;]+);(%d+);([^;]*);([^;]*)$")
-        d[i] = table.concat({ day, c, src, item, g.amount, g.qty > 0 and g.qty or "" }, ";")
+        d[i] = table.concat({ day, c, src, item, g.amount, g.qty ~= 0 and g.qty or "" }, ";")
     end
     db.e, db.d = keep, d
 end
