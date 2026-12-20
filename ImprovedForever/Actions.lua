@@ -135,7 +135,7 @@ local WINDOWS = {
         buttons = { "ImprovedForeverPeekMapToggle", "WorldMapMicroButton", "MiniMapWorldMapButton", "QuestLogMicroButton" } },
     { key = "damage", label = "Damage", ours = true, desc = "Opens the Damage window", icon = IF.TEX .. "ic_mod_threat",
         macroIcon = "Interface\\Icons\\Ability_DualWield", buttons = { "ImprovedForeverDamageToggle" } },
-    { key = "diary", label = "Diary", ours = true, desc = "Opens the Diary window", icon = IF.TEX .. "ic_mod_journal",
+    { key = "diary", label = "Diary", ours = true, desc = "Opens the Diary window", icon = IF.TEX .. "ic_mod_diary",
         macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverDiaryToggle" } },
     { key = "finances", label = "Finances", ours = true, desc = "Opens the Finances window", icon = IF.TEX .. "ic_mod_auction",
         macroIcon = "Interface\\Icons\\INV_Misc_Coin_01", buttons = { "ImprovedForeverFinancesToggle" } },

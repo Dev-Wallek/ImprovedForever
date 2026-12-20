@@ -399,6 +399,8 @@ local function loadAddon(folder, loaded, wanted)
     if not toc then return false end
     loaded[folder] = "loading"
     for _, d in ipairs(toc.deps) do
+        -- (one of ours that is gone (a removed module): the game would not load this one)
+        if d:match("^ImprovedForever") and not readToc(d) then report(folder .. ".toc", "depends on " .. d .. ", which is gone") end
         -- (another author's addon (Spoken): not in this repo, taken as
         -- there, the API stub standing in for it)
         if readToc(d) and (not wanted[d] or not loadAddon(d, loaded, wanted)) then

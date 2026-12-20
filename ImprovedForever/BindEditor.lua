@@ -814,7 +814,7 @@ function P:AnswerPopup(accepted)
     menu.Render()
 end
 
--- "L2 + Cross runs Journal.\nReplace it with Reload?"
+-- "L2 + Cross runs Diary.\nReplace it with Reload?"
 local function ReplaceText(spec, names, name)
     return B.Text(spec, 16) .. " runs |cffffffff" .. names .. "|r.\nReplace it with |cffffffff" .. (name or "") .. "|r?"
 end

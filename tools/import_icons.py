@@ -24,7 +24,7 @@ ICONS = {
     "Icon Fishing": ("ic_mod_fishing", "Fishing"),
     "Icon Gather": ("ic_mod_gather", "Gather"),
     "Icon Immersion": ("ic_mod_immersion", "Immersion"),
-    "Icon Journal": ("ic_mod_journal", "Journal"),
+    "Icon Journal": ("ic_mod_diary", "Diary"),
     "Icon Junk": ("ic_mod_junk", "Junk"),
     "Icon Wiki": ("ic_mod_wiki", "Wiki"),
     "Icon Map": ("ic_mod_map", "Map"),

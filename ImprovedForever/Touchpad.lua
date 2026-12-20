@@ -105,21 +105,8 @@ function touch.GetSettings()
         settings.doublesReset = 2
         wipe(settings.doubles)
     end
-    -- (L2 + bottom left's earlier default, the Journal: now Talents, moved
-    -- once, when it was never changed)
-    if not settings.downleftLTMoved then
-        settings.downleftLTMoved = true
-        if settings.layers.LT and settings.layers.LT.downleft == "journal" then
-            settings.layers.LT.downleft = "talents"
-        end
-    end
-    -- (and then Talents: now Professions, moved once, when never changed)
-    if not settings.downleftLTMoved2 then
-        settings.downleftLTMoved2 = true
-        if settings.layers.LT and settings.layers.LT.downleft == "talents" then
-            settings.layers.LT.downleft = "professions"
-        end
-    end
+    -- (the marks of two old default moves, done long ago)
+    settings.downleftLTMoved, settings.downleftLTMoved2 = nil, nil
     -- (the removed Recent loot and "nodes" actions: their corners are free again)
     local REMOVED = { recentloot = true, nodes = true }
     for _, corners in pairs({ settings.regions, settings.doubles }) do

@@ -11,7 +11,7 @@ shapes, green accents, holes cut; shapes drawn with radial_icon's helpers):
   ic_mod_destroy      a bin, a green cross over it (the Junk module's Destroy panel)
   ic_mod_junk         a sack, a green junk coin in front
   ic_mod_wiki      an open book, a green bookmark
-  ic_mod_journal      a closed diary (its lines cut), a green quill
+  ic_mod_diary        a closed diary (its lines cut), a green quill
   ic_mod_chat         a speech bubble (a scribble cut in it), a green stylus
 
 Run: python3 tools/make_module_icons.py   (needs Pillow)
@@ -202,7 +202,7 @@ def make():
     quill, dq = new()
     icon.polygon(dq, [(118, 10), (110, 34), (92, 62), (74, 88), (80, 66), (96, 38)])
     icon.stroke(dq, [(76, 86), (62, 108)], 4)
-    save("ic_mod_journal", [(diary, GOLD), (quill, GREEN)])
+    save("ic_mod_diary", [(diary, GOLD), (quill, GREEN)])
 
     # Chat: a speech bubble, a handwritten scribble cut in it, a stylus
     # (green) writing across its corner
