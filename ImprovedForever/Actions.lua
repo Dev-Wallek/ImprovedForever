@@ -46,6 +46,12 @@ function IF.ItemNameByID(id)
     return getName and getName(id)
 end
 
+-- The item's link, "Item <id>" while the client has not loaded it
+function IF.ItemLinkByID(id)
+    local _, link = (C_Item and C_Item.GetItemInfo or GetItemInfo)(id)
+    return link or ("Item " .. id)
+end
+
 function IF.ItemIconByID(id)
     local getIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
     return getIcon and getIcon(id)
@@ -131,6 +137,10 @@ local WINDOWS = {
         macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverJournalToggle" } },
     { key = "damage", label = "Damage", ours = true, desc = "Opens the Damage window", icon = IF.TEX .. "ic_mod_threat",
         macroIcon = "Interface\\Icons\\Ability_DualWield", buttons = { "ImprovedForeverDamageToggle" } },
+    { key = "diary", label = "Diary", ours = true, desc = "Opens the Diary window", icon = IF.TEX .. "ic_mod_journal",
+        macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverDiaryToggle" } },
+    { key = "finances", label = "Finances", ours = true, desc = "Opens the Finances window", icon = IF.TEX .. "ic_mod_auction",
+        macroIcon = "Interface\\Icons\\INV_Misc_Coin_01", buttons = { "ImprovedForeverFinancesToggle" } },
     { key = "icmenu", label = "Improved Forever panel", ours = true, desc = "Opens this settings panel", icon = IF.TEX .. "ic_addon",
         macroIcon = "Interface\\Icons\\INV_Misc_Gear_01", buttons = { "ImprovedForeverMenuToggle" } },
     -- (other modules' windows: each there with its module)

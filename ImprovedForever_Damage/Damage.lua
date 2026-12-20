@@ -11,6 +11,9 @@
 --   Fights older than 30 days are folded (Compact) into
 --   s["level;class"] = { s (seconds), d (damage), n (fights), i = { [spell] =
 --   damage }, b (the best fight's string, by damage a second) }.
+--   D.Import folds the old Journal's days (IF.charDB.journal, never written)
+--   into the sums once (damage.imported marks it done); those sums have
+--   class "" and no b.
 local IF = ImprovedForever
 local Secret = IF.Secret
 
@@ -146,15 +149,19 @@ end
 ---------------------------------------------------------------------------
 -- Folding the old fights
 ---------------------------------------------------------------------------
-local function Fold(sums, f)
-    local key = f.level .. ";" .. f.class
+local function AddTo(sums, key, s, d, n, i)
     local sum = sums[key]
     if not sum then
         sum = { s = 0, d = 0, n = 0, i = {} }
         sums[key] = sum
     end
-    sum.s, sum.d, sum.n = sum.s + f.s, sum.d + f.d, sum.n + 1
-    for spell, amount in pairs(f.i) do sum.i[spell] = (sum.i[spell] or 0) + amount end
+    sum.s, sum.d, sum.n = sum.s + s, sum.d + d, sum.n + n
+    for spell, amount in pairs(i) do sum.i[spell] = (sum.i[spell] or 0) + amount end
+    return sum
+end
+
+local function Fold(sums, f)
+    local sum = AddTo(sums, f.level .. ";" .. f.class, f.s, f.d, 1, f.i)
     local rate = D.Rate(f)
     if rate and (not sum.b or rate > D.Rate(D.Parse(sum.b))) then sum.b = f.line end
 end
@@ -170,6 +177,38 @@ function D.Compact(now)
         store.f = keep
         Changed()
     end
+end
+
+---------------------------------------------------------------------------
+-- The old Journal's days
+---------------------------------------------------------------------------
+-- Once per character: the journal's days up to `today` ("YYYY-MM-DD") and before the first day of
+-- the fights and sums kept here are folded into the sums of the level the day ended at (the journal
+-- knows no class, no single fight, and its best is a rate without a fight string, so no `b`).
+function D.Import(journal, today)
+    local store = Store()
+    if store.imported then return end
+    store.imported = true
+    if not (journal and journal.days) then return end
+    local limit
+    local function Seen(day)
+        if not limit or day < limit then limit = day end
+    end
+    for _, line in ipairs(store.f) do Seen(date("%Y-%m-%d", D.Parse(line).time)) end
+    for _, sum in pairs(store.s) do
+        if sum.b then Seen(date("%Y-%m-%d", D.Parse(sum.b).time)) end
+    end
+    for key, old in pairs(journal.days) do
+        local level = old.stats and old.stats.levelTo
+        if old.damage and level and key <= today and not (limit and key >= limit) then
+            for _, places in pairs(old.damage) do
+                for _, r in pairs(places) do
+                    AddTo(store.s, level .. ";", r.s, r.d, r.n, r.i or {})
+                end
+            end
+        end
+    end
+    Changed()
 end
 
 ---------------------------------------------------------------------------
@@ -255,6 +294,7 @@ end)
 IF.OnLogin(function()
     -- (the meter keeps its fights over a /reload: counted before it)
     for _, session in ipairs(C_DamageMeter.GetAvailableCombatSessions()) do counted[session.sessionID] = false end
+    D.Import(IF.charDB.journal, date("%Y-%m-%d", time()))
     D.Compact(time())
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("DAMAGE_METER_RESET")

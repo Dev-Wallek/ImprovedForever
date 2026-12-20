@@ -44,6 +44,35 @@ function IF.Secret(v)
     return type(issecretvalue) == "function" and issecretvalue(v) or false
 end
 
+-- A game message's format string made a pattern, so it reads in any language
+-- ("%s dies, you gain %d experience.").
+-- open: the start only (a message that may go on: rested bonus...)
+function IF.ChatPattern(fmt, open)
+    if type(fmt) ~= "string" then return nil end
+    local p = fmt:gsub("%%%d?%$?([sd])", "\001%1")
+    p = p:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+    p = p:gsub("\001s", "(.-)"):gsub("\001d", "(%%d+)")
+    if open then return "^" .. p:gsub("%%%.$", "") end
+    return "^" .. p .. "$"
+end
+
+function IF.ChatPatterns(open, ...)
+    local out = {}
+    for i = 1, select("#", ...) do
+        local p = IF.ChatPattern(select(i, ...), open)
+        if p then out[#out + 1] = p end
+    end
+    return out
+end
+
+function IF.ChatMatch(msg, patterns)
+    if type(msg) ~= "string" or IF.Secret(msg) then return nil end
+    for _, p in ipairs(patterns) do
+        local a, b = msg:match(p)
+        if a then return a, b end
+    end
+end
+
 -- A function that runs once on the next frame however often it is called
 -- before then (a burst of events)
 function IF.Gathered(fn)
