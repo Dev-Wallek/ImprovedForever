@@ -236,6 +236,10 @@ for _, name in ipairs({ "BuybackItem", "BuyMerchantItem", "RepairAllItems", "Tak
     "WithdrawGuildBankMoney", "TakeInboxMoney", "TakeInboxItem", "AutoLootMailItem", "SendMail" }) do
     _G[name] = function() end
 end
+for _, name in ipairs({ "PostItem", "PostCommodity", "ConfirmPostItem", "ConfirmPostCommodity", "CancelAuction", "PlaceBid",
+    "ConfirmCommoditiesPurchase" }) do
+    rawset(C_AuctionHouse, name, function() end)
+end
 function PlaySound() end
 -- (hooks on a table's function kept, for the checks to call them as the game would, and run
 -- after a function the table has itself; a hook on a global function runs after it)
@@ -513,13 +517,28 @@ local function LedgerRig(body)
         assert(onEvent, "the sources listen to PLAYER_MONEY")
         -- (the last hook registered for a name: the Journal's own hooks come first)
         local hooks = {}
-        for _, h in ipairs(tableHooks) do hooks[h.name] = h.fn end
+        -- (the auction calls: the core's hook is the first, the Auction module hooks the same names after it)
+        local ours = { PostItem = 1, PostCommodity = 1, ConfirmPostItem = 1, ConfirmPostCommodity = 1, CancelAuction = 1 }
+        for _, h in ipairs(tableHooks) do
+            if not (ours[h.name] and hooks[h.name]) then hooks[h.name] = h.fn end
+        end
         IF.db.ledger = nil
         IF.db.charSkills = { ["Realm-Player"] = {}, ["Realm-Alt"] = {} }
         C_Timer.After = function() end
         Set(_G, "GetMoney", function() return r.money end)
         Set(_G, "GetTime", function() return r.now end)
-        Set(_G, "time", function(t) if t then return os.time(t) end return 1700000000 end)
+        r.time = 1700000000
+        Set(_G, "time", function(t) if t then return os.time(t) end return r.time end)
+        Set(_G, "UnitExists", function() return r.npc ~= nil end)
+        Set(_G, "UnitFactionGroup", function() return r.faction or "Alliance" end)
+        Set(_G, "GetInboxNumItems", function() return #r.letters end)
+        Set(C_Item, "GetItemID", function(loc) return loc end)
+        Set(C_Item, "GetItemNameByID", function(id) return r.itemNames and r.itemNames[id] end)
+        Set(C_AuctionHouse, "CalculateItemDeposit", function() return r.deposit end)
+        Set(C_AuctionHouse, "CalculateCommodityDeposit", function() return r.deposit end)
+        Set(C_AuctionHouse, "GetCancelCost", function() return r.cancelCost or 0 end)
+        Set(C_AuctionHouse, "GetOwnedAuctions", function() return r.owned or {} end)
+        Set(C_AuctionHouse, "GetAuctionInfoByID", function() return r.auctionInfo end)
         Set(_G, "UnitName", function(u) if u == "NPC" then return r.npc end return r.me, "Realm" end)
         Set(_G, "ERR_TRADE_COMPLETE", "Trade complete.")
         Set(_G, "InRepairMode", function() return r.repairMode end)
@@ -533,7 +552,10 @@ local function LedgerRig(body)
             local l = r.letters[i] or {}
             return nil, nil, l.sender, nil, l.money or 0, l.cod or 0
         end)
-        Set(_G, "GetInboxInvoiceInfo", function(i) return (r.letters[i] or {}).invoice end)
+        Set(_G, "GetInboxInvoiceInfo", function(i)
+            local inv = (r.letters[i] or {}).invoice
+            if inv then return unpack(inv) end
+        end)
         Set(_G, "GetInboxItem", function() return "n", 99, "t", 2 end)
         Set(_G, "GetInboxItemLink", function() return "|Hitem:99:0|h[x]|h" end)
         Set(_G, "GetSendMailPrice", function() return r.postage or 0 end)
@@ -6121,7 +6143,7 @@ local CHECKS = {
         LedgerRig(function(r)
             local function Is(want) local got = r.Flat(); assert(got == want, "want '" .. want .. "' got '" .. got .. "'"); r.Clear(); r.Drain() end
             r.letters = { { sender = "Bob", money = 80 }, { sender = "Alt", money = 90 }, { sender = "Alt-Realm", money = 5 },
-                { sender = "Bob", money = 300, invoice = "seller" }, { sender = "Bob", cod = 55 } }
+                { sender = "Bob", money = 300, invoice = { "seller", "Widget", "Bob", 300, 300, 0, 0, 0, 0, 0, 1 } }, { sender = "Bob", cod = 55 } }
             r.Hook("TakeInboxMoney", 1); r.Move(10080)
             Is("mail;80;;")
             r.Hook("TakeInboxMoney", 2); r.Move(10170)
@@ -6129,7 +6151,7 @@ local CHECKS = {
             r.Hook("AutoLootMailItem", 3); r.Move(10175)
             Is("transfer;5;;")
             r.Hook("TakeInboxMoney", 4); r.Move(10475)
-            Is("auction;300;;")
+            Is("ahsale;300;;")
             r.Hook("TakeInboxItem", 5, 1); r.Move(10420)
             Is("mail;-55;99;2")
             r.postage, r.gold = 30, 200
@@ -6143,6 +6165,109 @@ local CHECKS = {
             r.npc, r.tradeMine, r.tradeTheirs = "Alt", 0, 250
             r.Fire("TRADE_SHOW"); r.Fire("TRADE_ACCEPT_UPDATE"); r.Fire("UI_INFO_MESSAGE", 1, "Trade complete."); r.Move(10110)
             Is("transfer;250;;")
+        end)
+    end },
+    -- (S-231: a posted auction ends in exactly one outcome; partial sales count with their quantity; house on every booking)
+    { name = "ledger sources: auctions", fn = function()
+        LedgerRig(function(r)
+            local IF = rawget(_G, "ImprovedForever")
+            local L = IF.Ledger
+            local H = 3600
+            local function Case()
+                r.Fire("AUCTION_HOUSE_CLOSED")
+                r.Clear(); r.Drain()
+                r.time, r.owned, r.letters, r.faction = 1700000000, {}, {}, nil
+                r.itemNames = { [77] = "Widget" }
+            end
+            local function Open() r.Fire("AUCTION_HOUSE_SHOW") end
+            local function Money(d) r.Move(r.money + d) end
+            local function Post(id, qty, unit, deposit)
+                r.deposit = deposit
+                r.Hook("PostCommodity", 77, 2, qty, unit)
+                Money(-deposit)
+                r.Fire("AUCTION_HOUSE_AUCTION_CREATED", id)
+            end
+            local function Letter(count, bid, deposit, cut, take)
+                r.letters = { { sender = "Ah", money = bid + deposit - cut,
+                    invoice = { "seller", "Widget", "Bob", bid, bid, deposit, cut, 0, 0, 0, count } } }
+                if take then r.Hook("TakeInboxMoney", 1); Money(bid + deposit - cut) end
+            end
+            local function Open_() return next(L.Auctions()) end
+            local function Want(want)
+                local got = r.Flat()
+                assert(got == want, "want '" .. want .. "' got '" .. got .. "'")
+            end
+            local DEP = "ahdeposit;-20;77;20;A"
+            local SALE = " ahsale;1000;77;20;A ahcut;-50;77;20;A ahrefund;20;77;20;A"
+            -- (sold while offline: the letter alone books it, a later owned list adds nothing)
+            Case(); Post(1, 20, 50, 20); Letter(20, 1000, 20, 50, true)
+            Open(); r.time = r.time + 9 * H; r.Fire("OWNED_AUCTIONS_UPDATED")
+            Want(DEP .. SALE)
+            assert(not Open_(), "the sold auction is still open")
+            -- (gone from the list before its end: no booking, the letter later)
+            Case(); Post(1, 20, 50, 20); Open(); r.Fire("OWNED_AUCTIONS_UPDATED")
+            Want(DEP); assert(Open_(), "a sold auction waits for its letter")
+            Letter(20, 1000, 20, 50, true)
+            Want(DEP .. SALE); assert(not Open_(), "the letter ends it")
+            -- (gone after its end, its invoice in the inbox: not expired)
+            Case(); Post(1, 20, 50, 20); r.time = r.time + 9 * H
+            Letter(20, 1000, 20, 50); r.Fire("MAIL_INBOX_UPDATE")
+            Open(); r.Fire("OWNED_AUCTIONS_UPDATED")
+            Want(DEP); assert(Open_(), "an auction with a letter waiting must not expire")
+            r.Hook("TakeInboxMoney", 1); Money(970)
+            Want(DEP .. SALE); assert(not Open_())
+            -- (listed as Sold: it waits for its letter, even after its end)
+            Case(); Post(1, 20, 50, 20); r.time = r.time + 9 * H
+            r.owned = { { auctionID = 1, status = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1 } }
+            Open(); r.Fire("OWNED_AUCTIONS_UPDATED")
+            Want(DEP); assert(Open_())
+            -- (gone after its end, nothing sold: expired once)
+            Case(); Post(1, 20, 50, 20); r.time = r.time + 9 * H
+            Open(); r.Fire("OWNED_AUCTIONS_UPDATED"); r.Fire("OWNED_AUCTIONS_UPDATED")
+            Want(DEP .. " ahexpired;0;77;20;A"); assert(not Open_())
+            -- (still listed up: nothing happens)
+            Case(); Post(1, 20, 50, 20); r.owned = { { auctionID = 1, status = 0 } }
+            Open(); r.time = r.time + 9 * H; r.Fire("OWNED_AUCTIONS_UPDATED")
+            Want(DEP); assert(Open_())
+            -- (cancel: free, and with a cost)
+            Case(); Post(1, 20, 50, 20); r.cancelCost = 0
+            r.Hook("CancelAuction", 1); r.Fire("AUCTION_CANCELED", 1)
+            Want(DEP .. " ahcancel;0;77;20;A"); assert(not Open_())
+            Case(); Post(1, 20, 50, 20); r.cancelCost = 5
+            r.Hook("CancelAuction", 1); Money(-5); r.Fire("AUCTION_CANCELED", 1)
+            Want(DEP .. " ahcancel;-5;77;20;A"); assert(not Open_())
+            r.cancelCost = 0
+            -- (partial sales: 5 of 20, then the other 15)
+            Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12, true)
+            Want(DEP .. " ahsale;250;77;5;A ahcut;-12;77;5;A")
+            assert(L.Auctions()[1]:find(";15;", 1, true), "15 left: " .. tostring(L.Auctions()[1]))
+            Letter(15, 750, 0, 38, true)
+            assert(not Open_(), "all sold")
+            assert(r.Flat():find("ahsale;750;77;15;A", 1, true))
+            -- (5 sold, the rest expires)
+            Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12, true)
+            r.time = r.time + 9 * H; Open(); r.Fire("OWNED_AUCTIONS_UPDATED")
+            Want(DEP .. " ahsale;250;77;5;A ahcut;-12;77;5;A ahexpired;0;77;15;A"); assert(not Open_())
+            -- (buying: a bid, a commodity purchase)
+            Case(); r.auctionInfo = { itemKey = { itemID = 88 }, quantity = 1 }
+            r.Hook("PlaceBid", 5, 300); Money(-300)
+            r.Fire("COMMODITY_PRICE_UPDATED", 10, 400); r.Hook("ConfirmCommoditiesPurchase", 88, 40); Money(-400)
+            Want("ahbuy;-300;88;1;A ahbuy;-400;88;40;A")
+            -- (a letter of an auction not known: parts without item and house; the purse reconciles)
+            Case(); Letter(3, 1000, 20, 50, true)
+            Want("ahsale;1000;; ahcut;-50;; ahrefund;20;;")
+            L.Reconcile()
+            assert(not r.Flat():find("unknown", 1, true), "reconcile booked " .. r.Flat())
+            -- (house on every booking, kept apart in sums and in compaction)
+            Case(); r.faction = "Neutral"; Post(1, 20, 50, 20); r.faction = nil; Post(2, 20, 50, 20)
+            L.Book("buy", -5, 9, 1)
+            local function House(h) local s = L.Sum(0, 2000000000, { house = h }).all; return s and s.amount or 0 end
+            assert(House("N") == -20 and House("A") == -20, "sums per house")
+            L.Compact(r.time + 100 * 86400)
+            assert(#IF.db.ledger.e == 0 and House("N") == -20 and House("A") == -20, "house survives compaction")
+            for _, s in ipairs(IF.db.ledger.d) do
+                if s:find(";buy;", 1, true) then assert(select(2, s:gsub(";", ";")) == 5, "6 fields: " .. s) end
+            end
         end)
     end },
     -- (S-230: a hint fits only its sign, amount and age; a claim only within 3 s; the rest is unknown; own transfers cancel)

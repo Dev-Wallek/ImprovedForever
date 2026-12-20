@@ -41,10 +41,10 @@ end
 local function Book(h, delta)
     if h.parts then
         for _, p in ipairs(h.parts) do
-            if p.amount ~= 0 then L.Book(p.src, p.amount) end
+            if p.amount ~= 0 then L.Book(p.src, p.amount, p.item, p.qty, p.house) end
         end
     else
-        L.Book(h.src, delta, h.item, h.qty)
+        L.Book(h.src, delta, h.item, h.qty, h.house)
     end
 end
 
@@ -222,15 +222,205 @@ Hook(C_BarberShop, "ApplyCustomizationChoices", function()
     if cost and cost > 0 then Offer({ src = "barber", sign = -1, amount = -cost }) end
 end)
 
+-- Auction house ------------------------------------------------------------
+-- A posted auction lives in L.Auctions() until its outcome: a seller's letter (sale, partial sales),
+-- the owned list without it after its end (expired), or a cancel.
+local AH = C_AuctionHouse
+local SOLD = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
+local DURATION_HOURS = { 2, 8, 24 }
+local MAIL_KEPT = 31 * 86400
+local pending = {}
+local cancelCost = {}
+local lastTotal
+
+local function On(event, fn)
+    EVENTS[event] = fn
+    pcall(f.RegisterEvent, f, event)
+end
+
+local function Get(id)
+    local s = L.Auctions()[id]
+    local c, house, item, qty, unit, deposit, ends, sold = (s or ""):match("^(%d+);([^;]*);(%d*);(%d+);(%d+);(%d+);(%d+);?(%d*)$")
+    if c then
+        return { c = tonumber(c), house = house, item = tonumber(item), qty = tonumber(qty), unit = tonumber(unit),
+            deposit = tonumber(deposit), ends = tonumber(ends), sold = sold == "1" }
+    end
+end
+
+local function Put(id, e)
+    L.Auctions()[id] = table.concat({ e.c, e.house, e.item or "", e.qty, e.unit, e.deposit, e.ends, e.sold and 1 or "" }, ";")
+end
+
+-- The open auction of this character that `count` of `name` at `bid` belongs to: the one at that price, else the oldest that fits
+local function Match(name, count, bid)
+    if not name then return end
+    local me, ids, first = L.Me(), {}, nil
+    for id in pairs(L.Auctions()) do ids[#ids + 1] = id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local e = Get(id)
+        if e and e.c == me and e.item and C_Item.GetItemNameByID(e.item) == name and (not count or count <= e.qty) then
+            if bid and e.unit * (count or e.qty) == bid then return id, e end
+            first = first or id
+        end
+    end
+    if first then return first, Get(first) end
+end
+
+local function Sale(money, inv)
+    local name, bid, deposit, consignment, count = inv[2], Num(inv[4]), Num(inv[6]), Num(inv[7]), Num(inv[11])
+    local id, e = Match(name, count, bid)
+    local parts = { { src = "ahsale", amount = money } }
+    if bid and deposit and consignment and bid + deposit - consignment == money then
+        parts = { { src = "ahsale", amount = bid }, { src = "ahcut", amount = -consignment }, { src = "ahrefund", amount = deposit } }
+    end
+    for _, p in ipairs(parts) do
+        if e then p.item, p.qty, p.house = e.item, count or e.qty, e.house end
+    end
+    if e then
+        e.qty = e.qty - (count or e.qty)
+        if e.qty > 0 then Put(id, e) else L.Auctions()[id] = nil end
+    end
+    Offer({ sign = 1, amount = money, parts = parts })
+end
+
+local function Posting(commodity)
+    -- (PostCommodity's fourth argument is the unit price; PostItem's fifth is the buyout, a unit's too)
+    return function(loc, duration, qty, bid, buyout)
+        local ok, item, deposit = pcall(function()
+            local id = C_Item.GetItemID(loc)
+            if commodity then return id, AH.CalculateCommodityDeposit(id, duration, qty) end
+            return id, AH.CalculateItemDeposit(loc, duration, qty)
+        end)
+        qty = Num(qty) or 1
+        if not (ok and item) then return end
+        deposit = Num(deposit)
+        local unit = Num(commodity and bid or buyout) or 0
+        local p = { item = item, qty = qty, unit = unit, deposit = deposit or 0, duration = duration, house = L.HouseHere(), at = GetTime() }
+        -- (a confirm call replaces the post call it follows: its hint never paid anything)
+        for i = #pending, 1, -1 do
+            local q = pending[i]
+            if q.item == item and q.qty == qty and q.unit == unit then
+                for j, h in ipairs(hints) do
+                    if h == q.hint then table.remove(hints, j) break end
+                end
+                table.remove(pending, i)
+            end
+        end
+        p.hint = { src = "ahdeposit", sign = -1, amount = deposit and deposit > 0 and -deposit or nil, item = item, qty = qty, house = p.house }
+        pending[#pending + 1] = p
+        Offer(p.hint)
+    end
+end
+
+Hook(AH, "PostItem", Posting(false))
+Hook(AH, "ConfirmPostItem", Posting(false))
+Hook(AH, "PostCommodity", Posting(true))
+Hook(AH, "ConfirmPostCommodity", Posting(true))
+
+On("AUCTION_HOUSE_AUCTION_CREATED", function(id)
+    local now = GetTime()
+    for i = #pending, 1, -1 do
+        if now - pending[i].at > HINT then table.remove(pending, i) end
+    end
+    local p = table.remove(pending, 1)
+    id = Num(id)
+    if not (id and p) then return end
+    Put(id, { c = L.Me(), house = p.house, item = p.item, qty = p.qty, unit = p.unit, deposit = p.deposit,
+        ends = time() + (DURATION_HOURS[p.duration] or 24) * 3600 })
+end)
+
+-- (the cost is a hint at the call: at the auction house the open window books a movement at once)
+Hook(AH, "CancelAuction", function(id)
+    local cost = Num(AH.GetCancelCost(id)) or 0
+    cancelCost[id] = cost
+    local e = Get(id)
+    if cost > 0 and e and e.c == L.Me() then
+        Offer({ src = "ahcancel", sign = -1, amount = -cost, item = e.item, qty = e.qty, house = e.house })
+    end
+end)
+
+-- The outcome of a free cancel is a booking over 0 copper
+On("AUCTION_CANCELED", function(id)
+    local e = Get(id)
+    local cost = cancelCost[id] or 0
+    cancelCost[id] = nil
+    if not (e and e.c == L.Me()) then return end
+    L.Auctions()[id] = nil
+    if cost == 0 then L.Book("ahcancel", 0, e.item, e.qty, e.house) end
+end)
+
+Hook(AH, "PlaceBid", function(id, bid)
+    bid = Num(bid)
+    if not bid or bid <= 0 then return end
+    local ok, info = pcall(AH.GetAuctionInfoByID, id)
+    info = ok and type(info) == "table" and info or {}
+    Offer({ src = "ahbuy", sign = -1, amount = -bid, item = info.itemKey and Num(info.itemKey.itemID), qty = Num(info.quantity), house = L.HouseHere() })
+end)
+
+On("COMMODITY_PRICE_UPDATED", function(_, total) lastTotal = Num(total) end)
+
+Hook(AH, "ConfirmCommoditiesPurchase", function(item, qty)
+    local total = lastTotal
+    lastTotal = nil
+    Offer({ src = "ahbuy", sign = -1, amount = total and -total or nil, item = Num(item), qty = Num(qty), house = L.HouseHere() })
+end)
+
+-- The owned list is only taken while the auction house is open (it is empty before it has answered).
+-- Gone before its end: sold, its letter books it. Gone after its end and no sale seen: expired.
+On("OWNED_AUCTIONS_UPDATED", function()
+    if not open.auction then return end
+    local listed = {}
+    for _, a in ipairs(AH.GetOwnedAuctions() or {}) do
+        if a.auctionID then listed[a.auctionID] = a.status == SOLD end
+    end
+    local me, now = L.Me(), time()
+    for id in pairs(L.Auctions()) do
+        local e = Get(id)
+        if not e then
+            L.Auctions()[id] = nil
+        elseif e.ends + MAIL_KEPT < now then
+            -- (a sale whose letter never came: the mail is gone by now)
+            L.Auctions()[id] = nil
+        elseif e.c == me then
+            if listed[id] ~= nil then
+                if listed[id] and not e.sold then e.sold = true; Put(id, e) end
+            elseif cancelCost[id] == nil then
+                if now >= e.ends and not e.sold then
+                    L.Auctions()[id] = nil
+                    L.Book("ahexpired", 0, e.item, e.qty, e.house)
+                elseif not e.sold then
+                    e.sold = true
+                    Put(id, e)
+                end
+            end
+        end
+    end
+end)
+
+-- A seller's letter in the inbox: that auction is sold, whatever the owned list says later
+On("MAIL_INBOX_UPDATE", function()
+    for i = 1, (GetInboxNumItems and GetInboxInvoiceInfo and GetInboxNumItems() or 0) do
+        local inv = { GetInboxInvoiceInfo(i) }
+        local money = Num(select(5, GetInboxHeaderInfo(i))) or 0
+        if inv[1] == "seller_temp_invoice" or (inv[1] == "seller" and money > 0) then
+            local id, e = Match(inv[2], Num(inv[11]), Num(inv[4]))
+            if e and not e.sold then
+                e.sold = true
+                Put(id, e)
+            end
+        end
+    end
+end)
+
 -- Mail ---------------------------------------------------------------------
 local function LetterMoney(i)
     local _, _, sender, _, money = GetInboxHeaderInfo(i)
     money = Num(money)
     if not money or money <= 0 then return end
-    local src = "mail"
-    if GetInboxInvoiceInfo and GetInboxInvoiceInfo(i) then src = "auction"
-    elseif Ours(sender) then src = "transfer" end
-    Offer({ src = src, sign = 1, amount = money })
+    local inv = GetInboxInvoiceInfo and { GetInboxInvoiceInfo(i) } or {}
+    if inv[1] == "seller" then return Sale(money, inv) end
+    Offer({ src = Ours(sender) and "transfer" or "mail", sign = 1, amount = money })
 end
 
 local function LetterCOD(i)
