@@ -103,6 +103,21 @@ function frameMeta.GetEffectiveScale() return 1 end
 function frameMeta.GetAlpha() return 1 end
 function frameMeta.GetFrameLevel() return 1 end
 function frameMeta.GetNumPoints() return 0 end
+-- (the points set, one per anchor name, for the checks that read where a row sits: GetPoint(i) -> point, relative, relativePoint, x, y)
+function frameMeta.SetPoint(self, point, relative, relativePoint, x, y)
+    if type(relative) == "number" then relative, relativePoint, x, y = nil, nil, relative, relativePoint end
+    local pts = rawget(self, "__pts") or {}
+    rawset(self, "__pts", pts)
+    for _, p in ipairs(pts) do
+        if p[1] == point then p[2], p[3], p[4], p[5] = relative, relativePoint, x or 0, y or 0 return end
+    end
+    pts[#pts + 1] = { point, relative, relativePoint, x or 0, y or 0 }
+end
+function frameMeta.ClearAllPoints(self) rawset(self, "__pts", nil) end
+function frameMeta.GetPoint(self, i)
+    local p = (rawget(self, "__pts") or {})[i or 1]
+    if p then return unpack(p, 1, 5) end
+end
 function frameMeta.GetObjectType() return "Frame" end
 function frameMeta.IsObjectType() return true end
 function frameMeta.IsMouseOver() return false end
