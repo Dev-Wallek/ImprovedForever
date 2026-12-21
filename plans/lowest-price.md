@@ -30,14 +30,15 @@ Depends on: none
 
 ### S-336 Schnäppchen: 30 % unter dem nächsten Angebot
 Ein Schnäppchen ist ein Angebot mindestens 30 % unter dem nächstbilligeren desselben Items; ein Angebot allein ist nie eins (`ponytail:` bis zum Sammler). Die Vergleiche mit „usual“, „now“ und Trend fallen weg, „Below vendor price“ bleibt.
-- [ ] Check: 30 % unter dem nächsten Angebot ist ein Schnäppchen, 29 % nicht
-- [ ] Check: ein Item mit nur einem Angebot ist kein Schnäppchen
+- [x] Check: 30 % unter dem nächsten Angebot ist ein Schnäppchen, 29 % nicht
+- [x] Check: ein Item mit nur einem Angebot ist kein Schnäppchen
 
-Question: schon in S-335 gebaut (297fb3b: Auction.lua Against/Bargain gegen das nächstteurere Angebot; Checks in tools/loadcheck.lua 30 %/29 %, ein Angebot allein). Als erledigt markieren?
+Decided (21.12., Nutzer): mit S-335 gebaut (297fb3b), erledigt.
 Depends on: S-335
 
 ### S-337 Auktionshaus-Fenster ohne „usual“ und „now“
-Verkaufen bietet nur Undercut, Match und Own price; Detail und Graph zeigen nur die Linie des niedrigsten Preises; die Merkliste den niedrigsten Preis; My trades ohne Spalte und Summe „vs usual“; die Texte in den Einstellungen passen dazu.
+Verkaufen bietet nur Undercut, Match und Own price; Detail und Graph zeigen nur die Linie des niedrigsten Preises; die Merkliste den niedrigsten Preis; My trades ohne Spalte und Summe „vs usual“; die Texte in den Einstellungen passen dazu. Dazu die Warnung beim Verkaufen in `A.Suggest` („Lowest is N% under its usual price“: fällt weg) und eine gespeicherte Einstellung `pricing = "market"` (wird zu „undercut“), sowie `Deal()` im Kaufen-Tab („against its usual price“).
+- [ ] Check (`tools/loadcheck.lua`): eine gespeicherte Einstellung `pricing = "market"` wird zu „undercut“
 - [ ] Kein Text im Auktionsmodul nennt „usual“ oder „now“ als Preis
 - [ ] Ränder und Abstände der geänderten Zeilen geprüft (keine Lücke, keine Überlappung)
 
@@ -45,18 +46,18 @@ Decided (21.12., Nutzer): ohne Varianten im Artefakt, da nur entfernt wird; was 
 Depends on: S-335, S-336
 
 ### S-338 Preis im Tooltip, Wiki, Berufskarte und Tasks
-Nach der Variante aus S-334; der Gewinn in den Tasks rechnet mit dem niedrigsten Preis.
+Nach der Variante aus S-334; der Gewinn in den Tasks rechnet mit dem niedrigsten Preis (`usualCost` in `TaskCraft.lua` fällt weg). Auch `ImprovedForever/ItemValue.lua`: die Kommentare zur Junk-Entscheidung nennen den niedrigsten Preis.
 
 Depends on: S-334, S-335
 
 ### S-339 Trend aus dem niedrigsten Preis
 `A.TrendText` rechnet nach S-333 mit den Tageswerten des niedrigsten Preises.
-- [ ] Check: steigende, fallende und gleiche Tageswerte des niedrigsten Preises geben „rising“, „falling“, „steady“
+- [x] Check: steigende, fallende und gleiche Tageswerte des niedrigsten Preises geben „rising“, „falling“, „steady“
 
-Question: schon in S-335 gebaut (297fb3b: A.TrendText nutzt days[i].lowest; Check in tools/loadcheck.lua rising/falling/steady). Als erledigt markieren?
+Decided (21.12., Nutzer): mit S-335 gebaut (297fb3b), erledigt.
 Depends on: S-333, S-335
 
 ### S-340 Tests im Spiel eintragen
-Tests für S-335 bis S-339 in `ForeverTestPad/tests/tests.md`, `next-tests.md` nachziehen, Generator laufen lassen.
+Tests für S-335 bis S-339 in `ForeverTestPad/tests/tests.md` eintragen und die veralteten umschreiben oder streichen (86, 160, 161, 172, 187, 224, 228, 281: „usual“, „now“, „few“), `next-tests.md` nachziehen, Generator laufen lassen.
 
 Depends on: S-336, S-337, S-338, S-339

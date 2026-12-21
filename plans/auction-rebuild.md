@@ -47,7 +47,7 @@ Depends on: S-265
 ## Phase 2: Tempo
 
 ### S-216 Messen
-`/if perf` mit offenem Auktionshaus: Öffnen, Scan, Blättern, 30 s auf einem Item. Dazu der gemeldete Hänger beim Öffnen, und Schnäppchen samt Tooltips auf einem vollen Abbild: seit S-284 liest `A.MarketPrice` alle 30 behaltenen Tage je Item. Die Zahlen entscheiden die Reihenfolge der nächsten Schritte.
+`/if perf` mit offenem Auktionshaus: Öffnen, Scan, Blättern, 30 s auf einem Item. Dazu der gemeldete Hänger beim Öffnen, und Schnäppchen samt Tooltips auf einem vollen Abbild: die Schnäppchen-Suche (je Item das nächstteurere Angebot) und `A.Latest`/`AcrossHouses` je Tooltip über alle behaltenen Tage. Die Zahlen entscheiden die Reihenfolge der nächsten Schritte.
 
 Depends on: none
 Kind: spike
