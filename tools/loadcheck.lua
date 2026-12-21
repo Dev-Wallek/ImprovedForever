@@ -4895,9 +4895,10 @@ local CHECKS = {
             for level, rate in pairs(journey) do assert(after[level] == rate, "the journey at level " .. level) end
             assert(D.Best(8) == best or D.Best(8).line == best.line, "Best moved by a taken-only fight")
             assert(D.Rate(fights[1]) == nil, "a rate for a fight that dealt nothing")
+            -- (past 30 days both stay whole: the sums have no place for the damage taken yet)
             D.Compact(time() + 100 * 86400)
-            assert(next(IF.charDB.damage.s) and IF.charDB.damage.s[next(IF.charDB.damage.s)].n == 1,
-                "a taken-only fight folded as a fight")
+            assert(next(IF.charDB.damage.s) == nil and #D.Fights() == 2 and D.Fights()[1].t.Wolf,
+                "a fight with damage taken folded, its damage taken lost")
             -- (an older string without the field, and the new one, read back)
             local old = D.Parse("100;5;10;1;Wolf;normal;500;11=500")
             assert(old.d == 500 and old.i["11"] == 500 and next(old.t) == nil and old.dt == 0, "an old fight string")

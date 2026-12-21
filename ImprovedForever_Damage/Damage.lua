@@ -164,8 +164,6 @@ end
 -- Folding the old fights
 ---------------------------------------------------------------------------
 local function Fold(sums, f)
-    -- (the damage taken is not folded yet)
-    if f.d == 0 then return end
     local key = f.level .. ";" .. f.class
     local sum = sums[key]
     if not sum then
@@ -178,12 +176,14 @@ local function Fold(sums, f)
     if rate and (not sum.b or rate > D.Rate(D.Parse(sum.b))) then sum.b = f.line end
 end
 
--- Fights older than 30 days (at `now`) into the sums of their level and enemy class
+-- Fights older than 30 days (at `now`) into the sums of their level and enemy class;
+-- a fight with damage taken stays whole, as the sums have no place for it yet
+-- (ponytail: such fights pile up past 30 days until the sums take the damage taken, S-319)
 function D.Compact(now)
     local store, keep = Store(), {}
     for _, line in ipairs(store.f) do
         local f = D.Parse(line)
-        if now - f.time > KEEP then Fold(store.s, f) else keep[#keep + 1] = line end
+        if now - f.time > KEEP and f.dt == 0 then Fold(store.s, f) else keep[#keep + 1] = line end
     end
     if #keep ~= #store.f then
         store.f = keep
