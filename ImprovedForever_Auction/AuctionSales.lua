@@ -295,7 +295,7 @@ function SA.Render()
         sold = {
             A.Money(total.copper * cut), tostring(total.sold), total.expired .. " / " .. total.cancelled,
             known and math.floor(Success(total) * 100 + 0.5) .. "%" or "-",
-            -- (an auction not posted from here this session: its deposit isn't known)
+            -- (deposit 0 with unsold units: no ahdeposit booked for them, e.g. posted before the ledger)
             unsold > 0 and total.deposit == 0 and "not known" or A.Money(total.deposit),
         },
         bought = { tostring(total.bought), A.Money(total.spent), (saved > 0 and GREEN or "") .. A.Money(math.max(0, saved)) },

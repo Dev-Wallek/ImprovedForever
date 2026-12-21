@@ -1084,7 +1084,6 @@ end
 -- scans compared covered.
 ---------------------------------------------------------------------------
 local AT_LEAST = { [0] = 0, [1] = 1800, [2] = 7200, [3] = 28800 }
-A.AT_LEAST = AT_LEAST
 local WATCH_MAX = AT_LEAST[3]
 
 local function Key(a, seller)
@@ -1952,13 +1951,13 @@ local function TooltipPrices(tooltip, data)
         tooltip:AddDoubleLine("  " .. HouseMark(h.house) .. " " .. A.HOUSE_NAMES[h.house] .. of .. when,
             table.concat(parts, " · "), r, g, b, 1, 1, 1)
     end
-    local posted, sold, expired, cancelled, last = A.Own(itemID)
+    local posted, sold, expired, cancelled, last, days = A.Own(itemID)
     if posted then
         tooltip:AddDoubleLine("Auction: your auctions", posted .. " posted · " .. sold .. " sold · " .. expired
             .. " expired · " .. cancelled .. " cancelled", r, g, b, 1, 1, 1)
         -- (what the sales asked, the days kept: a unit's on average, the last one's)
         local units, copper = 0, 0
-        for _, d in pairs(A.OwnSoldDays(itemID)) do units, copper = units + d[1], copper + d[2] end
+        for _, d in pairs(days) do units, copper = units + d[1], copper + d[2] end
         if units > 0 then
             tooltip:AddDoubleLine("Auction: you sold for", A.Money(math.floor(copper / units)) .. " each"
                 .. (last and (", last " .. A.Money(last)) or ""), r, g, b, 1, 1, 1)

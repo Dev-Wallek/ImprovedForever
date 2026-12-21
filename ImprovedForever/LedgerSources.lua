@@ -281,18 +281,18 @@ local function Sale(money, inv)
     local name, bid, deposit, consignment, count = inv[2], Num(inv[4]), Num(inv[6]), Num(inv[7]), Num(inv[11])
     local id, e = Match(name, count, bid)
     local parts = { { src = "ahsale", amount = money } }
-    if bid and deposit and consignment and bid + deposit - consignment == money then
+    local refunded = bid and deposit and consignment and bid + deposit - consignment == money
+    if refunded then
         parts = { { src = "ahsale", amount = bid }, { src = "ahcut", amount = -consignment }, { src = "ahrefund", amount = deposit } }
     end
     for _, p in ipairs(parts) do
         if e then p.item, p.qty, p.house = e.item, count or e.qty, e.house end
     end
     if e then
-        local before = e.qty
         e.qty = e.qty - (count or e.qty)
         if e.qty > 0 then
-            -- (the sold part's deposit came back with the letter: only the rest is still up)
-            e.deposit = math.floor(e.deposit * e.qty / before)
+            -- (the deposit the letter gave back is no longer up)
+            if refunded then e.deposit = math.max(0, e.deposit - deposit) end
             -- (the rest is open again, or lapsed once its end has passed: the mailbox judges it then)
             e.state = time() >= e.ends and 2 or nil
             Put(id, e)

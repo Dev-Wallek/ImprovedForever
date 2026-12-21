@@ -70,14 +70,23 @@ function A.Sales(days)
     return items, total, byDay, spentByDay
 end
 
+-- Adds a sale booking to a day list { [day] = { units, copper } }
+local function AddSoldDay(list, e)
+    local d = list[DayOf(e)] or { 0, 0 }
+    list[DayOf(e)] = d
+    d[1], d[2] = d[1] + (e.qty or 0), d[2] + e.amount
+end
+
 -- Its auctions here: posted, sold, expired, cancelled (units), the last
--- sale's unit price (nil: not known); nil: none seen
+-- sale's unit price (nil: not known), its sales a day as A.OwnSoldDays
+-- gives them (one pass of the ledger for both); nil: none seen
 function A.Own(itemID)
-    local sold, expired, cancelled, last = 0, 0, 0, nil
+    local sold, expired, cancelled, last, days = 0, 0, 0, nil, {}
     for _, e in ipairs(Bookings(0, nil, itemID)) do
         local qty = e.qty or 0
         if e.src == "ahsale" then
             sold = sold + qty
+            AddSoldDay(days, e)
             -- (newest first: the first sale seen is the last one)
             if not last and qty > 0 then last = math.floor(e.amount / qty) end
         elseif e.src == "ahexpired" then expired = expired + qty
@@ -89,18 +98,14 @@ function A.Own(itemID)
     end
     local posted = sold + expired + cancelled + up
     if posted == 0 then return nil end
-    return posted, sold, expired, cancelled, last
+    return posted, sold, expired, cancelled, last, days
 end
 
 -- The player's own sales of the item a day here: { [day] = { units, copper } }
 function A.OwnSoldDays(itemID, house)
     local list = {}
     for _, e in ipairs(Bookings(0, house, itemID)) do
-        if e.src == "ahsale" then
-            local d = list[DayOf(e)] or { 0, 0 }
-            list[DayOf(e)] = d
-            d[1], d[2] = d[1] + (e.qty or 0), d[2] + e.amount
-        end
+        if e.src == "ahsale" then AddSoldDay(list, e) end
     end
     return list
 end
