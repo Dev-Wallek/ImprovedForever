@@ -2243,6 +2243,8 @@ local CHECKS = {
         assert(isOld and old:find(date("%d.%m. %H:%M", at), 1, true) and old:find("|cff9d917a", 1, true),
             "an old price's time: " .. tostring(old))
         assert(not A.PriceAge(at, true):find("|c", 1, true), "plain has a colour")
+        local dayStart = (math.floor(time() / 86400) - 1) * 86400
+        assert(A.PriceAge(dayStart, true) == date("%d.%m.", dayStart), "a day without its time shows a time: " .. A.PriceAge(dayStart, true))
         local today, house = A.Today(), A.house
         A.Store("N").items[-1] = { [today] = "150:5" }
         A.Store("H").items[-1] = { [today - 4] = "20000:3" }
@@ -2286,14 +2288,14 @@ local CHECKS = {
         lines, rights = {}, {}
         A.Store("H").items[999001] = { [A.Today() - 1] = "150:5", [A.Today()] = "-" }
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
-        assert(rights[1] == "" and lines[2]:find("Horde", 1, true) and rights[2]:find("none listed · last ", 1, true),
+        assert(rights[1] == "" and lines[2]:find("Horde", 1, true) and rights[2]:find("|cff9d917anone listed · last|r ", 1, true),
             "none listed not on the open house's line: " .. tostring(rights[1]) .. "|" .. tostring(rights[2]))
         assert(not rights[2]:find(" min", 1, true), "yesterday's price with today's time: " .. tostring(rights[2]))
         -- (no kept price here, another house has one: a line of its own)
         A.Store("H").items[999001] = { [A.Today()] = "-" }
         lines, rights = {}, {}
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
-        assert(rights[1] == "" and lines[2]:find("Horde", 1, true) and rights[2] == "none listed"
+        assert(rights[1] == "" and lines[2]:find("Horde", 1, true) and rights[2] == "|cff9d917anone listed|r"
             and lines[3]:find("Alliance", 1, true), "none listed without a kept price: " .. tostring(rights[2]))
         lines, rights = first, firstRights
         A.Store("H").items[999001] = { [A.Today()] = "150:5" }
@@ -2306,7 +2308,8 @@ local CHECKS = {
         assert(lines[1] == "Auction: lowest", "no price on a merchant's ware: " .. tostring(lines[1]))
         assert(lines[2]:find("Horde", 1, true) and lines[3]:find("Alliance", 1, true), "houses not open first: " .. tostring(lines[2]) .. tostring(lines[3]))
         assert(rights[2]:find(" min", 1, true), "fresh price without minutes: " .. tostring(rights[2]))
-        assert(rights[3]:find(date("%d.%m. ", oldAt), 1, true), "old price without a date: " .. tostring(rights[3]))
+        -- (seen without its time: the day alone, no made-up time of day)
+        assert(rights[3]:find("|cff9d917a" .. date("%d.%m.", oldAt) .. "|r", 1, true), "old price without its day alone: " .. tostring(rights[3]))
         if IF.Wiki then
             assert(page, "no Wiki page for the item")
             local h, a = notes:find("Horde house (", 1, true), notes:find("Alliance house (", 1, true)

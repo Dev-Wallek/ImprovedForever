@@ -522,12 +522,14 @@ function A.Stats()
     return n, prices.scannedAt
 end
 
--- A price's time: "18 min" under an hour, older "20.12. 18:40" (dimmed unless plain);
+-- A price's time: "18 min" under an hour, older "20.12. 18:40" (dimmed unless plain),
+-- "20.12." when only its day is known (A.Latest gives the day's start then);
 -- second result: whether it is an hour old or more
 function A.PriceAge(at, plain)
     local s = math.max(0, time() - at)
-    if s < 3600 then return math.floor(s / 60) .. " min", false end
-    local text = date("%d.%m. %H:%M", at)
+    local dayOnly = at % DAY == 0
+    if s < 3600 and not dayOnly then return math.floor(s / 60) .. " min", false end
+    local text = date(dayOnly and "%d.%m." or "%d.%m. %H:%M", at)
     return plain and text or ("|cff9d917a" .. text .. "|r"), true
 end
 
@@ -1797,11 +1799,11 @@ local function TooltipPrices(tooltip, data)
     -- (the open house's own line says when none is up there, with its last price if kept)
     local here = A.House()
     if none and not (houses[1] and houses[1].house == here) then
-        tooltip:AddDoubleLine("  " .. HouseMark(here) .. " " .. A.HOUSE_NAMES[here], "none listed", r, g, b, 1, 1, 1)
+        tooltip:AddDoubleLine("  " .. HouseMark(here) .. " " .. A.HOUSE_NAMES[here], "|cff9d917anone listed|r", r, g, b, 1, 1, 1)
     end
     for _, h in ipairs(houses) do
         local text = Price(h.lowest) .. "  " .. A.PriceAge(h.at)
-        if none and h.house == here then text = "none listed · last " .. text end
+        if none and h.house == here then text = "|cff9d917anone listed · last|r " .. text end
         local sales = A.Settings().tooltipDetails and A.SaleText(itemID, h.house)
         if sales then text = text .. " · " .. sales end
         tooltip:AddDoubleLine("  " .. HouseMark(h.house) .. " " .. A.HOUSE_NAMES[h.house], text, r, g, b, 1, 1, 1)
