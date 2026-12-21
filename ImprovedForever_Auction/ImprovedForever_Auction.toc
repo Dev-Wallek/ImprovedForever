@@ -26,6 +26,5 @@ Tasks.lua
 AuctionTasksClassic.lua
 TaskCraft.lua
 VendorTasks.lua
-ProfessionTasks.lua
 AuctionEditor.lua
 AuctionSettings.lua
