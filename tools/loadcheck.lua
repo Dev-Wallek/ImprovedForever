@@ -6190,6 +6190,8 @@ local CHECKS = {
             Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12, true)
             Want(DEP .. " ahsale;250;77;5;A ahcut;-12;77;5;A")
             assert(L.Auctions()[1]:find(";15;", 1, true), "15 left: " .. tostring(L.Auctions()[1]))
+            -- (the sold part's deposit left with the sale: 15 of 20 units keep 15 of the 20 deposit)
+            assert(L.Auctions()[1]:find(";15;50;15;", 1, true), "deposit follows the rest: " .. tostring(L.Auctions()[1]))
             Letter(15, 750, 0, 38, true)
             assert(not Open_(), "all sold")
             assert(r.Flat():find("ahsale;750;77;15;A", 1, true))

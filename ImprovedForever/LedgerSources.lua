@@ -288,8 +288,11 @@ local function Sale(money, inv)
         if e then p.item, p.qty, p.house = e.item, count or e.qty, e.house end
     end
     if e then
+        local before = e.qty
         e.qty = e.qty - (count or e.qty)
         if e.qty > 0 then
+            -- (the sold part's deposit came back with the letter: only the rest is still up)
+            e.deposit = math.floor(e.deposit * e.qty / before)
             -- (the rest is open again, or lapsed once its end has passed: the mailbox judges it then)
             e.state = time() >= e.ends and 2 or nil
             Put(id, e)
