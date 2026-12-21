@@ -525,6 +525,24 @@ end
 local MENU_W, ENTRY_H = 200, 20
 local REPEAT_DELAY, REPEAT_EVERY = 0.35, 0.08
 
+-- Told when the menu opens, closes or changes (the lists show its legend)
+local menuListeners = {}
+function TK.OnMenu(fn)
+    menuListeners[#menuListeners + 1] = fn
+end
+
+local function MenuChanged()
+    TK.RenderTracker()
+    for _, fn in ipairs(menuListeners) do fn() end
+end
+
+-- A task taken off, by the menu or by Square / X held
+local function RemoveTask(task)
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LOG_ABANDON_QUEST or 846)
+    IF.Print("task removed: " .. task.name .. ".")
+    TK.Remove(task)
+end
+
 -- The game's menu box: its atlas a little past the frame (its inset
 -- 8 / 8 / 8 / 15), a title over a divider
 local function MenuBox(name)
@@ -690,11 +708,7 @@ local OpenQty
 local MENU = {
     { "Quantity", function(task) OpenQty(task) end, sub = true },
     -- (Square held on the task does it too)
-    { "Remove", function(task)
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LOG_ABANDON_QUEST or 846)
-        IF.Print("task removed: " .. task.name .. ".")
-        TK.Remove(task)
-    end },
+    { "Remove", RemoveTask },
 }
 
 local function RenderMenu()
@@ -769,14 +783,19 @@ end
 function OpenQty(task)
     qty.task, qty.value, qty.held = task, math.max(1, task.count - (task.made or 0)), nil
     RenderQty()
-    -- (its top level with its entry, as the game's submenus)
+    -- (its top level with its entry, as the game's submenus; on the menu's
+    -- other side from where the menu was opened)
     qtyBox:ClearAllPoints()
-    qtyBox:SetPoint("TOPRIGHT", menu.entries[menu.sel], "TOPLEFT", -18, 13)
+    if menu.side == "right" then
+        qtyBox:SetPoint("TOPLEFT", menu.entries[menu.sel], "TOPRIGHT", 18, 13)
+    else
+        qtyBox:SetPoint("TOPRIGHT", menu.entries[menu.sel], "TOPLEFT", -18, 13)
+    end
     qtyBox:SetFrameLevel(menu:GetFrameLevel() + 20)
     qtyBox:Show()
     PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
     RenderMenu()
-    TK.RenderTracker()
+    MenuChanged()
 end
 
 local function CloseQty()
@@ -784,7 +803,7 @@ local function CloseQty()
     qtyBox:Hide()
     qty.task, qty.held = nil, nil
     RenderMenu()
-    TK.RenderTracker()
+    MenuChanged()
 end
 
 local STEPS = { LEFT = 1, RIGHT = 1, UP = 5, DOWN = 5 }
@@ -816,9 +835,8 @@ function QtyPress(name)
             task.count = (task.made or 0) + value
             PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_OPEN or 875)
             TK.Changed()
-        else
-            TK.RenderTracker()
         end
+        MenuChanged()
     elseif name == "B" then
         CloseQty()
     end
@@ -838,7 +856,24 @@ local function CloseMenu()
     qty.task, qty.held = nil, nil
     menu:Hide()
     menu.task = nil
-    TK.RenderTracker()
+    MenuChanged()
+end
+TK.CloseMenu = CloseMenu
+
+-- nil, "menu" or "qty" (its quantity submenu up)
+function TK.MenuState()
+    if qtyBox:IsShown() then return "qty" end
+    return menu:IsShown() and "menu" or nil
+end
+
+-- A quantity step held (the pad's D-pad): repeated until let go; for a
+-- window whose own keys don't repeat
+function TK.MenuRepeat(name, down)
+    if down then
+        if qtyBox:IsShown() and STEPS[name] then qty.held = { name = name, next = GetTime() + REPEAT_DELAY } end
+    elseif qty.held and qty.held.name == name then
+        qty.held = nil
+    end
 end
 
 -- With the mouse: Escape, or a click away from them, closes the menu
@@ -851,7 +886,7 @@ menu:SetScript("OnHide", function()
     qtyBox:Hide()
     qty.task, qty.held = nil, nil
     menu.task = nil
-    TK.RenderTracker()
+    MenuChanged()
     closing = false
 end)
 qtyBox:SetScript("OnHide", function()
@@ -866,17 +901,27 @@ away:SetScript("OnEvent", function()
     end
 end)
 
--- Opened at the picked task's left (the panel is at the screen's right)
-function OpenMenu(index)
-    local task, b = TK.Tasks()[index], blocks[index]
-    if not (task and b) then return end
-    menu.task, menu.sel = task, 1
+-- A task's menu at an anchor, on its left (side "left", the default: the
+-- tracker is at the screen's right) or its right (the lists')
+function TK.OpenMenu(task, anchor, side)
+    if not (task and anchor) then return end
+    menu.task, menu.sel, menu.side = task, 1, side
     RenderMenu()
     menu:ClearAllPoints()
-    menu:SetPoint("TOPRIGHT", b.status, "TOPLEFT", -40, 6)
+    if side == "right" then
+        menu:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 8, 6)
+    else
+        menu:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -40, 6)
+    end
     menu:Show()
     PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
-    TK.RenderTracker()
+    MenuChanged()
+end
+
+-- The tracker's: the task's block
+function OpenMenu(index)
+    local b = blocks[index]
+    TK.OpenMenu(TK.Tasks()[index], b and b.status, "left")
 end
 
 function TK.MenuPress(name)
@@ -1067,16 +1112,22 @@ local KEYS = { PADDUP = "UP", PADDDOWN = "DOWN", PADDLEFT = "LEFT", PADDRIGHT = 
 -- or anything else pressed, before: kept
 local REMOVE_HOLD = 1.2
 local removing                  -- { task, start }
+local remover = CreateFrame("Frame")   -- (runs while a task is held)
+remover:Hide()
 
-local function RemoveProgress()
-    return removing and math.min(1, (GetTime() - removing.start) / REMOVE_HOLD) or 0
+-- 0 to 1: how far the held task's bar is (0 for any other task; no task:
+-- the held one's)
+function TK.RemoveProgress(task)
+    if not removing or (task and task ~= removing.task) then return 0 end
+    return math.min(1, (GetTime() - removing.start) / REMOVE_HOLD)
 end
+local RemoveProgress = TK.RemoveProgress
 
 local function RenderRemove()
     -- (the legend's Square ring lit as it comes)
     for _, ring in ipairs(legend.rings) do ring:SetProgress(RemoveProgress()) end
     for _, b in ipairs(blocks) do
-        local p = removing and b.task == removing.task and RemoveProgress() or 0
+        local p = b.task and RemoveProgress(b.task) or 0
         b.fill:SetShown(p > 0)
         b.fill:SetWidth(math.max(1, (W - 16) * p))
         b.fill:SetColorTexture(1, 0.3, 0.2, 0.18 + 0.2 * p)
@@ -1086,21 +1137,29 @@ end
 function TK.DropRemove()
     if not removing then return end
     removing = nil
+    remover:Hide()
     RenderRemove()
 end
 
-catcher:SetScript("OnUpdate", function()
-    if not removing then return end
-    local p = RemoveProgress()
-    if p >= 1 then
+function TK.HoldRemove(task)
+    removing = { task = task, start = GetTime() }
+    remover:Show()
+end
+
+-- The held task gone once its bar is full (any window's list: the bar
+-- itself is drawn by each)
+function TK.TickRemove()
+    if removing and RemoveProgress() >= 1 then
         local task = removing.task
         TK.DropRemove()
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LOG_ABANDON_QUEST or 846)
-        IF.Print("task removed: " .. task.name .. ".")
-        TK.Remove(task)
-        return
+        RemoveTask(task)
     end
-    RenderRemove()
+end
+
+remover:SetScript("OnUpdate", TK.TickRemove)
+
+catcher:SetScript("OnUpdate", function()
+    if removing then RenderRemove() end
 end)
 
 -- A press: the menu first (and its submenu: L2 / R2 step there), then the
@@ -1120,7 +1179,7 @@ local function Press(name)
     elseif name == "Y" and task then
         OpenMenu(focus.index)
     elseif name == "X" and task then
-        removing = { task = task, start = GetTime() }
+        TK.HoldRemove(task)
     elseif name == "B" then
         TK.TakePad(false)
     end
@@ -1132,11 +1191,11 @@ if catcher.EnableGamePadButton then
         if not name or name == "B" then return end
         Press(name)
         -- (a quantity step held: repeated)
-        if qtyBox:IsShown() and STEPS[name] then qty.held = { name = name, next = GetTime() + REPEAT_DELAY } end
+        TK.MenuRepeat(name, true)
     end)
     catcher:SetScript("OnGamePadButtonUp", function(_, button)
         local name = KEYS[button]
-        if qty.held and qty.held.name == name then qty.held = nil end
+        TK.MenuRepeat(name, false)
         -- (Square let go before the bar is full: kept)
         if name == "X" then TK.DropRemove() end
         -- (Circle on its release: the tracker's own Circle would take it too)

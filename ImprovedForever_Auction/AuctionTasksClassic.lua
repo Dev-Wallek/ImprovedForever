@@ -36,7 +36,11 @@ local Glyph = function(key, size) return BY.Glyph(key, size) end
 -- task ("All tasks" first, the ready ones under their header). list =
 -- IF.TaskList(parent, width, rows, onClick): list.frame (to place),
 -- list:Render(focused, extra) (extra: "All tasks"' second line),
--- list:Picked() (the task; nil: all), list:Step(dir), list:Pick(index)
+-- list:Picked() (the task; nil: all), list:Step(dir), list:Pick(index);
+-- the task's keys (the caller passes each press and release): list:Press(name)
+-- (true: taken: X held removes the picked task, Y or a right-click opens its
+-- menu, Tasks.lua; with the menu open every press is its), list:Release(name),
+-- list:Hints(Glyph) (their legend)
 ---------------------------------------------------------------------------
 local function Header(parent, width)
     local header = K.NewFrame("Frame", nil, parent)
@@ -58,19 +62,28 @@ function IF.TaskList(parent, width, rowsFit, onClick)
     local box = BY.Panel(parent, 0.4)
     box:SetWidth(width)
     list.frame = box
+    local rows = {}
+    list.rows = rows
     local title = K.ChatText(box, 12, KC.dimGold)
     title:SetPoint("TOP", 0, -10)
-    local rows = {}
     local rowW = width - 16
     for i = 1, rowsFit do
         local row = BY.ItemRow(box, rowW, ROW_H - 4, rowW - 50 - 6)
         row:SetPoint("TOPLEFT", 8, -30 - (i - 1) * ROW_H)
-        row:SetScript("OnClick", function(self)
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, button)
             if self.index then
                 list:Pick(self.index)
                 if onClick then onClick() end
+                local task = list:Picked()
+                if button == "RightButton" and task then TK.OpenMenu(task, self, "right") end
             end
         end)
+        -- (Square / X held on a task: a bar filling behind it)
+        row.fill = row:CreateTexture(nil, "BACKGROUND", nil, 7)
+        row.fill:SetPoint("TOPLEFT")
+        row.fill:SetPoint("BOTTOMLEFT")
+        row.fill:Hide()
         row.header = Header(box, rowW)
         row.header:SetPoint("TOPLEFT", 8, -30 - (i - 1) * ROW_H)
         rows[i] = row
@@ -150,7 +163,71 @@ function IF.TaskList(parent, width, rowsFit, onClick)
                 row.focus:SetShown(index == self.sel)
                 row.focus:SetVertexColor(fr, fg, fb, focused and 1 or 0.35)
             end
+            row.task = line and line.task or nil
         end
+        self:Fills()
+    end
+
+    -- The held task's bar behind its row
+    function list:Fills()
+        for _, row in ipairs(rows) do
+            local p = row.task and TK.RemoveProgress(row.task) or 0
+            row.fill:SetShown(p > 0)
+            row.fill:SetWidth(math.max(1, rowW * p))
+            row.fill:SetColorTexture(1, 0.3, 0.2, 0.18 + 0.2 * p)
+        end
+    end
+
+    -- (drawn only while a bar runs, and once more as it falls to nothing)
+    local filling = false
+    box:SetScript("OnUpdate", function()
+        local active = TK.RemoveProgress() > 0
+        if active or filling then list:Fills() end
+        filling = active
+    end)
+
+    -- A row to anchor the menu to: the picked task's, else the first
+    function list:AnchorRow()
+        for _, row in ipairs(rows) do
+            if row:IsShown() and row.index == self.sel then return row end
+        end
+        return rows[1]
+    end
+
+    -- true: the key is the list's (a menu open: all of them)
+    function list:Press(name)
+        if TK.MenuState() then
+            TK.MenuPress(name)
+            return true
+        end
+        -- (anything else pressed while removing: kept)
+        if name ~= "X" then TK.DropRemove() end
+        local task = self:Picked()
+        if not task then return false end
+        if name == "X" then
+            TK.HoldRemove(task)
+            return true
+        elseif name == "Y" then
+            TK.OpenMenu(task, self:AnchorRow(), "right")
+            return true
+        end
+        return false
+    end
+
+    -- (X let go before the bar is full: kept)
+    function list:Release(name)
+        if name == "X" then TK.DropRemove() end
+    end
+
+    function list:Hints(Glyph)
+        local state = TK.MenuState()
+        if state == "qty" then
+            return Glyph("A") .. " Set   " .. Glyph("DPAD_LR") .. " 1   " .. Glyph("DPAD_UD") .. " 5   "
+                .. Glyph("B") .. " Back   "
+        elseif state then
+            return Glyph("A") .. " Select   " .. Glyph("B") .. " Close   "
+        end
+        return self:Picked() and (Glyph("X") .. " Hold to Remove   " .. Glyph("Y") .. " More   ") or ""
     end
 
     -- (the stick's glyph in the title: the caller says which glyph)
@@ -328,7 +405,11 @@ function TT.Render()
 end
 
 function TT.Hints()
+    -- (the task's menu open: its keys)
+    if TK.MenuState() then return tasks:Hints(Glyph) end
     local text = Glyph("LS") .. " " .. (column == "tasks" and "Task" or "Item") .. "   "
+    -- (a task picked: its keys; the item's screen's X, Watch, is not here)
+    if column == "tasks" and tasks:Picked() then return text .. tasks:Hints(Glyph) .. Glyph("B") .. " Close" end
     if DT.ItemID() and items[itemSel] and DT.ItemID() == items[itemSel].itemID then
         text = text .. DT.Hints()
     end
@@ -337,6 +418,8 @@ end
 
 -- The left stick: left / right the column, up / down the pick in it
 function TT.StickSide(dir)
+    if TK.MenuState() then return end
+    TK.DropRemove()
     local want = dir < 0 and "tasks" or "items"
     if want == column then return end
     column = want
@@ -345,6 +428,8 @@ function TT.StickSide(dir)
 end
 
 function TT.StickStep(dir)
+    if TK.MenuState() then return end
+    TK.DropRemove()
     if column == "tasks" then
         if tasks:Step(dir) then itemSel, itemTop, pickedAt = 1, 1, GetTime() end
     else
@@ -356,9 +441,17 @@ function TT.StickStep(dir)
 end
 
 -- The buttons: the item's screen's (Circle: not its; the auction house closes)
+-- (the task's menu open: all of them are its; the tasks' column: X held and
+-- Y are the picked task's, not the item screen's)
 function TT.Press(name, fast)
+    if TK.MenuState() then return tasks:Press(name) end
+    if column == "tasks" and tasks:Press(name) then return true end
     if DT.ItemID() and DT.Press(name, fast, true) then return true end
     return name ~= "B"
+end
+
+function TT.Release(name)
+    tasks:Release(name)
 end
 
 -- A moment's rest on an item: its screen opened (searched), the quantity
@@ -378,6 +471,8 @@ function TT.Show()
 end
 
 function TT.Hide()
+    TK.CloseMenu()
+    TK.DropRemove()
     DT.Close()
     DT.Home()
     if f then f:Hide() end
@@ -385,6 +480,9 @@ function TT.Hide()
 end
 
 TK.OnChange(function()
+    if f and f:IsShown() then BY.Render() end
+end)
+TK.OnMenu(function()
     if f and f:IsShown() then BY.Render() end
 end)
 

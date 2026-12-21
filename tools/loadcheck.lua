@@ -7367,6 +7367,113 @@ local function LootRig(body)
     if not ok then error(e, 0) end
 end
 
+-- (S-311: the task lists' keys, at the vendor and the auction house; two tasks put in the character's
+-- list, the clock and the vendor's Buy stubbed, all put back after)
+local function TaskRig(body)
+    local IF = rawget(_G, "ImprovedForever")
+    local TK, VT, TT = IF and IF.Tasks, IF and IF.VendorTasks, IF and IF.AuctionTasks
+    if not (TK and VT and TT and VT.tasks) then return end
+    local wasTasks, wasTime, wasBuy, wasPad = IF.charDB.tasks, rawget(_G, "GetTime"), VT.Buy, IF.Input.Pad
+    local now = 1000
+    local function Task(id, name)
+        return { recipeID = id, name = name, icon = 1, count = 5, made = 1, reagents = { { itemID = 2589, per = 2 } } }
+    end
+    local ok, e = pcall(function()
+        rawset(_G, "GetTime", function() return now end)
+        IF.charDB.tasks = { Task(1, "First"), Task(2, "Second") }
+        IF.Input.Pad = function() return true end
+        local list = VT.tasks
+        list:Refresh()
+        body(IF, TK, VT, TT, list, function(dt) now = now + dt end, Task)
+    end)
+    TK.CloseMenu()
+    TK.DropRemove()
+    IF.charDB.tasks, VT.Buy, IF.Input.Pad = wasTasks, wasBuy, wasPad
+    rawset(_G, "GetTime", wasTime)
+    if not ok then error(e, 0) end
+end
+
+CHECKS[#CHECKS + 1] = { name = "tasks: X held removes the picked task, a short press nothing", fn = function()
+    TaskRig(function(_, TK, VT, TT, list, wait, Task)
+        TT.Build(CreateFrame("Frame"))
+        local function Hold(press, release, seconds)
+            assert(press("X"), "X was not taken")
+            wait(seconds)
+            TK.TickRemove()
+            release("X")
+            assert(TK.RemoveProgress() == 0, "the bar kept running after X was let go")
+        end
+        -- the vendor's list: the picked task is the first one's
+        assert(list:Pick(2) or list:Picked(), "no task picked")
+        local first = list:Picked()
+        assert(first and first.name == "First", "picked " .. tostring(first and first.name))
+        Hold(function(n) return list:Press(n) end, function(n) list:Release(n) end, 0.5)
+        assert(#TK.Tasks() == 2, "a short press removed a task")
+        Hold(function(n) return list:Press(n) end, function(n) list:Release(n) end, 1.3)
+        assert(#TK.Tasks() == 1 and TK.Tasks()[1].name == "Second", "a long hold did not remove the picked task")
+        -- the auction house's tab, the tasks' column
+        table.insert(TK.Tasks(), Task(3, "Third"))
+        TT.Render()
+        TT.StickSide(-1)
+        TT.StickStep(1)
+        Hold(function(n) return TT.Press(n) end, function(n) TT.Release(n) end, 0.5)
+        assert(#TK.Tasks() == 2, "a short press at the auction house removed a task")
+        Hold(function(n) return TT.Press(n) end, function(n) TT.Release(n) end, 1.3)
+        assert(#TK.Tasks() == 1, "a long hold at the auction house removed nothing")
+        -- (another key while holding: kept)
+        assert(TT.Press("X"))
+        wait(0.5)
+        assert(TK.RemoveProgress() > 0, "no hold running")
+        TT.Press("A")
+        assert(TK.RemoveProgress() == 0, "another key left the hold running")
+        wait(1)
+        TK.TickRemove()
+        assert(#TK.Tasks() == 1, "another key did not drop the hold")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "tasks: Y opens the menu, a new quantity changes what is missing", fn = function()
+    TaskRig(function(_, TK, VT, _, list)
+        list:Pick(2)
+        assert(list:Picked(), "no task picked")
+        local task = list:Picked()
+        local before = TK.NeedsFor(task)[1].missing
+        assert(list:Press("Y") and TK.MenuState() == "menu", "Y did not open the menu")
+        assert(list:Press("A") and TK.MenuState() == "qty", "A did not open the quantity")
+        list:Press("RIGHT")
+        list:Press("RIGHT")
+        list:Press("A")
+        assert(TK.MenuState() == nil, "the menu stayed open")
+        assert(task.count == task.made + 4 + 2, "count " .. task.count)
+        assert(TK.NeedsFor(task)[1].missing == before + 4, "missing " .. TK.NeedsFor(task)[1].missing)
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "tasks: the vendor's Y buys all in its items column, a right-click opens the menu", fn = function()
+    TaskRig(function(IF, TK, VT, _, list)
+        local catcher
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts and f.__scripts.OnGamePadButtonDown
+            if fn and debug.getinfo(fn).source:find("VendorTasks") then catcher = f end
+        end
+        assert(catcher, "no vendor catcher")
+        local bought = {}
+        VT.Buy = function(all) bought[#bought + 1] = all end
+        VT.column = "items"
+        list:Pick(2)
+        assert(list:Picked(), "no task picked")
+        catcher.__scripts.OnGamePadButtonDown(catcher, "PAD4")
+        assert(bought[1] == true and TK.MenuState() == nil, "Y in the items' column did not buy all")
+        local row = list.rows[2]
+        assert(row, "no task row")
+        row.index = 2
+        row.__scripts.OnClick(row, "RightButton")
+        assert(TK.MenuState() == "menu", "a right-click did not open the menu")
+        catcher.__scripts.OnGamePadButtonUp(catcher, "PAD2")
+        assert(TK.MenuState() == nil, "B did not close the menu")
+    end)
+end }
+
 -- (S-310: the loot field, found among the Panel's blocks)
 local function LootField()
     local IF = rawget(_G, "ImprovedForever")

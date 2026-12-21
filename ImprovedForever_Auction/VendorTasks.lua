@@ -8,7 +8,8 @@
 -- what the picked one (or all) still needs that this vendor sells, how
 -- many and what they cost here. The D-pad: left / right the column, up /
 -- down the pick in it. Cross buys the picked item, Triangle all
--- of them, Circle closes.
+-- of them (in the tasks' column, with a task picked: Square held removes it,
+-- Triangle opens its menu, as at the auction house), Circle closes.
 local IF = ImprovedForever
 
 local K = IF.ConfigKit
@@ -100,6 +101,7 @@ end)
 tasks.frame:SetPoint("TOPLEFT", 14, -30)
 tasks.frame:SetPoint("BOTTOMLEFT", 14, 14)
 tasks:SetGlyph("DPAD_UD")
+VT.tasks = tasks
 
 -- Right: what this vendor sells for it, the hold box under it
 local box = BY.Panel(panel, 0.4)
@@ -226,10 +228,17 @@ function VT.Render()
     -- (the buy box clear of it)
     hold:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", (mouse and #list > 1) and -(8 + MOUSE_W + 6) or -8, 8)
     local label, key = VT.switch:Behind()
-    hints:SetText(Glyph("DPAD_LR") .. " Tasks / Items   " .. Glyph("DPAD_UD") .. " Move   "
-        .. (#list > 0 and (Glyph("A") .. " Buy   " .. Glyph("Y") .. " Buy All   ") or "")
-        .. (label and (Glyph(key) .. " " .. label .. "   ") or "")
-        .. Glyph("B") .. " Close")
+    local taskKeys = (VT.column == "tasks" or TK.MenuState()) and tasks:Hints(Glyph) or ""
+    if TK.MenuState() then
+        hints:SetText(taskKeys)
+    else
+        -- (a task picked: its keys in place of Buy All, which is Y's in the items' column)
+        hints:SetText(Glyph("DPAD_LR") .. " Tasks / Items   " .. Glyph("DPAD_UD") .. " Move   "
+            .. (#list > 0 and (Glyph("A") .. " Buy   " .. (taskKeys == "" and (Glyph("Y") .. " Buy All   ") or "")) or "")
+            .. taskKeys
+            .. (label and (Glyph(key) .. " " .. label .. "   ") or "")
+            .. Glyph("B") .. " Close")
+    end
     legend:SetWidth(math.max(W, hints:GetStringWidth() + 28))
     -- The picked one's tooltip, beside the panel (a row's under the mouse
     -- first)
@@ -301,7 +310,7 @@ panel:SetScript("OnUpdate", function() VT.switch:Update() end)
 local catcher = K.NewFrame("Frame", nil, panel)
 catcher:SetAllPoints(panel)
 local KEYS = { PADDUP = "UP", PADDDOWN = "DOWN", PADDLEFT = "LEFT", PADDRIGHT = "RIGHT",
-    PAD1 = "A", PAD2 = "B", PAD4 = "Y", PADLTRIGGER = "LT", PADRTRIGGER = "RT" }
+    PAD1 = "A", PAD2 = "B", PAD3 = "X", PAD4 = "Y", PADLTRIGGER = "LT", PADRTRIGGER = "RT" }
 
 local function TakePad(on)
     if catcher.EnableGamePadButton and not IF.InCombat() then catcher:EnableGamePadButton(on and true or false) end
@@ -318,7 +327,11 @@ VT.switch = IF.Focus.Switch(panel, {
     end,
 })
 
+-- (a task's menu open: every key is its; the tasks' column: X held and Y
+-- are the picked task's, Y in the items' column buys all)
 local function Press(name)
+    if TK.MenuState() then return tasks:Press(name) end
+    if VT.column == "tasks" and tasks:Press(name) then return end
     if name == "LT" or name == "RT" then return VT.switch:Press(name) end
     if name == "LEFT" or name == "RIGHT" then
         VT.column = name == "LEFT" and "tasks" or "items"
@@ -340,11 +353,20 @@ end
 if catcher.EnableGamePadButton then
     catcher:SetScript("OnGamePadButtonDown", function(_, button)
         local name = KEYS[button]
-        if name and name ~= "B" then Press(name) end
+        if name and name ~= "B" then
+            Press(name)
+            TK.MenuRepeat(name, true)
+        end
     end)
     catcher:SetScript("OnGamePadButtonUp", function(_, button)
-        -- (Circle on its release: the merchant window's own Circle would close it)
-        if KEYS[button] == "B" then VT.Close() end
+        local name = KEYS[button]
+        tasks:Release(name)
+        TK.MenuRepeat(name, false)
+        -- (Circle on its release: the merchant window's own Circle would close it;
+        -- a menu open: it is the menu's)
+        if name == "B" then
+            if TK.MenuState() then TK.MenuPress("B") else VT.Close() end
+        end
     end)
     -- (setting a gamepad handler switches the frame's input on by itself: off
     -- until it is wanted, else a frame on screen takes the pad from login)
@@ -368,6 +390,8 @@ function VT.Close()
 end
 
 panel:SetScript("OnHide", function()
+    TK.CloseMenu()
+    TK.DropRemove()
     VT.switch.focus = "ours"
     TakePad(false)
     IF.Focus.DimNative(panel, false)
@@ -504,6 +528,9 @@ events:SetScript("OnEvent", function(_, event)
 end)
 
 TK.OnChange(function()
+    if panel:IsShown() then VT.Render() end
+end)
+TK.OnMenu(function()
     if panel:IsShown() then VT.Render() end
 end)
 
