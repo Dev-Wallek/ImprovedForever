@@ -2397,7 +2397,7 @@ local CHECKS = {
                 for _, f in ipairs(frames) do if f.__text == text then return true end end
             end
             local drawn, why = pcall(function()
-                SA.Build(CreateFrame("Frame"), -60)
+                SA.Build(CreateFrame("Frame"), -60, CreateFrame("Button"))
                 SA.Press("RIGHT") SA.Press("RIGHT") SA.Press("RIGHT")
                 SA.Render()
                 assert(Says("Earned / spent per 2 weeks") and Says("All time"), "all time not drawn in bars of 2 weeks")

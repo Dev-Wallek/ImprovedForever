@@ -65,8 +65,9 @@ local function SetFilter(n)
     BY.Render()
 end
 
--- parent: the Auctions tab's page; y: where its views begin
-function SA.Build(parent, y)
+-- parent: the Auctions tab's page; y: where its views begin; after: the last
+-- of the page's buttons on the row above them, the filter goes right of it
+function SA.Build(parent, y, after)
     f = K.NewFrame("Frame", nil, parent)
     f:SetPoint("TOPLEFT", 14, y)
     f:SetPoint("BOTTOMRIGHT", -16, 36)
@@ -85,12 +86,12 @@ function SA.Build(parent, y)
 
     f.chips = {}
     f.pad = K.ChatText(f, 12, KC.help)
-    f.pad:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 12)
+    f.pad:SetPoint("LEFT", after, "RIGHT", 14, 0)
     f.pad:SetText(Glyph("Y"))
     for i, fl in ipairs(FILTERS) do
         local b = BY.ChoiceButton(f, 26)
         b:SetWidth(CHIP_W)
-        b:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 34 + (i - 1) * (CHIP_W + 6), 6)
+        b:SetPoint("LEFT", i == 1 and f.pad or f.chips[i - 1], "RIGHT", i == 1 and 8 or 6, 0)
         b:SetScript("OnClick", function() SetFilter(i) end)
         b:Set(fl[2])
         f.chips[i] = b

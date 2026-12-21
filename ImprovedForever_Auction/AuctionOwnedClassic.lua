@@ -95,7 +95,7 @@ function OW.Build(parent)
         b.view, b.label = v[1], v[2]
         page.tabs[i] = b
     end
-    page.sales = IF.AuctionSales.Build(page, TOP)
+    page.sales = IF.AuctionSales.Build(page, TOP, page.tabs[2])
     f = K.NewFrame("Frame", nil, page)
     f:SetAllPoints(page)
     summary = K.ChatText(f, 12, KC.cream2)
