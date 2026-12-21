@@ -1896,9 +1896,9 @@ local CHECKS = {
         db.replicateAt = 5
         local realms = {
             [""] = { scannedAt = 20, items = { [1] = { [5] = "a", [6] = "b" }, [2] = { [6] = "c" } },
-                myPrices = { [1] = 10 }, bargains = {}, replicateAt = 30 },
+                myPrices = { [1] = 10 }, bargains = {}, replicateAt = 30, seenAt = { [1] = 500, [2] = 400 } },
             R = { houses = { A = { scannedAt = 10, items = { [1] = { [4] = "x", [5] = "y" } },
-                myPrices = { [1] = 5, [3] = 7 } }, N = { items = { [9] = { [1] = "n" } } } }, lastHouse = "N" },
+                myPrices = { [1] = 5, [3] = 7 }, seenAt = { [1] = 900, [3] = 300 } }, N = { items = { [9] = { [1] = "n" } } } }, lastHouse = "N" },
         }
         assert(A.Adopt(realms, "R"), "the player's faction known")
         local R, H = realms.R, realms.R.houses.A
@@ -1906,6 +1906,7 @@ local CHECKS = {
         assert(H.items[1][4] == "x" and H.items[1][5] == "a" and H.items[1][6] == "b" and H.items[2][6] == "c",
             "a day lost or the older scan won")
         assert(H.myPrices[1] == 10 and H.myPrices[3] == 7 and H.scannedAt == 20 and H.bargains == nil, "merge")
+        assert(H.seenAt[1] == 900 and H.seenAt[2] == 400 and H.seenAt[3] == 300, "the newer time of a price kept")
         assert(R.houses.N.items[9][1] == "n" and R.lastHouse == "N" and R.items == nil, "another house touched")
         -- (an unnamed realm's sales add up, its newer image stays)
         realms[""] = { houses = { N = { items = {}, sold = { [9] = { [1] = 2 } }, watched = { [1] = 60 },

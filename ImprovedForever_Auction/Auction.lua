@@ -161,6 +161,10 @@ local function Merge(from, to)
         to.myPrices = to.myPrices or {}
         if newer or not to.myPrices[itemID] then to.myPrices[itemID] = price end
     end
+    for itemID, at in pairs(from.seenAt or {}) do
+        to.seenAt = to.seenAt or {}
+        to.seenAt[itemID] = math.max(to.seenAt[itemID] or 0, at)
+    end
     to.scannedAt = math.max(to.scannedAt or 0, from.scannedAt or 0)
     -- (the scans' sales add up; the newer image stays)
     for itemID, days in pairs(from.sold or {}) do
@@ -430,7 +434,8 @@ function A.UnitNet(itemID)
     return lowest and lowest * (1 - A.Cut()) or nil
 end
 
--- Its latest day with prices: day, lowest, quantity
+-- Its latest day with prices: day, lowest, quantity, when it was last seen
+-- (time(); old data without it: the start of that day)
 -- (nil: never seen up, or not within keepDays, as Prune keeps them)
 function A.Latest(itemID, house)
     local item = Store(house).items[itemID]
@@ -439,7 +444,9 @@ function A.Latest(itemID, house)
         if packed ~= NONE and day >= from and (not last or day > last) then last = day end
     end
     if not last then return nil end
-    return last, Unpack(item[last])
+    local seenAt = Store(house).seenAt
+    local lowest, quantity = Unpack(item[last])
+    return last, lowest, quantity, seenAt and seenAt[itemID] or last * DAY
 end
 
 -- The item in each house with prices, the house open (or open last) first:
@@ -448,10 +455,9 @@ local HOUSES = { "A", "H", "N" }
 local function AcrossHouses(itemID)
     local list, here = {}, A.House()
     for _, house in ipairs(HOUSES) do
-        local day, lowest = A.Latest(itemID, house)
+        local day, lowest, _, at = A.Latest(itemID, house)
         if day then
-            local seenAt = Store(house).seenAt
-            list[#list + 1] = { house = house, lowest = lowest, at = seenAt and seenAt[itemID] or day * DAY,
+            list[#list + 1] = { house = house, lowest = lowest, at = at,
                 age = Today() - day, cut = CUTS[house] }
         end
     end
@@ -468,10 +474,9 @@ A.AcrossHouses = AcrossHouses
 -- (time(); old data without it: the start of that day). nil: never seen.
 function A.Price(itemID)
     if type(itemID) ~= "number" or not IF.db then return nil end
-    local day, lowest = A.Latest(itemID)
+    local day, lowest, _, at = A.Latest(itemID)
     if not day then return nil end
-    local seenAt = Store().seenAt
-    return lowest, seenAt and seenAt[itemID] or day * DAY
+    return lowest, at
 end
 
 -- Days older than kept go, and items left with none (the player's own
@@ -790,7 +795,7 @@ end
 -- Bargains: listings at least a share under the next dearer listing of the
 -- same item. Made from the image, the browse and searches, kept this session
 -- (Bargained): { prices (every listing's unit price, cheapest first), listings
--- { unit, count } of those BARGAIN_KEEP or more under the next dearer }, so
+-- { unit, count, next dearer price } of those BARGAIN_KEEP or more under it }, so
 -- A.Bargains can take any of the setting's shares. nil: none.
 -- A listing alone, or the dearest, is none.
 -- ponytail: only the listings themselves, until the collector (collector.md S-254) corrects lures.
@@ -808,19 +813,23 @@ local function Against(b, price, share)
     end
 end
 
-local function Bargain(itemID, list)
+local function Bargain(list)
     table.sort(list, function(a, b) return a[1] < b[1] end)
     local b = { prices = {}, listings = {} }
     for i, l in ipairs(list) do b.prices[i] = l[1] end
+    local j = 1     -- (the next strictly dearer listing; only moves on)
     for _, l in ipairs(list) do
-        if Against(b, l[1], BARGAIN_KEEP) then b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2] } end
+        while list[j] and list[j][1] <= l[1] do j = j + 1 end
+        local dearer = list[j] and list[j][1]
+        if dearer and l[1] <= dearer * (1 - BARGAIN_KEEP) then
+            b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2], dearer }
+        end
     end
     return #b.listings > 0 and b or nil
 end
 
 -- The item's Bargain, made once per image and search ([image][itemID] =
--- bargain, false (listed, none a bargain) or NOT_LISTED; weak: a replaced image's go)
-local NOT_LISTED = {}
+-- bargain, or false (none a bargain, or not listed); weak: a replaced image's go)
 local bargained = setmetatable({}, { __mode = "k" })
 local function Bargained(itemID)
     local image = Store().image or NO_IMAGE
@@ -828,11 +837,9 @@ local function Bargained(itemID)
     local made = bargained[image]
     if made[itemID] == nil then
         local list = Listings(itemID)
-        if list and #list > 0 then made[itemID] = Bargain(itemID, list) or false else made[itemID] = NOT_LISTED end
+        made[itemID] = list and #list > 0 and Bargain(list) or false
     end
-    -- (2nd result: listed; listed with no bargain, nothing is one, whatever its usual price)
-    local b = made[itemID]
-    return b ~= NOT_LISTED and b or nil, b ~= NOT_LISTED
+    return made[itemID] or nil
 end
 
 -- Every item's Bargain made again (after its prices changed)
@@ -910,11 +917,11 @@ function A.Bargains()
         local b = Bargained(itemID)
         local units, saving, lowest, ref, against, under = 0, 0, nil, nil, nil, {}
         for _, l in ipairs(b and b.listings or {}) do
-            local r, what = Against(b, l[1], share)
-            if r then
+            local r = l[3]
+            if l[1] <= r * (1 - share) then
                 units, saving = units + l[2], saving + (r - l[1]) * l[2]
                 under[#under + 1] = l
-                if not lowest or l[1] < lowest then lowest, ref, against = l[1], r, what end
+                if not lowest or l[1] < lowest then lowest, ref, against = l[1], r, "next" end
             end
         end
         if units > 0 then

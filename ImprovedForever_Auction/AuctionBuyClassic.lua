@@ -320,8 +320,8 @@ local function VendorBadge(result)
     return { BADGE_PRICE .. "+" .. A.Money(sell - price), "good" }
 end
 
--- Well under what it sells for now or usually (the Bargains share or
--- more), as a badge: "-99% now" / "-45% usual" / "-30% trend"; nil: not
+-- Well under the next dearer listing (the Bargains share or more), as a
+-- badge: "-40% next"; nil: not
 local function BargainBadge(result)
     local price = result.minPrice
     if not (price and price > 0) then return nil end
