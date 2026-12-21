@@ -21,10 +21,10 @@ Kind: decision
 
 ### S-335 Speicher und Kern: nur der niedrigste Preis
 Je Tag speichert das Auktionsmodul nur noch niedrigsten Preis und Menge, dazu je Item, wann der niedrigste Preis zuletzt gesehen wurde (eine Zahl pro Item). Die TSM-Rechnung (`A.Market`) und „few“ fallen weg, ebenso `A.MarketPrice`; `A.Price` und `A.UnitNet` liefern den niedrigsten Preis, `A.Price` dazu seinen Zeitpunkt. Wer heute `A.Market` für den Schnitt billiger Ausreißer nutzt (Verkaufen, Detail), nimmt das billigste Angebot. Alte Tageseinträge werden beim Login einmal gekürzt.
-- [ ] Check (`tools/loadcheck.lua`): ein Scan speichert je Tag „lowest:qty“ und je Item den Zeitpunkt
-- [ ] Check: ein alter Eintrag „lowest:now:qty:f“ wird beim Login zu „lowest:qty“ gekürzt
-- [ ] Check: `A.Price` gibt den niedrigsten Preis und seinen Zeitpunkt; `A.UnitNet` den niedrigsten Preis abzüglich Gebühr
-- [ ] `A.Market`, `A.MarketPrice` und „few“ kommen im Code nicht mehr vor
+- [x] Check (`tools/loadcheck.lua`): ein Scan speichert je Tag „lowest:qty“ und je Item den Zeitpunkt
+- [x] Check: ein alter Eintrag „lowest:now:qty:f“ wird beim Login zu „lowest:qty“ gekürzt
+- [x] Check: `A.Price` gibt den niedrigsten Preis und seinen Zeitpunkt; `A.UnitNet` den niedrigsten Preis abzüglich Gebühr
+- [x] `A.Market`, `A.MarketPrice` und „few“ kommen im Code nicht mehr vor
 
 Depends on: none
 
