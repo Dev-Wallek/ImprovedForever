@@ -1935,7 +1935,7 @@ local CHECKS = {
         db.replicateAt = 5
         local realms = {
             [""] = { scannedAt = 20, items = { [1] = { [5] = "a", [6] = "b" }, [2] = { [6] = "c" } },
-                myPrices = { [1] = 10 }, bargains = {}, replicateAt = 30, mineBought = { [1] = { [5] = "2:30" } } },
+                myPrices = { [1] = 10 }, bargains = {}, replicateAt = 30 },
             R = { houses = { A = { scannedAt = 10, items = { [1] = { [4] = "x", [5] = "y" } },
                 myPrices = { [1] = 5, [3] = 7 } }, N = { items = { [9] = { [1] = "n" } } } }, lastHouse = "N" },
         }
@@ -1945,18 +1945,14 @@ local CHECKS = {
         assert(H.items[1][4] == "x" and H.items[1][5] == "a" and H.items[1][6] == "b" and H.items[2][6] == "c",
             "a day lost or the older scan won")
         assert(H.myPrices[1] == 10 and H.myPrices[3] == 7 and H.scannedAt == 20 and H.bargains == nil, "merge")
-        assert(H.mineBought[1][5] == "2:30", "a purchase lost in the merge")
         assert(R.houses.N.items[9][1] == "n" and R.lastHouse == "N" and R.items == nil, "another house touched")
-        -- (an unnamed realm's sales add up, its own counts the larger of the
-        -- two (both saw the same auctions), its newer image stays)
+        -- (an unnamed realm's sales add up, its newer image stays)
         realms[""] = { houses = { N = { items = {}, sold = { [9] = { [1] = 2 } }, watched = { [1] = 60 },
-            own = { [9] = "1:1:0:0" }, image = { at = 9, owners = {}, items = {} } } } }
-        R.houses.N.sold, R.houses.N.own, R.houses.N.image = { [9] = { [1] = 3 } }, { [9] = "2:0:1:1" },
-            { at = 5, owners = {}, items = {} }
+            image = { at = 9, owners = {}, items = {} } } } }
+        R.houses.N.sold, R.houses.N.image = { [9] = { [1] = 3 } }, { at = 5, owners = {}, items = {} }
         assert(A.Adopt(realms, "R"), "adopted")
         local N = R.houses.N
-        assert(N.sold[9][1] == 5 and N.watched[1] == 60 and N.own[9] == "2:1:1:1:0" and N.image.at == 9,
-            "sales or own counts lost")
+        assert(N.sold[9][1] == 5 and N.watched[1] == 60 and N.image.at == 9, "sales lost")
         assert(db.replicateAt == 30, "the scan limit not the account's")
         -- (the realm in use, as kept before the houses)
         local current = A.Store()
@@ -2305,71 +2301,93 @@ local CHECKS = {
             assert(not notes:find("Neutral house", 1, true), "a house without a usual price in the Wiki: " .. notes)
         end
     end },
-    -- (the player's own auctions: posted, sold (Sold, fewer left, gone early), expired, cancelled)
+    -- (the player's own auctions from the ledger: posted, sold, expired, cancelled, bought; S-306)
     { name = "auction own sales", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
-        if not A then return end
-        local AH, clock = C_AuctionHouse, time
-        local saved, owned, keyInfo, savedInfo = AH.GetOwnedAuctions, {}, { [-2] = { isCommodity = false } },
-            AH.GetItemKeyInfo
-        AH.GetOwnedAuctions = function() return owned end
-        AH.GetItemKeyInfo = function(key) return keyInfo[key.itemID] end
-        local T = clock()
-        local function List(at, list)
-            time = function() return at end
-            owned = list
-            fire("OWNED_AUCTIONS_UPDATED")
-        end
-        local function Auction(id, qty, left, status)
-            return { auctionID = id, itemKey = { itemID = -2 }, quantity = qty, timeLeftSeconds = left, status = status,
-                buyoutAmount = qty * 100 }
-        end
-        local getID, deposit = C_Item.GetItemID, rawget(AH, "CalculateItemDeposit")
+        if not (A and ImprovedForever.Ledger) then return end
+        local IF = ImprovedForever
+        local L = IF.Ledger
+        local AH = C_AuctionHouse
+        local wasTime, wasName, wasLedger, wasHouse, savedInfo = time, UnitName, IF.db.ledger, A.house, AH.GetItemKeyInfo
+        IF.db.ledger = nil
         local ok, err = pcall(function()
-            fire("AUCTION_HOUSE_SHOW")
-            -- (posted here: 7c a unit as deposit, for those of one unit)
-            C_Item.GetItemID = function() return -2 end
-            AH.CalculateItemDeposit = function() return 7 end
-            for _, h in ipairs(tableHooks) do
-                if h.name == "PostItem" then h.fn({}, 2, 1) end
+            local DAY = 86400
+            local b = os.time({ year = 2026, month = 6, day = 10, hour = 12 })
+            local today = b + 119 * DAY
+            local now, who = b, "Anna"
+            -- (a local midnight two hours east of UTC: a compacted day sum reads back on its own day only with the noon shift)
+            time = function(t) if t then return os.time(t) - 7200 end return now end
+            UnitName = function() return who end
+            A.house = "A"
+            local function Book(at, name, ...) now, who = at, name; L.Book(...) end
+            -- (old: compacted into day sums; item 5 only there)
+            Book(b, "Anna", "ahsale", 1000, 2, 2, "A")
+            Book(b, "Bob", "ahsale", 600, 2, 3, "A")
+            Book(b, "Anna", "ahsale", 1000, 5, 2, "A")
+            -- (the window of 7 days begins at (Today() - 6) days: the last instant before it is out)
+            local from7 = (math.floor(today / DAY) - 6) * DAY
+            Book(from7 - 1, "Anna", "ahsale", 100, 2, 1, "A")
+            Book(from7, "Anna", "ahsale", 300, 2, 1, "A")
+            Book(today - 7200, "Anna", "ahdeposit", -30, 2, 5, "A")
+            Book(today - 7200, "Anna", "ahbuy", -30, 3, 1, "A")
+            Book(today - 3600, "Anna", "ahbuy", -50, 3, 2, "A")
+            Book(today - 3600, "Anna", "ahbuy", -77, 3, 1, "H")
+            Book(today - 60, "Anna", "ahsale", 400, 2, 2, "A")
+            Book(today - 60, "Anna", "ahcut", -20, 2, 2, "A")
+            Book(today - 60, "Anna", "ahrefund", 10, 2, 2, "A")
+            Book(today - 50, "Bob", "ahexpired", 0, 2, 1, "A")
+            Book(today - 40, "Anna", "ahcancel", 0, 2, 1, "A")
+            Book(today - 30, "Anna", "ahsale", 999, 2, 9, "H")
+            -- (offline: a letter's sale with no owned list at all)
+            Book(today - 20, "Anna", "ahsale", 90, 7, 3, "A")
+            now = today
+            -- (one auction of item 2 still up: 4 units, a deposit of 12)
+            L.Auctions()[1] = "1;A;2;4;100;12;" .. (today + 1000)
+            L.Compact(b + 120 * DAY)
+            assert(#IF.db.ledger.d == 3, "compaction moved " .. #IF.db.ledger.d)
+            local CODES = { ahsale = true, ahexpired = true, ahcancel = true, ahbuy = true, ahdeposit = true, ahrefund = true }
+            local sum = L.Sum(0, math.huge, { srcs = CODES, house = "A", item = 2 }, "src")
+            local posted, sold, expired, cancelled, last = A.Own(2)
+            assert(sold == sum.ahsale.qty and expired == sum.ahexpired.qty and cancelled == sum.ahcancel.qty
+                and posted == sold + expired + cancelled + 4, "own: " .. table.concat({ tostring(posted), tostring(sold),
+                tostring(expired), tostring(cancelled) }, " "))
+            assert(sold == 9 and expired == 1 and cancelled == 1 and posted == 15, "own counts: " .. posted .. " " .. sold)
+            assert(last == 200, "the last sale's unit price from the newest: " .. tostring(last))
+            assert(select(5, A.Own(5)) == 500 and select(2, A.Own(5)) == 2, "last from a compacted day sum: " .. tostring(select(5, A.Own(5))))
+            assert(A.Own(99) == nil, "an item never posted")
+            assert(A.Own(7) == 3 and select(2, A.Own(7)) == 3 and select(3, A.Own(7)) == 0, "an offline sale counted as sold")
+            -- (the other house's sale of 9 is no sale here)
+            assert(select(2, A.Own(2)) == 9, "another house's sale counted")
+            -- (sold per day: the old ones on their own calendar day, today's apart)
+            local days = A.OwnSoldDays(2)
+            local d0, dT = math.floor(b / DAY), math.floor(today / DAY)
+            assert(days[d0] and days[d0][1] == 5 and days[d0][2] == 1600, "a compacted day sum on its own day")
+            assert(days[dT] and days[dT][1] == 2 and days[dT][2] == 400, "today's sales")
+            local other = A.OwnSoldDays(2, "H")
+            assert(next(other) == dT and next(other, dT) == nil and other[dT][1] == 9, "another house's days")
+            -- (My trades: all time and 7 days against the ledger's sums over the same codes)
+            for _, span in ipairs({ 7, false }) do
+                local items, total, byDay, spentByDay = A.Sales(span or nil)
+                local from = span and from7 or 0
+                local want = L.Sum(from, math.huge, { srcs = CODES, house = "A" }, "src")
+                local function Of(src, key) return want[src] and want[src][key] or 0 end
+                assert(total.sold == Of("ahsale", "qty") and total.copper == Of("ahsale", "amount")
+                    and total.expired == Of("ahexpired", "qty") and total.cancelled == Of("ahcancel", "qty")
+                    and total.bought == Of("ahbuy", "qty") and total.spent == -Of("ahbuy", "amount"),
+                    "My trades against the ledger over " .. tostring(span) .. " days: " .. total.sold .. " sold, "
+                    .. total.copper .. " copper, " .. total.bought .. " bought")
+                assert(byDay[dT] == 490 and spentByDay[dT] == 80, "the day's copper: " .. tostring(byDay[dT]) .. " / "
+                    .. tostring(spentByDay[dT]) .. " over " .. tostring(span))
+                local two
+                for _, e in ipairs(items) do if e.itemID == 2 then two = e end end
+                -- (deposits paid 30, 10 back, 12 still up with its auction)
+                assert(two and two.deposit == 8, "the deposits lost: " .. tostring(two and two.deposit))
             end
-            List(T, { Auction(1, 5, 7200), Auction(2, 1, 7200), Auction(3, 1, 600), Auction(4, 1, 7200),
-                Auction(5, 1, 7200), Auction(6, 1, 7200) })
-            assert(A.Own(-2) == 10, "posted: " .. tostring(A.Own(-2)))
-            fire("AUCTION_CANCELED", 4)
-            -- (6: its cancel asked, the list in before the server's word)
-            for _, h in ipairs(tableHooks) do
-                if h.name == "CancelAuction" then h.fn(6) end
-            end
-            -- (1: 2 of 5 bought; 2: Sold; 3: gone after its end; 5: gone early)
-            List(T + 1200, { Auction(1, 3, 6000), Auction(2, 1, nil, Enum.AuctionStatus.Sold) })
-            local posted, sold, expired, cancelled = A.Own(-2)
-            assert(posted == 10 and sold == 4 and expired == 1 and cancelled == 2,
-                "own: " .. table.concat({ tostring(posted), tostring(sold), tostring(expired), tostring(cancelled) }, " "))
-            local items, total, byDay = A.Sales(7)
-            assert(#items == 1 and total.sold == 4 and total.copper == 400 and total.expired == 1 and total.cancelled == 2,
-                "the sales of the last days: " .. total.sold .. " sold, " .. total.expired .. " / " .. total.cancelled)
-            assert(total.deposit == 21, "the deposits lost: " .. total.deposit)
-            assert(byDay[math.floor((T + 1200) / 86400)] == 400, "not on its day")
-            -- (all time: a sale of 300 days ago too, kept at login; its bars of 2 weeks fit, the day after 30 days is left out)
-            local mineSold, day = A.Store().mineSold, math.floor((T + 1200) / 86400)
-            mineSold[-2][day - 300] = "2:50"
-            A.Prune()
-            assert(select(2, A.Sales()).sold == 6 and select(2, A.Sales(30)).sold == 4, "an old sale not kept, or in the last 30 days")
-            -- (purchases: two on a day add up, a third item apart; one of 300 days ago is in all time only,
-            -- kept by Prune, in the saved prices)
-            A.Spend(-3, 2, 50) A.Spend(-3, 1, 30) A.Spend(-4, 1, 10) A.Spend(-4, 0, 99)
-            local spentItems, spentTotal, _, spentByDay = A.Sales(7)
-            local bought3
-            for _, e in ipairs(spentItems) do if e.itemID == -3 then bought3 = e end end
-            assert(bought3 and bought3.bought == 3 and bought3.spent == 80, "an item's purchases")
-            assert(spentTotal.bought == 4 and spentTotal.spent == 90 and spentByDay[A.Today()] == 90, "the purchases in all")
-            assert(A.Store().mineBought[-3][A.Today()] == "3:80", "the purchases not in the saved prices")
-            local mineBought = A.Store().mineBought
-            mineBought[-3][day - 300] = "5:500"
-            mineBought[-4][A.Today() - 30] = "1:7"
-            A.Prune()
-            assert(select(2, A.Sales()).bought == 10 and select(2, A.Sales(30)).bought == 4, "an old purchase not kept, or in the last 30 days")
+            local _, week = A.Sales(7)
+            assert(week.sold == 1 + 2 + 3 and week.copper == 300 + 400 + 90, "the 7 days' window: " .. week.sold .. " sold")
+            -- (the drawing of My trades on these bookings, one of 300 days ago too: all time in bars of 2 weeks)
+            Book(today - 300 * DAY, "Anna", "ahsale", 50, 2, 2, "A")
+            now = today
             local BY, SA = ImprovedForever.AuctionBuy, ImprovedForever.AuctionSales
             local render = BY.Render
             BY.Render = function() end
@@ -2397,48 +2415,27 @@ local CHECKS = {
                 assert(Says("Net"), "All not back")
             end)
             BY.Render = render
-            mineSold[-2][day - 300] = nil
-            assert(drawn, why)
-            List(T + 2400, { Auction(1, 3, 4800) })
-            assert(select(2, A.Own(-2)) == 4, "a Sold one gone counted twice")
-            -- (a part sold shown as a Sold auction of its own: counted once, never posted)
-            List(T + 2500, { Auction(1, 2, 4700), Auction(7, 1, nil, Enum.AuctionStatus.Sold) })
-            posted, sold = A.Own(-2)
-            assert(posted == 10 and sold == 5, "a part sold: " .. posted .. " posted, " .. sold .. " sold")
-            -- (the list a moment empty, then back: nothing posted or sold again)
-            List(T + 2510, {})
-            List(T + 2520, { Auction(1, 2, 4680) })
-            local last
-            posted, sold, _, _, last = A.Own(-2)
-            assert(posted == 10 and sold == 5 and last == 100, "gone and back: " .. posted .. " posted, " .. sold
-                .. " sold, last " .. tostring(last))
-            local units, copper = 0, 0
-            for _, d in pairs(A.OwnSoldDays(-2)) do units, copper = units + d[1], copper + d[2] end
-            assert(units == 5 and copper == 500, "sold for: " .. units .. " for " .. copper)
-            -- (a commodity seen before its info is in: no price kept then; a unit's once in)
-            local function Goods(qty) return { auctionID = 9, itemKey = { itemID = -12 }, quantity = qty,
+            assert(drawn, "drawing: " .. tostring(why))
+            -- (a commodity up asks a unit's: 3 at 30 are 90 as a whole)
+            AH.GetItemKeyInfo = function(key) return key.itemID == 12 and { isCommodity = true } or nil end
+            local function Goods(qty) return { auctionID = 9, itemKey = { itemID = 12 }, quantity = qty,
                 timeLeftSeconds = 7200, buyoutAmount = 30 } end
-            List(T + 3000, { Auction(1, 2, 4000), Goods(4) })
-            keyInfo[-12] = { isCommodity = true }
-            List(T + 3010, { Auction(1, 2, 3990), Goods(3) })
-            assert(select(5, A.Own(-12)) == 30, "a commodity's price divided by its quantity: "
-                .. tostring(select(5, A.Own(-12))))
-            -- (a commodity up asks a unit's: 3 at 30 are 90 as a whole; 2 of it sold, shown on
-            -- their own, say what they brought, 60: 30 each)
             assert(A.OwnedUnit(Goods(3)) == 30 and A.OwnedTotal(Goods(3)) == 90, "a commodity up's unit or whole")
-            assert(A.OwnedTotal({ itemKey = { itemID = -13 }, quantity = 3, buyoutAmount = 30 }) == nil,
+            assert(A.OwnedTotal({ itemKey = { itemID = 13 }, quantity = 3, buyoutAmount = 30 }) == nil,
                 "a whole told before its item's info is in")
-            List(T + 3020, { Auction(1, 2, 3980), Goods(1), { auctionID = 10, itemKey = { itemID = -12 }, quantity = 2,
-                status = Enum.AuctionStatus.Sold, buyoutAmount = 60 } })
-            local goodsUnits, goodsCopper = 0, 0
-            for _, d in pairs(A.OwnSoldDays(-12)) do goodsUnits, goodsCopper = goodsUnits + d[1], goodsCopper + d[2] end
-            assert(goodsUnits > 0 and goodsCopper == goodsUnits * 30, "a commodity sold for: " .. goodsUnits .. " for " .. goodsCopper)
+            -- (the login clean-up: a fresh realm table with the old counters loses them, the rest stays)
+            local db = ImprovedForeverAuctionDB
+            for name in pairs(db.realms) do
+                db.realms[name] = { houses = { A = { items = { [1] = { [5] = "a" }, }, own = { [2] = "1:1:0:0:0" },
+                    mine = { [1] = "2:1:5:0:1" }, mineSold = {}, mineBought = {}, mineLost = {}, deposits = {} } } }
+            end
+            local house = A.Store("A")
+            assert(house.items and house.items[1][5] == "a", "the prices lost in the clean-up")
+            for _, key in ipairs({ "own", "mine", "mineSold", "mineBought", "mineLost", "deposits" }) do
+                assert(house[key] == nil, "the old counter " .. key .. " not dropped at login")
+            end
         end)
-        time, AH.GetOwnedAuctions, AH.GetItemKeyInfo = clock, saved, savedInfo
-        C_Item.GetItemID, AH.CalculateItemDeposit = getID, deposit
-        fire("AUCTION_HOUSE_CLOSED")
-        local prices = A.Store()
-        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits, prices.mineBought = nil, nil, nil, nil, nil, nil
+        time, UnitName, IF.db.ledger, A.house, AH.GetItemKeyInfo = wasTime, wasName, wasLedger, wasHouse, savedInfo
         if not ok then error(err, 0) end
     end },
     -- (a search by a gear's browse key keeps its prices, without an auction bought this visit)
@@ -3879,10 +3876,7 @@ local CHECKS = {
                     fire("COMMODITY_PRICE_UPDATED", 17, 170)
                     rig.sent()
                     fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 601)
-                    A.Store().mineBought = nil
                     fire("COMMODITY_PURCHASE_SUCCEEDED")
-                    assert(A.Store().mineBought[-41][A.Today()] == "10:170", "the units and price paid not kept: "
-                        .. tostring(A.Store().mineBought and A.Store().mineBought[-41] and A.Store().mineBought[-41][A.Today()]))
                     assert(#D.listings == 2 and D.listings[1].auctionID == 600 and D.listings[2].count == 6,
                         "the units bought not out of the listings once")
                     assert(not D.searching and D.qty == 6 and BY.allResults[1].totalQuantity == 8 and kept == 2,
@@ -3898,7 +3892,6 @@ local CHECKS = {
                     D = setup({ { 621, 18, 12 } })
                     fire("COMMODITY_PURCHASE_SUCCEEDED")
                     assert(#D.listings == 1 and D.listings[1].count == 12 and not D.message, "another item's buy taken off this one")
-                    assert(A.Store().mineBought[-41][A.Today()] == "10:170", "another item's buy kept as a purchase")
                     -- (its live refresh goes on by itself)
                     D = setup({ { 611, 18, 12 } })
                     assert(press() == "StartCommoditiesPurchase:-41:12", "the last ones not asked for")
@@ -3912,10 +3905,7 @@ local CHECKS = {
                 else
                     local D = setup({ { 301, 50 }, { 302, 50 }, { 303, 70 } })
                     assert(press() == "PlaceBid:301:50", "the first not bought")
-                    A.Store().mineBought = nil
                     fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 301)
-                    assert(A.Store().mineBought[-40][A.Today()] == "1:50", "an auction bought not kept: "
-                        .. tostring(A.Store().mineBought and A.Store().mineBought[-40] and A.Store().mineBought[-40][A.Today()]))
                     assert(#D.listings == 2 and D.listings[1].auctionID == 302 and BY.allResults[1].totalQuantity == 2,
                         "the bought auction still listed")
                     assert(not searches(), "a search after a buy")
@@ -3933,14 +3923,8 @@ local CHECKS = {
                         local id = 500 + i * 10
                         D = setup({ { id, 50, 2 } })
                         press()
-                        A.Store().mineBought = nil
-                        -- (a late answer to an earlier bid while this one is out: not booked)
                         fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id + 5)
-                        assert(next(A.Store().mineBought or {}) == nil, "a late answer to another bid booked as this buy")
                         fire("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
-                        -- (one bid buys one unit at the row's buyout of 50)
-                        assert(A.Store().mineBought[-40][A.Today()] == "1:50", "an auction of 2 bought: "
-                            .. tostring(A.Store().mineBought[-40] and A.Store().mineBought[-40][A.Today()]))
                         DT.Press("A")
                         rig.rows = { { id + 1, price } }
                         rig.answer()
@@ -3951,7 +3935,6 @@ local CHECKS = {
                 end
             end)
             C_Timer.After, AH.SendBrowseQuery, A.Left = after, browse, left
-            A.Store().mineBought = nil
             BY.allResults = {}
             rig.restore()
             if not ok then error(err, 0) end
@@ -4588,8 +4571,6 @@ local CHECKS = {
         OW.Hide()
         for _, n in ipairs(names) do AH[n] = saved[n] end
         fire("AUCTION_HOUSE_CLOSED")
-        local prices = IF.Auction.Store()
-        prices.own, prices.mine, prices.mineSold, prices.mineLost, prices.deposits, prices.mineBought = nil, nil, nil, nil, nil, nil
         if not ok then error(err, 0) end
     end },
     -- (the filter drawer: all of it inside the window; the module's settings: each in one group, the

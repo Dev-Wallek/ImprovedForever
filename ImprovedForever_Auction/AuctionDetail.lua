@@ -926,12 +926,6 @@ local function Bought(what, paid, planned)
     end
     IF.Print(line .. ".")
     if D then
-        if D.commodity then
-            A.Spend(D.itemID, D.qty, paid or planned)
-        elseif D.bought then
-            -- (one bid buys one unit, at the row's per-unit buyout)
-            A.Spend(D.itemID, 1, D.bought.total)
-        end
         -- (what was bought out of the listings at once, the next one ready
         -- for a press. A commodity's next price can be higher: KeepWas asks
         -- a press right after; its live refresh waits, the line the next

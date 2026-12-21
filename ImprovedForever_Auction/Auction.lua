@@ -177,43 +177,6 @@ local function Merge(from, to)
         to.watched = to.watched or {}
         to.watched[day] = (to.watched[day] or 0) + s
     end
-    -- (the player's own: the larger of the two, each count; both houses
-    -- saw the same auctions while the realm's name came and went)
-    for itemID, counts in pairs(from.own or {}) do
-        to.own = to.own or {}
-        local a, b = { strsplit(":", counts) }, { strsplit(":", to.own[itemID] or "0:0:0:0:0") }
-        for i = 1, 5 do b[i] = math.max(tonumber(b[i]) or 0, tonumber(a[i]) or 0) end
-        to.own[itemID] = table.concat(b, ":")
-    end
-    for itemID, days in pairs(from.mineSold or {}) do
-        to.mineSold = to.mineSold or {}
-        to.mineSold[itemID] = to.mineSold[itemID] or {}
-        for day, s in pairs(days) do
-            local had = to.mineSold[itemID][day]
-            if not had or tonumber((strsplit(":", s))) > tonumber((strsplit(":", had))) then
-                to.mineSold[itemID][day] = s
-            end
-        end
-    end
-    for itemID, days in pairs(from.mineBought or {}) do
-        to.mineBought = to.mineBought or {}
-        to.mineBought[itemID] = to.mineBought[itemID] or {}
-        for day, s in pairs(days) do
-            local had = to.mineBought[itemID][day]
-            if not had or tonumber((strsplit(":", s))) > tonumber((strsplit(":", had))) then
-                to.mineBought[itemID][day] = s
-            end
-        end
-    end
-    for itemID, days in pairs(from.mineLost or {}) do
-        to.mineLost = to.mineLost or {}
-        to.mineLost[itemID] = to.mineLost[itemID] or {}
-        for day, s in pairs(days) do to.mineLost[itemID][day] = to.mineLost[itemID][day] or s end
-    end
-    for id, kept in pairs(from.mine or {}) do
-        to.mine = to.mine or {}
-        to.mine[id] = to.mine[id] or kept
-    end
     if from.image and (not to.image or from.image.at > to.image.at) then to.image = from.image end
 end
 
@@ -329,10 +292,14 @@ local function Realm()
     Migrate(realm)
     DropUnsold(realm)
     -- (Bargains and Below vendor price are made from the image: saved lists
-    -- go, once a session)
+    -- go, once a session; the own-auction counters of earlier versions are
+    -- the ledger's now and go too)
     if not swept[realm] then
         swept[realm] = true
-        for _, prices in pairs(realm.houses or {}) do prices.bargains, prices.belowVendor = nil, nil end
+        for _, prices in pairs(realm.houses or {}) do
+            prices.bargains, prices.belowVendor = nil, nil
+            prices.own, prices.mine, prices.mineSold, prices.mineBought, prices.mineLost, prices.deposits = nil, nil, nil, nil, nil, nil
+        end
     end
     return realm
 end

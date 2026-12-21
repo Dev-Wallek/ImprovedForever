@@ -247,6 +247,13 @@ local function Get(id)
     end
 end
 
+-- The auctions still up of all characters, parsed ({ c, house, item, qty, unit, deposit, ends, state, name })
+function L.OpenAuctions()
+    local out = {}
+    for id in pairs(L.Auctions()) do out[#out + 1] = Get(id) end
+    return out
+end
+
 local function Put(id, e)
     L.Auctions()[id] = table.concat({ e.c, e.house, e.item or "", e.qty, e.unit, e.deposit, e.ends, e.state or "", e.name or "" }, ";")
 end
