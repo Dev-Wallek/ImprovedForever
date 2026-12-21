@@ -1208,6 +1208,32 @@ local CHECKS = {
             "a nil bag gives nil, and no slot")
         check(none(IF.BagSlot(nil)), "nil gives nil")
     end },
+    -- (a legend keeps its prompts by content: a new, equal defs table builds no frames; other text does)
+    { name = "legend keeps prompts by content", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.InputLegend and IF.Input) then return end
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        local function defs(text)
+            return { { "PAD1", "A", text }, { "PADB", { "PADLSHOULDER", "PADRSHOULDER" }, "Pair" },
+                { glyph = "DPAD_LR", text = "Glyph" }, { "PAD3", "X", "Hold", hold = true } }
+        end
+        local padWas = IF.Input.Pad
+        local ok, e = pcall(function()
+            local legend = IF.InputLegend(CreateFrame("Frame"))
+            for _, pad in ipairs({ true, false }) do
+                IF.Input.Pad = function() return pad end
+                legend:SetPress(function() end)
+                legend:Set(defs("Same" .. tostring(pad)))
+                local n = #frames
+                for _ = 1, 10 do legend:Set(defs("Same" .. tostring(pad))) end
+                check(#frames == n, "an equal defs table built frames (pad " .. tostring(pad) .. ")")
+                legend:Set(defs("Other" .. tostring(pad)))
+                check(#frames > n, "other text built no prompts (pad " .. tostring(pad) .. ")")
+            end
+        end)
+        IF.Input.Pad = padWas
+        if not ok then error(e, 0) end
+    end },
     -- (a switch's legend entry: the same table while it stays the same, a new one when it changes)
     { name = "switch hint kept", fn = function()
         local IF = rawget(_G, "ImprovedForever")

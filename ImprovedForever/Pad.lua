@@ -284,10 +284,26 @@ function IF.InputLegend(parent)
         return x
     end
 
-    local function Build(defs)
-        if built[defs] then return built[defs] end
+    -- A defs table's content as a string: equal content, one set of prompts.
+    -- ponytail: the caches grow by distinct content (a window's few legend
+    -- variants); drop entries if a window ever makes unbounded texts.
+    local function Part(v)
+        if type(v) == "table" then return table.concat({ tostring(v[1]), tostring(v[2]) }, "\2") end
+        return tostring(v)
+    end
+    local function Key(defs)
+        local out = {}
+        for i, def in ipairs(defs) do
+            out[i] = table.concat({ Part(def[1]), Part(def[2]), Part(def[3]), tostring(def.glyph),
+                tostring(def.text), tostring(def.hold), tostring(def.pad) }, "\0")
+        end
+        return table.concat(out, "\1")
+    end
+
+    local function Build(defs, key)
+        if built[key] then return built[key] end
         local prompts = {}
-        built[defs] = prompts
+        built[key] = prompts
         for i, def in ipairs(defs) do
             local pair = type(def[1]) == "table"
             local ok, p
@@ -377,8 +393,8 @@ function IF.InputLegend(parent)
 
     local SKIP = { PADDUP = true, PADDDOWN = true, PADDLEFT = true, PADDRIGHT = true,
         PADRSTICK = true }
-    local function MouseList(defs)
-        if mouseBuilt[defs] then return mouseBuilt[defs] end
+    local function MouseList(defs, key)
+        if mouseBuilt[key] then return mouseBuilt[key] end
         local list = {}
         for _, def in ipairs(defs) do
             local key = def[1]
@@ -386,7 +402,7 @@ function IF.InputLegend(parent)
                 list[#list + 1] = MouseButton(def)
             end
         end
-        mouseBuilt[defs] = list
+        mouseBuilt[key] = list
         return list
     end
 
@@ -417,12 +433,13 @@ function IF.InputLegend(parent)
         self.defs = defs
         if not defs then return self:Hide() end
         local mouse = not IF.Input.Pad()
-        local list = (mouse and self.press) and MouseList(defs) or {}
+        local key = Key(defs)
+        local list = (mouse and self.press) and MouseList(defs, key) or {}
         for set, ps in pairs(mouseBuilt) do
-            for _, p in ipairs(ps) do p:SetShown(mouse and set == defs) end
+            for _, p in ipairs(ps) do p:SetShown(mouse and set == key) end
         end
         for set, ps in pairs(built) do
-            for _, p in ipairs(ps) do p:SetShown(not mouse and set == defs) end
+            for _, p in ipairs(ps) do p:SetShown(not mouse and set == key) end
         end
         if mouse then
             self:Hide()
@@ -433,9 +450,9 @@ function IF.InputLegend(parent)
             return
         end
         row:Hide()
-        list = Build(defs)
+        list = Build(defs, key)
         for set, ps in pairs(built) do
-            for _, p in ipairs(ps) do p:SetShown(set == defs) end
+            for _, p in ipairs(ps) do p:SetShown(set == key) end
         end
         if self.vertical then
             local y, width = LEGEND_PAD, 0
