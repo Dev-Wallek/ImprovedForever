@@ -889,17 +889,16 @@ function A.BargainAgainst(itemID, price)
     if b then return Against(b, price, A.Settings().bargainShare / 100) end
 end
 
--- The highest price still a bargain against the cheapest listing's next dearer one (nil: none)
+-- The highest price still a bargain against its next dearer listing (nil: none)
 function A.BargainLimit(itemID)
     local b = Bargained(itemID)
-    local first = b and b.prices[1]
-    if not first then return nil end
-    for _, p in ipairs(b.prices) do
-        if p > first then
-            local limit = math.floor(p * (1 - A.Settings().bargainShare / 100))
-            return limit > 0 and limit or nil
-        end
+    if not b then return nil end
+    local share, limit = A.Settings().bargainShare / 100, nil
+    for i, p in ipairs(b.prices) do
+        local q = b.prices[i + 1]
+        if q and q > p and p <= q * (1 - share) then limit = math.floor(q * (1 - share)) end
     end
+    return limit and limit > 0 and limit or nil
 end
 
 -- The Buy tab's "Bargains": what is listed at least the setting's share

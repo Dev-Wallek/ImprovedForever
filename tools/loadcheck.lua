@@ -1814,7 +1814,14 @@ local CHECKS = {
             assert(#b == 1 and b[1].minPrice == 70 and b[1].totalQuantity == 1 and b[1].saving == 30, "the 70 is the bargain")
             A.BargainsChanged()
             prices.image = { at = 3, owners = {}, items = { [-9] = "0,1,0,71,3;0,1,0,100,3" } }
-            assert(#A.Bargains() == 0 and A.BargainAgainst(-9, 71) == nil and A.BargainLimit(-9) == 70, "29% under is no bargain at 30%")
+            assert(#A.Bargains() == 0 and A.BargainAgainst(-9, 71) == nil and A.BargainLimit(-9) == nil, "29% under is no bargain at 30%")
+            -- (a dearer listing a bargain, the cheapest not: the limit reaches it)
+            A.BargainsChanged()
+            prices.image = { at = 3, owners = {}, items = { [-9] = "0,1,0,50,3;0,1,0,60,3;0,1,0,100,3" } }
+            assert(A.BargainLimit(-9) == 70 and #A.Bargains() == 1 and A.Bargains()[1].minPrice == 60, "limit: " .. tostring(A.BargainLimit(-9)))
+            A.BargainsChanged()
+            prices.image = { at = 3, owners = {}, items = { [-9] = "0,1,0,1,3;0,1,0,100,3;0,1,0,1000,3" } }
+            assert(A.BargainLimit(-9) == 700, "limit: " .. tostring(A.BargainLimit(-9)))
             -- (one listing alone is none)
             A.BargainsChanged()
             prices.image = { at = 4, owners = {}, items = { [-9] = "0,1,0,1,3" } }
