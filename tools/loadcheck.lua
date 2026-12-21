@@ -7551,6 +7551,158 @@ CHECKS[#CHECKS + 1] = { name = "loot: coins booked in the ledger count, other so
     end)
 end }
 
+-- (S-309: the Loot window reads what Lo.Data / Lo.Items read)
+local function LootWindowRig(body)
+    LootRig(function(f, IF, Lo)
+        if not Lo.Window then return end
+        local V = Lo.Window
+        local M = function(c, rough)
+            return c == 0 and "|cff9d917a-|r" or ((rough and "~" or "") .. IF.ItemValue.Money(c))
+        end
+        local function Place(zone, items, s, c)
+            local day = IF.db.loot.r[GetRealmName()][f.Day(0)] or { u = {}, c = {} }
+            IF.db.loot.r[GetRealmName()][f.Day(0)] = day
+            local me = UnitName("player")
+            day.c[me] = day.c[me] or {}
+            day.c[me][zone] = { [""] = { s = s or 60, c = c or 0, m = items } }
+        end
+        IF.db.loot = { v = 1, r = { [GetRealmName()] = {} } }
+        local ok, e = pcall(body, f, IF, Lo, V, M, Place)
+        if V.Press then V.detail, V.sel, V.top = nil, 1, 1 end
+        if not ok then error(e, 0) end
+    end)
+end
+
+CHECKS[#CHECKS + 1] = { name = "loot window: sums equal the reading per origin and period", fn = function()
+    LootWindowRig(function(f, IF, Lo, V, M)
+        f.items[1], f.items[2], f.items[3] = { sell = 100, q = 1, bind = 0 }, { sell = 30, q = 1, bind = 0 }, { sell = 7, q = 1, bind = 0 }
+        Lo.Handle("LOOT_OPENED", false); f.Loot(1); Lo.Handle("LOOT_CLOSED")
+        f.now = 100
+        rawset(_G, "GetLootSourceInfo", function() return "GameObject-0-1" end)
+        Lo.Handle("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2366)
+        Lo.Handle("LOOT_OPENED", false); f.Loot(2); Lo.Handle("LOOT_CLOSED")
+        f.now = 500
+        f.Loot(3)
+        IF.Ledger.Book("coin", 25, 1)
+        for _ = 1, 8 do Lo.Tick() end
+        local me, realm = UnitName("player"), GetRealmName()
+        IF.db.loot.r[realm][f.Day(10)] = { u = {}, c = { [me] = { Duskwood = { [""] = { s = 600, c = 4, m = { [1] = 3 } } } } } }
+        local origins, periods = { "all", "m", "g", "f", "o" }, { 7, 30, 90 }
+        for oi, origin in ipairs(origins) do
+            for pi, period in ipairs(periods) do
+                for _, all in ipairs({ false, true }) do
+                    V.origin, V.period, V.all, V.detail = oi, pi, all, nil
+                    Lo.Open()
+                    local d = Lo.Data(period, origin, all)
+                    local tag = ("%s/%d/%s"):format(origin, period, tostring(all))
+                    local want = { M(d.value, d.rough), M(d.vendor), M(d.coin), Lo.Duration(d.s), M(d.rate, d.rough) }
+                    for i, p in ipairs(V.sums) do
+                        assert(p.value:GetText() == want[i], ("sum %d %s: %s, want %s"):format(i, tag, tostring(p.value:GetText()), want[i]))
+                    end
+                    local run = Lo.Run()
+                    assert(V.runText:GetText():find(M(run.value, run.rough), 1, true) and run.value > 0, "run bar " .. tag)
+                    for i, day in ipairs(d.days) do
+                        local sum = 0
+                        for _, v in ipairs(V.parts[i]) do sum = sum + v end
+                        local own = origin == "all" and day.m + day.g + day.f + day.o + day.coin or day[origin]
+                        assert(sum == own, ("bars of day %d %s: %d, want %d"):format(i, tag, sum, own))
+                    end
+                end
+            end
+        end
+        -- (the ten-day-old day is in 30 days, not in 7; Duskwood's coins and time show)
+        assert(Lo.Data(30, "all", false).s - Lo.Data(7, "all", false).s == 600, "an older day")
+        Lo.Toggle()
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot window: the longest list of places scrolls inside the frame", fn = function()
+    LootWindowRig(function(f, IF, Lo, V, M, Place)
+        for i = 1, 14 do Place("Zone" .. string.char(64 + i), { [i] = 1 }) end
+        V.origin, V.period, V.all, V.sel, V.top, V.detail = 1, 1, false, 1, 1, nil
+        Lo.Open()
+        local layout = Lo.Layout
+        local count = #Lo.Data(7, "all", false).places
+        assert(count == 14 and count > layout.rows, "places: " .. count)
+        local function Walk(label, n)
+            local reached = {}
+            for _ = 1, n do
+                V:Render()
+                local shown = 0
+                for i, r in ipairs(V.rows) do
+                    if r:IsShown() then
+                        shown = shown + 1
+                        local _, _, _, _, y = r:GetPoint(1)
+                        assert(-y == layout.rowTop(i) and -y + r:GetHeight() <= V.list:GetHeight(),
+                            ("%s row %d reaches %s of %s"):format(label, i, -y + r:GetHeight(), V.list:GetHeight()))
+                        if r.index == V.sel then reached[V.sel] = true end
+                    end
+                end
+                assert(shown == layout.rows, label .. " rows shown: " .. shown)
+                V.Press("DOWN", true)
+            end
+            for i = 1, n do assert(reached[i], label .. " row " .. i .. " not reached") end
+        end
+        Walk("places", count)
+        -- (a place with more items than rows)
+        local many = {}
+        for i = 1, 12 do many[i] = 1 end
+        Place("Zoneitems", many)
+        V.sel, V.top, V.detail = 1, 1, { zone = "Zoneitems", sub = "" }
+        Walk("items", 12)
+        Lo.Toggle()
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot window: A lists a place's items by worth, B goes back; X, Y, Right switch", fn = function()
+    LootWindowRig(function(f, IF, Lo, V, M, Place)
+        f.items[1], f.items[2], f.items[3] = { sell = 100, q = 1, bind = 0 }, { sell = 0, q = 1, bind = 0 }, { sell = 30, q = 1, bind = 0 }
+        Place("Westfall", { [1] = 1, [2] = 1, [3] = 1 })
+        Place("Elwynn", { [3] = 1 }, 3600)
+        V.origin, V.period, V.all, V.sel, V.top, V.detail = 1, 1, false, 1, 1, nil
+        Lo.Open()
+        local places = Lo.Data(7, "all", false).places
+        V.Press("DOWN", true)
+        local want = places[2]
+        V.Press("A", true)
+        assert(V.detail and V.detail.zone == want.zone, "A opened " .. tostring(V.detail and V.detail.zone))
+        local items = Lo.Items(7, "all", false, want.zone, "")
+        for i, it in ipairs(items) do assert(V.rows[i].entry.id == it.id, "item row " .. i) end
+        V.Press("B", true)
+        assert(V.detail, "B closes on its release only")
+        V.Press("B", false)
+        assert(not V.detail and V.sel == 2, "B went back to the place")
+        V.sel = 1
+        for _, p in ipairs(Lo.Data(7, "all", false).places) do if p.zone == "Westfall" then V.sel = _ end end
+        V.Press("A", true)
+        local ids = {}
+        for i = 1, 3 do ids[i] = V.rows[i].entry.id end
+        assert(table.concat(ids, ",") == "1,3,2" and V.rows[3].entry.value == 0, "by worth, the empty last: " .. table.concat(ids, ","))
+        V.Press("B", false)
+        -- (X, Y, Right)
+        V.Press("X", true)
+        assert(V.all == true, "X: all characters")
+        V.Press("Y", true)
+        assert(V.origin == 2, "Y: next source")
+        for _ = 1, 5 do V.Press("Y", true) end
+        assert(V.origin == 2, "Y wraps round five")
+        V.Press("RIGHT", true)
+        assert(V.period == 2, "Right: 30 days")
+        V.Press("RIGHT", true) V.Press("RIGHT", true)
+        assert(V.period == 3, "Right stops at 90 days")
+        V.Press("LEFT", true)
+        assert(V.period == 2, "Left: back")
+        -- (L3 opens the menu; its choice restarts the run)
+        Lo.Restart()
+        IF.charDB.loot.run.c, IF.charDB.loot.run.s = 9, 60
+        V.Press("LS", true)
+        assert(Lo.Run().value == 9, "the run counts before")
+        V.Press("A", true)
+        assert(Lo.Run().s == 0 and Lo.Run().value == 0, "Restart run: " .. Lo.Run().value)
+        Lo.Toggle()
+    end)
+end }
+
 local args = { ... }
 if BARE then table.remove(args, 1) end
 if args[1] == "each" then

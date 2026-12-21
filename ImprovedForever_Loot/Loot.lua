@@ -211,6 +211,12 @@ end)
 -- Reading (origin: "all", "m", "g", "f" or "o"; period: days up to today; all: every
 -- character of this realm)
 ---------------------------------------------------------------------------
+-- 3900 -> "1h 05m", 720 -> "12m"
+function Lo.Duration(seconds)
+    local h, m = math.floor(seconds / 3600), math.floor(seconds % 3600 / 60)
+    return h > 0 and ("%dh %02dm"):format(h, m) or (m .. "m")
+end
+
 function Lo.PerHour(value, seconds)
     if not seconds or seconds < 60 then return nil end
     return math.floor(value * 3600 / seconds)

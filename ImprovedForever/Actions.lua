@@ -139,6 +139,8 @@ local WINDOWS = {
         macroIcon = "Interface\\Icons\\INV_Misc_Book_09", buttons = { "ImprovedForeverDiaryToggle" } },
     { key = "finances", label = "Finances", ours = true, desc = "Opens the Finances window", icon = IF.TEX .. "ic_mod_auction",
         macroIcon = "Interface\\Icons\\INV_Misc_Coin_01", buttons = { "ImprovedForeverFinancesToggle" } },
+    { key = "loot", label = "Loot", ours = true, desc = "Opens the Loot window", icon = IF.TEX .. "ic_mod_gather",
+        macroIcon = "Interface\\Icons\\INV_Misc_Bag_10", buttons = { "ImprovedForeverLootToggle" } },
     { key = "icmenu", label = "Improved Forever panel", ours = true, desc = "Opens this settings panel", icon = IF.TEX .. "ic_addon",
         macroIcon = "Interface\\Icons\\INV_Misc_Gear_01", buttons = { "ImprovedForeverMenuToggle" } },
     -- (other modules' windows: each there with its module)
