@@ -80,8 +80,8 @@ dName:SetWordWrap(false)
 local dSub = K.ChatText(detail, 11, KC.help)
 dSub:SetPoint("BOTTOMLEFT", dIcon, "BOTTOMRIGHT", 10, 2)
 
--- One column, as the Sell tab's: the chart across, the lowest and usual
--- prices under it; then the price steps and the amounts' buttons
+-- One column, as the Sell tab's: the chart across, the lowest
+-- price under it; then the price steps and the amounts' buttons
 -- (commodities), or the auctions one by one and "Buy" with what it costs
 -- (items). Every part spans the screen, so
 -- it fits any width (the Buy tab's main area, the Tasks tab's column).
@@ -1138,7 +1138,7 @@ local function RenderDetail()
         local room = (infoBottom and detailBottom) and (infoBottom - 10 - detailBottom - 12 - dBuy:GetHeight() - GAP - 16 - 4) or 0
         local steps = A.OfferSteps(D.listings, IF.AuctionChart.OffersFit(room))
         dOffers:SetHeight(dOffers:Height(#steps, false))
-        dOffers:Draw(steps, nil, { left = D.qty, mark = function(unit)
+        dOffers:Draw(steps, { left = D.qty, mark = function(unit)
             local ref, against = A.BargainAgainst(D.itemID, unit)
             return ref and (" |cff5fd35f" .. math.floor((unit / ref - 1) * 100 + 0.5) .. "% " .. against .. "|r") or nil
         end })

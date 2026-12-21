@@ -54,7 +54,7 @@ local ITEMS = {
         "Under vendor pay: all of it")),
     Item({
         key = "scan", group = "scan", label = "Scan on open",
-        tip = "Reads every auction as the auction house opens, and keeps each item's lowest and now price"
+        tip = "Reads every auction as the auction house opens, and keeps each item's lowest price"
             .. " for the day. The server allows one full scan in 15 minutes; it takes a few seconds.",
     }, OnOff(function() return S().scan end, function(on) S().scan = on end, "Scan on open")),
     Item({
@@ -100,11 +100,10 @@ local ITEMS = {
     Item({
         key = "pricing", group = "sell", label = "Start at",
         tip = "The price the Sell tab suggests first; its buttons pick another. With none listed,"
-            .. " the usual price; with nothing known, three times what a vendor pays. A price you set by"
+            .. " the latest lowest price seen; with nothing known, three times what a vendor pays. A price you set by"
             .. " hand for an item comes first next time (Own price).",
     }, Choice("pricing", "Start at", {
         { "undercut", "Undercut the lowest" }, { "match", "Match the lowest" },
-        { "market", "Its usual price" },
     })),
     Item({
         key = "undercut", group = "sell", label = "Undercut by",
@@ -128,7 +127,7 @@ local ITEMS = {
     })),
     Item({
         key = "chartDays", group = "sell", label = "Chart",
-        tip = "The days the price chart shows; the usual price is taken over that many days with a price.",
+        tip = "The days the price chart shows.",
     }, Choice("chartDays", "Chart", {
         { 7, "Last 7 days" }, { 14, "Last 14 days" }, { 30, "Last 30 days" },
     })),

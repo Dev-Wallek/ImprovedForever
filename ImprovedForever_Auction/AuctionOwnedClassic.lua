@@ -228,7 +228,7 @@ function OW.Render()
             elseif lower then
                 r.state:SetText("|cffff7a5cUndercut: " .. A.Money(lower) .. " each|r")
             else
-                r.state:SetText(BY.Deal(a.itemKey.itemID, unit))
+                r.state:SetText("")
             end
             local on = index == sel
             r.focus:SetShown(on)

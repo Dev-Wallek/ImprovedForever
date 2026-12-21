@@ -23,7 +23,7 @@ local SEARCH_TIMEOUT = 8
 local DEFAULTS = {
     scan = true,           -- a full scan as the auction house opens
     undercut = "1",        -- under the lowest: copper ("1", "100") or a share ("1%", "5%")
-    pricing = "undercut",  -- the price it starts at: undercut, match, market
+    pricing = "undercut",  -- the price it starts at: undercut, match
     duration = 2,          -- 1 / 2 / 3: the game's three (A.Durations)
     quantity = "all",      -- the amount it starts at: one, stack, all
     vendorFloor = true,    -- never under what a vendor pays (after the cut)
@@ -41,11 +41,11 @@ local DEFAULTS = {
     dealOwn = 10,
     share = 25,            -- "sells better here": by this many percent over a vendor's pay
     minGain = 100,         -- and by at least this much (copper)
-    bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under now or the usual price
+    bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under the next offer of the same item
     belowMin = 0,          -- Buy's Below vendor price: gaining this much copper or more (A.VendorGain)
     belowPct = 0,          -- and each listing returning this many percent of its price or more (A.UnderVendor)
     keepDays = 30,         -- days of prices kept
-    chartDays = 14,        -- days the charts show (and the usual price covers)
+    chartDays = 14,        -- days the charts show
 }
 A.DEFAULTS = DEFAULTS
 
@@ -59,6 +59,7 @@ function A.Settings()
     for k, v in pairs(DEFAULTS) do
         if settings[k] == nil then settings[k] = v end
     end
+    if settings.pricing == "market" then settings.pricing = "undercut" end
     -- The qualities ticked ({ [quality] = true }); once a lowest one: it and up
     if not settings.buyQualities then
         settings.buyQualities = {}
@@ -1645,7 +1646,7 @@ end
 -- the last price set by hand first, A.MyPrice), a warning (or nil) and the
 -- preset it is.
 ---------------------------------------------------------------------------
-A.PRESETS = { "undercut", "match", "market" }
+A.PRESETS = { "undercut", "match" }
 
 local function Undercut(price)
     local how = A.Settings().undercut
@@ -1668,7 +1669,7 @@ function A.Suggest(itemID, listings, vendor)
         lowest = lowest or l.unit
         if not others and l.own < l.count then others = l.unit end
     end
-    local market = (A.Price(itemID))
+    local last = (A.Price(itemID))
     -- (rounded to the house's step, up where that would go under the vendor floor)
     local floor = A.Floor(vendor)
     local function Ask(price)
@@ -1680,14 +1681,13 @@ function A.Suggest(itemID, listings, vendor)
         -- (the lowest is ours: matched, never undercut)
         undercut = others and ((lowest < others) and lowest or Undercut(others)),
         match = lowest,
-        market = market,
     }
     local presets = {}
     for _, key in ipairs(A.PRESETS) do
         if prices[key] then presets[#presets + 1] = { key = key, price = Ask(prices[key]) } end
     end
-    -- The setting's, else the first there is: undercut, match, market;
-    -- with nothing known, three times what a vendor pays
+    -- The setting's, else the first there is: undercut, match;
+    -- with none listed, the latest lowest price seen; with nothing known, three times what a vendor pays
     local want = A.Settings().pricing
     -- The last price set by hand for it: first, and where it starts
     local mine = A.MyPrice(itemID)
@@ -1700,11 +1700,9 @@ function A.Suggest(itemID, listings, vendor)
         if p.key == want then chosen = p end
     end
     chosen = chosen or presets[1]
-    local price = chosen and chosen.price or Ask(math.max((vendor or 0) * 3, 1))
+    local price = chosen and chosen.price or last and Ask(last) or Ask(math.max((vendor or 0) * 3, 1))
     local warn
-    if others and market and others < market * 0.7 then
-        warn = "Lowest is " .. math.floor((1 - others / market) * 100 + 0.5) .. "% under its usual price"
-    elseif not lowest and not market then
+    if not lowest and not last then
         warn = "No prices known: none listed, none scanned"
     end
     return price, presets, warn, chosen and chosen.key
@@ -1749,7 +1747,7 @@ function A.HousesText(itemID, count)
 end
 
 -- The auction window's line on the other houses: "Elsewhere: [H] 1g 5s 2d (-12%)",
--- their usual price (else their latest "now") against this house's; selling:
+-- their latest lowest price against this house's; selling:
 -- what it brings after each house's cut, more there green; buying: less
 -- there green. nil: no other house has it.
 local DEAL_PCT = 5

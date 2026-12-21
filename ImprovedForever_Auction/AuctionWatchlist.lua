@@ -120,7 +120,7 @@ end
 -- Changing it
 ---------------------------------------------------------------------------
 -- The max a step up or down; none yet: the lowest price now (else the
--- usual one); under a step: none again
+-- latest lowest price); under a step: none again
 local function StepMax(e, dir, fast)
     if not e.max then
         local list = Listed(e)
@@ -270,7 +270,7 @@ function WL.Build(parent)
     status:SetJustifyH("LEFT")
     status:SetWordWrap(false)
 
-    for _, head in ipairs({ { "Lowest now", LOWEST_X, LOWEST_W }, { "Max buy-in, each", MAX_X, MAX_W },
+    for _, head in ipairs({ { "Lowest", LOWEST_X, LOWEST_W }, { "Max buy-in, each", MAX_X, MAX_W },
         { "To buy", UNITS_X, UNITS_W } }) do
         local text = K.ChatText(box, 11, KC.dimGold)
         text:SetPoint("TOPRIGHT", -(10 + head[2]), -ROWS_TOP + 18)

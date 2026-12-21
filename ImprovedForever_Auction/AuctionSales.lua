@@ -2,7 +2,7 @@
 -- player's own auctions brought and what was bought over the last 7 or 30 days
 -- or in all (AuctionOwn.lua's A.Sales). A filter picks the view: All (earned,
 -- spent, net; bars up and down), Sold (the sums, the earnings a day, the items
--- with how many sold) or Bought (units, spent, saved against the usual price,
+-- with how many sold) or Bought (units, spent, the average each,
 -- the spending a day). The bars are a day each (in all: of weeks, once they
 -- are too many for a bar each). The D-pad: up / down picks an item, left /
 -- right the days, Y the filter, A its price chart in the days' place. With
@@ -31,9 +31,8 @@ local FILTERS = {
     { "sold", "Sold", "copper", { "Earned after the cut", "Sold", "Expired / cancelled", "Success", "Deposits lost" }, {
         { "sold", "Sold", -420, 70 }, { "unsold", "Not sold", -310, 80 }, { "copper", "Asked in all", -110, 170 },
         { "success", "Success", -12, 80 } } },
-    { "bought", "Bought", "spent", { "Bought", "Spent", "Saved vs usual" }, {
-        { "bought", "Bought", -420, 70 }, { "spent", "Spent", -290, 130 }, { "avg", "Avg each", -150, 130 },
-        { "vsUsual", "vs usual", -12, 110 } } },
+    { "bought", "Bought", "spent", { "Bought", "Spent" }, {
+        { "bought", "Bought", -310, 80 }, { "spent", "Spent", -150, 130 }, { "avg", "Avg each", -12, 130 } } },
 }
 local MAX_COLUMNS = 4
 local CHIP_W, ORANGE, GREEN, RED = 80, "|cffff9a3c", "|cff5fd35f", "|cffff7a5c"
@@ -265,15 +264,10 @@ function SA.Render()
     local all, total, byDay, spentByDay = A.Sales(days or nil)
     local cut = 1 - A.Cut()
     items = {}
-    local saved = 0
     for _, e in ipairs(all) do
-        local usual = e.bought > 0 and (A.Price(e.itemID))
         e.unsold, e.success = e.expired + e.cancelled, Success(e)
         e.net = e.copper * cut - e.spent
         e.avg = e.bought > 0 and e.spent / e.bought or 0
-        -- (no usual price known: sorted last, left out of the savings)
-        e.vsUsual = usual and e.avg / usual - 1 or -math.huge
-        if usual then saved = saved + usual * e.bought - e.spent end
         if name == "all" or name == "sold" and e.sold + e.unsold > 0 or name == "bought" and e.bought > 0 then
             items[#items + 1] = e
         end
@@ -299,7 +293,7 @@ function SA.Render()
             -- (deposit 0 with unsold units: no ahdeposit booked for them, e.g. posted before the ledger)
             unsold > 0 and total.deposit == 0 and "not known" or A.Money(total.deposit),
         },
-        bought = { tostring(total.bought), A.Money(total.spent), (saved > 0 and GREEN or "") .. A.Money(math.max(0, saved)) },
+        bought = { tostring(total.bought), A.Money(total.spent) },
     }
     -- (the panels shown fill the width)
     local sumW = (f.width + GAP) / #labels - GAP
@@ -360,12 +354,10 @@ function SA.Render()
             r.name:SetText(itemName or "...")
             r.name:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
             local color = e.success >= 0.75 and GREEN or e.success < 0.5 and RED or ""
-            local vs = e.vsUsual > -math.huge and (e.vsUsual <= 0 and GREEN or RED)
-                .. (e.vsUsual > 0 and "+" or "") .. math.floor(e.vsUsual * 100 + 0.5) .. "%" or "-"
             local texts = {
                 all = { e.sold, e.bought, (e.net < 0 and ORANGE .. "-" or "") .. A.Money(math.abs(e.net)) },
                 sold = { e.sold, e.unsold, A.Money(e.copper), color .. math.floor(e.success * 100 + 0.5) .. "%" },
-                bought = { e.bought, A.Money(e.spent), A.Money(e.avg), vs },
+                bought = { e.bought, A.Money(e.spent), A.Money(e.avg) },
             }
             for j, v in ipairs(r.values) do
                 local c = columns[j]

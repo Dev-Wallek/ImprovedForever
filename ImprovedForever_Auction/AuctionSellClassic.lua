@@ -1,6 +1,6 @@
 -- The auction house window's Sell tab (AuctionBuyClassic.lua's window): down the
 -- left everything in the bags that can be sold, sorted for profit:
---   Sell here: worth clearly more at the auction house (its usual price,
+--   Sell here: worth clearly more at the auction house (its latest lowest price,
 --     after the cut) than a vendor pays;
 --   No price yet: never seen at the auction house (no scan has priced it);
 --   Sell to a vendor: worth no more here than a vendor pays (or too
@@ -42,7 +42,7 @@ local POST_GAP = 0.5               -- seconds between two posts, at least
 local SEARCH_AFTER = 0.35         -- resting on an item this long: its listings looked up
 local DURATIONS = A.Durations()
 -- The price buttons: A.Suggest's keys, and one's own
-local PRICES = { { "undercut", "Undercut" }, { "match", "Match" }, { "market", "Usual" }, { "mine", "Own price" } }
+local PRICES = { { "undercut", "Undercut" }, { "match", "Match" }, { "mine", "Own price" } }
 local MARGIN, GAP = 14, 6
 
 local SECTIONS = {
@@ -134,7 +134,7 @@ local function Scan()
     -- By section, then the most worth first
     local order = {}
     for i, sec in ipairs(SECTIONS) do order[sec.key] = i end
-    -- (worked out once an entry: a usual price reads its days)
+    -- (worked out once an entry: a price reads its days)
     local worth = {}
     for _, e in ipairs(list) do
         worth[e] = math.max((A.UnitNet(e.itemID) or 0) * e.count, e.vendor * e.count)
@@ -380,7 +380,7 @@ function ST.Build(parent)
     left.money = BY.MoneyBox(left, function(copper) ST.Typed(copper) end)
     left.money:SetPoint("BOTTOMRIGHT", left.prices, "TOPRIGHT", 0, 3)
     BY.Wheel({ left.prices }, function(dir) ST.StepPrice(-dir, IsShiftKeyDown()) BY.Render() end)
-    -- (the lowest and usual prices, up to four lines, under the chart)
+    -- (the lowest price, up to four lines, under the chart)
     left.info = K.ChatText(left, 12, KC.cream2)
     left.info:SetPoint("BOTTOMLEFT", left.prices, "TOPLEFT", 0, 34)
     left.info:SetSize(inner, 44)
@@ -798,11 +798,10 @@ local function RenderLeft()
         b:Set(hours and hours .. " h" or DURATIONS[i])
         b:SetOn(P.duration == i)
     end
-    local market = (A.Price(e.itemID))
     P.badge = A.WatchBadge(P.watch, e.itemID, e.itemLevel)
     local sales = A.SaleText(e.itemID, nil, { listings = P.listings, price = P.price, qty = P.qty })
     local elsewhere = A.ElsewhereText(e.itemID, true)
-    -- (with price steps the bars say the lowest, the usual, the badge and the offers: the info keeps the rest)
+    -- (with price steps the bars say the lowest, the badge and the offers: the info keeps the rest)
     local bars = P.listings and #P.listings > 0
     local function SetInfo(withLine1)
         local text
@@ -815,7 +814,6 @@ local function RenderLeft()
             elseif P.searched then
                 parts[#parts + 1] = "None listed now"
             end
-            if market then parts[#parts + 1] = "usually " .. A.Money(market) end
             local offers = A.OffersText(P.listings)
             text = table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
                 .. (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
@@ -833,7 +831,7 @@ local function RenderLeft()
     local room = (top and infoTop) and (top - CHART_TOP - (infoTop + 4)) or 0
     local steps = bars and A.OfferSteps(P.listings, IF.AuctionChart.OffersFit(room, 0)) or {}
     steps = #steps > 0 and steps or nil
-    -- (no room for bars: the info takes back the lowest, the usual, the badge and the offers)
+    -- (no room for bars: the info takes back the lowest, the badge and the offers)
     if bars and not steps then SetInfo(true) end
     DrawChart(steps ~= nil)
     left.offers:SetShown(steps ~= nil)
@@ -841,9 +839,10 @@ local function RenderLeft()
         left.offers:ClearAllPoints()
         left.offers:SetPoint("TOPLEFT", left.chart, "TOPRIGHT", 8, 0)
         left.offers:SetPoint("TOPRIGHT", left, "TOPRIGHT", -10, -CHART_TOP)
-        left.offers:SetHeight(left.offers:Height(#steps, true))
         local status = (P.badge or "") .. (P.searching and " |cff9d917a(checking...)|r" or "")
-        left.offers:Draw(steps, market, { usualBelow = true, status = status ~= "" and status or nil })
+        status = status ~= "" and status or nil
+        left.offers:SetHeight(left.offers:Height(#steps, status ~= nil))
+        left.offers:Draw(steps, { status = status })
     end
     local below = UnderVendor(e) and ("|cffff7a5cBelow the vendor price: a vendor pays " .. A.Money(e.vendor) .. " each|r")
     left.warn:SetText(P.message or below or P.warn or "")

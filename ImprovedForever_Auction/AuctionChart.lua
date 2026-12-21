@@ -1,6 +1,6 @@
 -- A price chart (the Sell tab's, the Buy window's): an item's lowest price a day
 -- over the chart's days (a line and dots),
--- the lowest now (a bright dot on today), what it sold for a day (a
+-- the lowest at the last scan (a bright dot on today), what it sold for a day (a
 -- thick bright line: the scans' sales, A.SoldDays; the player's own as
 -- big dots, A.OwnSoldDays) and a price of the panel's own (a dashed
 -- line: the price asked, the price to pay). Auction.lua's data.
@@ -16,7 +16,7 @@ local AC = {}
 IF.AuctionChart = AC
 
 local COLORS = {
-    now = { 0.94, 0.89, 0.78 }, usual = { 0.62, 0.57, 0.48 }, lowest = { 0.79, 0.64, 0.35 }, lowestNow = { 1, 0.82, 0.29 },
+    lowest = { 0.79, 0.64, 0.35 }, lowestNow = { 1, 0.82, 0.29 },
     price = { 0.4, 0.9, 0.4 }, grid = { 0.45, 0.38, 0.25 }, sold = { 0.3, 0.8, 1 }, mine = { 1, 0.5, 0.85 },
 }
 local function Hex(c)
@@ -70,7 +70,7 @@ function AC.New(parent, label)
     local narrow
     local keyText = K.ChatText(chart, 10, KC.help)
     keyText:SetPoint("TOPRIGHT", -8, -6)
-    keyText:SetText(Hex(COLORS.now) .. "—|r Now  " .. Hex(COLORS.usual) .. "—|r Usual  " .. Hex(COLORS.lowest) .. "•|r Lowest  "
+    keyText:SetText(Hex(COLORS.lowest) .. "—|r Lowest  "
         .. Hex(COLORS.sold) .. "—|r Sold  " .. Hex(COLORS.mine) .. "•|r You sold  "
         .. Hex(COLORS.price) .. "- -|r " .. (label or "Yours"))
     local emptyText = K.ChatText(chart, 11, KC.grey)
@@ -99,8 +99,6 @@ function AC.New(parent, label)
     end)
     local dots = Pool(function() return plot:CreateTexture(nil, "OVERLAY", nil, 1) end)
     local dashes = Pool(function() return plot:CreateTexture(nil, "ARTWORK", nil, 1) end)
-    local usualLine = plot:CreateTexture(nil, "ARTWORK")
-    usualLine:SetHeight(1)
 
     local function Dot(x, y, size, c)
         local d = dots:Get()
@@ -118,7 +116,6 @@ function AC.New(parent, label)
         soldLines:Reset()
         dots:Reset()
         dashes:Reset()
-        usualLine:Hide()
         local days = A.Settings().chartDays
         local history = A.History(S.itemID, days)
         local today = A.Today()
@@ -173,10 +170,9 @@ function AC.New(parent, label)
                 local l = lines:Get()
                 l:SetStartPoint("BOTTOMLEFT", plot, last[1], last[2])
                 l:SetEndPoint("BOTTOMLEFT", plot, x, y)
-                Color(l, COLORS.now)
+                Color(l, COLORS.lowest)
             end
-            Dot(x, y, 4, COLORS.now)
-            Dot(x, Y(d.lowest), 5, COLORS.lowest)
+            Dot(x, y, 5, COLORS.lowest)
             last = { x, y }
         end
         -- What it sold for: the scans' sales a thick line, the player's own big dots
@@ -193,7 +189,7 @@ function AC.New(parent, label)
             last = { x, y }
         end
         for _, s in ipairs(mine) do Dot(X(s[1]), Y(s[2]), 9, COLORS.mine) end
-        -- The lowest now
+        -- The lowest at the last scan
         if S.lowestNow then Dot(X(today), Y(S.lowestNow), 8, COLORS.lowestNow) end
         -- The panel's price: dashes across
         if S.price then
@@ -214,28 +210,19 @@ end
 
 -- The cheapest price steps as bars, one row each, cheapest on top
 -- (IF.AuctionChart.Offers(parent) -> frame; place it, then
--- offers:Draw(A.OfferSteps(...), usualPrice, { left = units a buyer takes, mark = fn(unit) -> text }))
--- "usual" is a dashed line in a row of its own, between the steps at or under it and the dearer ones.
+-- offers:Draw(A.OfferSteps(...), { left = units a buyer takes, mark = fn(unit) -> text, status = text }))
+-- A status is text in a row of its own after the last step.
 local ROW_H, PAD, PRICE_W, COUNT_W = 13, 4, 84, 80
 AC.OFFER_MAX = 10
 
--- The rows (steps, and one for "usual") that fit in room px: steps shown
+-- The rows (steps, and one for the status) that fit in room px: steps shown
 function AC.OffersFit(room, pad)
     return math.max(0, math.min(AC.OFFER_MAX, math.floor((room - 2 * (pad or PAD)) / ROW_H) - 1))
 end
 
--- The height n steps and the usual row take
-function AC.OffersHeight(n, withUsual, pad)
-    return (n + (withUsual and 1 or 0)) * ROW_H + 2 * (pad or PAD)
-end
-
--- Where the usual row goes: after this many steps (those at or under it)
-function AC.UsualSlot(steps, usual)
-    local k = 0
-    for _, st in ipairs(steps) do
-        if st.unit <= usual then k = k + 1 end
-    end
-    return k
+-- The height n steps and the status row take
+function AC.OffersHeight(n, withStatus, pad)
+    return (n + (withStatus and 1 or 0)) * ROW_H + 2 * (pad or PAD)
 end
 
 -- opts.pad: the space above the first row and under the last (default PAD)
@@ -245,53 +232,19 @@ function AC.Offers(parent, opts)
     local prices = Pool(function() return K.ChatText(f, 11, KC.cream2) end)
     local counts = Pool(function() return K.ChatText(f, 11, KC.cream2) end)
     local bars = Pool(function() return f:CreateTexture(nil, "ARTWORK") end)
-    local dashes = Pool(function() return f:CreateTexture(nil, "ARTWORK") end)
-    local usualText = K.ChatText(f, 11, KC.help)
     local statusText = K.ChatText(f, 11, KC.help)
 
-    function f:Height(n, withUsual) return AC.OffersHeight(n, withUsual, pad) end
+    function f:Height(n, withStatus) return AC.OffersHeight(n, withStatus, pad) end
 
-    function f:Draw(steps, usual, opts)
+    function f:Draw(steps, opts)
         opts = opts or {}
-        prices:Reset() counts:Reset() bars:Reset() dashes:Reset()
-        usualText:Hide()
+        prices:Reset() counts:Reset() bars:Reset()
         local widest = 0
         for _, st in ipairs(steps) do widest = math.max(widest, st.count) end
         local room = math.max(10, (f:GetWidth() or 200) - PRICE_W - COUNT_W - 8)
-        -- (usualBelow: the usual row after all steps; status: text at its left, before the dashes)
-        local below = opts.usualBelow
-        local slot = not below and usual and #steps > 0 and AC.UsualSlot(steps, usual) or nil
         local left, y = opts.left or math.huge, pad
         statusText:Hide()
-        local function Usual()
-            local from, stop = 4, (f:GetWidth() or 200) - 4
-            if opts.status then
-                statusText:ClearAllPoints()
-                statusText:SetPoint("LEFT", f, "TOPLEFT", 4, -(y + ROW_H / 2))
-                statusText:SetText(opts.status)
-                statusText:Show()
-                from = 4 + (statusText.GetStringWidth and statusText:GetStringWidth() or 60) + 8
-            end
-            if usual then
-                usualText:ClearAllPoints()
-                usualText:SetPoint("RIGHT", f, "TOPRIGHT", -4, -(y + ROW_H / 2))
-                usualText:SetText("usual " .. A.Money(usual))
-                usualText:Show()
-                stop = stop - (usualText.GetStringWidth and usualText:GetStringWidth() or 80) - 8
-            else
-                stop = from - 6
-            end
-            for x = from, stop - 6, 10 do
-                local d = dashes:Get()
-                d:SetSize(6, 1)
-                d:ClearAllPoints()
-                d:SetPoint("LEFT", f, "TOPLEFT", x, -(y + ROW_H / 2))
-                Color(d, COLORS.usual)
-            end
-            y = y + ROW_H
-        end
-        for i, st in ipairs(steps) do
-            if slot == i - 1 then Usual() end
+        for _, st in ipairs(steps) do
             local buys = left > 0
             left = left - (st.count - st.own)
             local price = prices:Get()
@@ -316,7 +269,12 @@ function AC.Offers(parent, opts)
             count:SetText((buys and "|cffffffff" or "|cff9d917a") .. st.count .. "|r" .. (opts.mark and opts.mark(st.unit) or ""))
             y = y + ROW_H
         end
-        if slot == #steps or below and (usual or opts.status) then Usual() end
+        if opts.status then
+            statusText:ClearAllPoints()
+            statusText:SetPoint("LEFT", f, "TOPLEFT", 4, -(y + ROW_H / 2))
+            statusText:SetText(opts.status)
+            statusText:Show()
+        end
     end
     return f
 end

@@ -8,7 +8,7 @@
 -- main ones down the left (the left stick up / down), the second along
 -- the top (L1 / R1), the third under it (L2, round and round), "All" first in each.
 -- Under them what is listed, as a list (the D-pad moves), each
--- with its lowest price and how it compares to its usual one
+-- with its lowest price and how it compares to the next offer
 -- (Auction.lua); the picked one's tooltip beside the window, with the
 -- versions listed under it (gear with random stats: each one's stats and
 -- lowest price). L3 opens the filters in the categories' place (usable only,
@@ -283,8 +283,8 @@ end
 
 local Panel, FocusStroke = IF.UI.Panel, IF.UI.FocusStroke
 
--- A badge: a small rounded pill with a short text (a price against its
--- usual one, an upgrade's gain). badge:Set(text, color) (nil: hidden)
+-- A badge: a small rounded pill with a short text (a price against the
+-- next offer, an upgrade's gain). badge:Set(text, color) (nil: hidden)
 local BADGE_COLORS = {
     good = { 0.16, 0.48, 0.18 }, bad = { 0.58, 0.16, 0.1 }, plain = { 0.3, 0.26, 0.19 },
     upgrade = { 0.13, 0.33, 0.58 }, later = { 0.36, 0.22, 0.52 },
@@ -962,12 +962,12 @@ BY.results = {}
 
 -- Ours, last (one and two up from the first), from the last scan and the
 -- house browsed since (BY.Sweep) rather than a query: what is listed well
--- under its usual price (A.Bargains), what is listed under a vendor's pay
+-- under its next offer (A.Bargains), what is listed under a vendor's pay
 -- (A.BelowVendor)
 -- limit: the dearest unit price it buys at; none: said when none is that cheap
 local OURS = {
     { name = "Bargains", list = A.Bargains, limit = A.BargainLimit, none = "No bargain any more",
-        empty = "Nothing well under its usual price in the last scan or since" },
+        empty = "Nothing well under its next offer in the last scan or since" },
     { name = "Below vendor price", list = A.BelowVendor, limit = A.VendorLimit,
         none = "Not under a vendor's pay any more",
         empty = "Nothing under a vendor's pay in the last scan or since" },
@@ -1360,16 +1360,6 @@ end
 
 local function KeyInfo(result)
     return result and AH.GetItemKeyInfo(result.itemKey)
-end
-
--- Its lowest against its usual price: "-23%" (green) / "+15%" (red), or ""
-local function Deal(itemID, price)
-    local usual = (A.Price(itemID))
-    if not usual or usual <= 0 or not price then return "" end
-    local pct = math.floor((price / usual - 1) * 100 + 0.5)
-    if pct <= -5 then return "|cff5fd35f" .. pct .. "%|r" end
-    if pct >= 5 then return "|cffff7a5c+" .. pct .. "%|r" end
-    return "|cff9d917a" .. (pct > 0 and "+" or "") .. pct .. "%|r"
 end
 
 
@@ -1953,8 +1943,8 @@ end
 
 
 -- For the other pages: the window's parts and looks
-BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.FocusColor, BY.Atlas, BY.Deal =
-    Glyph, Panel, FocusStroke, ItemIcon, FocusColor, Atlas, Deal
+BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.FocusColor, BY.Atlas =
+    Glyph, Panel, FocusStroke, ItemIcon, FocusColor, Atlas
 BY.ItemRow = ItemRow
 BY.W, BY.H = W, H
 -- (for the item's screen, AuctionDetail.lua)

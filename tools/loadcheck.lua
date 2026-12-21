@@ -1837,6 +1837,18 @@ local CHECKS = {
         A.BargainsChanged()
         if not ok then error(err, 0) end
     end },
+    -- (a saved "market" start becomes "undercut")
+    { name = "auction pricing migration", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local settings = A.Settings()
+        local was = settings.pricing
+        settings.pricing = "market"
+        local now = A.Settings().pricing
+        settings.pricing = was
+        assert(now == "undercut", "a saved market start stays: " .. tostring(now))
+        assert(#A.PRESETS == 2 and A.PRESETS[1] == "undercut" and A.PRESETS[2] == "match", "presets")
+    end },
     -- (the store: a day's "lowest:qty", the time it was seen, old days shortened once at login)
     { name = "auction lowest price store", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
@@ -2370,7 +2382,7 @@ local CHECKS = {
                 assert(Says("Earned per day") and Says("Not sold"), "the Sold filter not drawn")
                 SA.Press("Y")
                 SA.Render()
-                assert(Says("Spent per day") and Says("Saved vs usual") and Says("Avg each"), "the Bought filter not drawn")
+                assert(Says("Spent per day") and Says("Avg each") and not Says("vs usual"), "the Bought filter not drawn")
                 SA.Press("Y")
                 SA.Render()
                 assert(Says("Net"), "All not back")
@@ -2905,7 +2917,7 @@ local CHECKS = {
                 local r = BY.listRows[1]
                 assert(not r.ladder:IsShown(), "a vendor deal has no ladder")
                 local inset = r.inset
-                BY.results[1].sell, BY.results[1].ref, BY.results[1].against = nil, 100, "usual"
+                BY.results[1].sell, BY.results[1].ref, BY.results[1].against = nil, 100, "next"
                 BY.results[1].after = { { 90, 2 }, { 110, 9 } }
                 says("Buy 7", "all", 1000)
                 assert(r.ladder:IsShown() and r.inset > inset and r.ladder.top:GetText() == 9, "a bargain's ladder")
@@ -3465,7 +3477,7 @@ local CHECKS = {
         rig.restore()
         if not ok then error(err, 0) end
     end },
-    -- (the price steps: same prices together, cheapest first, at most n; the bars' usual row and fit)
+    -- (the price steps: same prices together, cheapest first, at most n; the bars' status row and fit)
     { name = "auction offer steps", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Auction and IF.AuctionChart and IF.AuctionChart.Offers) then return end
@@ -3474,41 +3486,44 @@ local CHECKS = {
             { unit = 9, count = 1 }, { unit = 11, count = 1 } }, 3)
         assert(#steps == 3 and steps[1].unit == 5 and steps[1].count == 5 and steps[1].own == 1
             and steps[2].count == 4 and steps[3].unit == 9, "steps: " .. #steps)
-        -- (usual: all dearer above row 1, all cheaper below the last, a step at usual counts as under)
-        assert(AC.UsualSlot(steps, 4) == 0 and AC.UsualSlot(steps, 10) == 3 and AC.UsualSlot(steps, 7) == 2,
-            "usual slot")
-        -- (ten steps and the usual row take 151 px, and never more rows than the room has)
-        assert(AC.OffersHeight(10, true) == 151, "height")
+        -- (ten steps and the status row take 151 px, without it 138, and never more rows than the room has)
+        assert(AC.OffersHeight(10, true) == 151 and AC.OffersHeight(10, false) == 138, "height")
         assert(AC.OffersFit(151) == 10 and AC.OffersFit(1000) == 10, "ten steps do not fit")
         assert(AC.OffersHeight(AC.OffersFit(100), true) <= 100 and AC.OffersFit(5) == 0, "fit over the room")
         -- (the widest bar spans the room)
         local f = AC.Offers(rawget(_G, "UIParent"))
         f:SetWidth(300)
-        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, 7, { left = 1 })
+        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, { left = 1 })
         local widest = 0
         for _, t in ipairs(frames) do
             if t.__parent == f and t:IsShown() and t.__h == 9 then widest = math.max(widest, t.__w) end
         end
         -- (the room is 300 - 84 - 80 - 8)
         assert(widest == 128, "widest bar " .. widest)
-        -- (no padding: ten steps and the usual row take 143; usualBelow puts the usual row after every step)
+        -- (no padding: ten steps and the status row take 143; the status row comes after every step)
         assert(AC.OffersHeight(10, true, 0) == 143 and AC.OffersFit(143, 0) == 10 and AC.OffersFit(142, 0) == 9, "pad 0 height")
         for _, t in ipairs(frames) do
             if t.__parent == f then
                 t.SetPoint = function(self, _, _, _, _, y) self.__y = y end
             end
         end
-        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, 6, { usualBelow = true, status = "scan 1 min ago" })
-        local usualY, lastPrice
+        f:Draw({ { unit = 5, count = 5, own = 0 }, { unit = 7, count = 2, own = 0 } }, { status = "scan 1 min ago" })
+        local statusY, lastPrice
         for _, t in ipairs(frames) do
             local s = rawget(t, "__text")
             if t.__parent == f and type(s) == "string" and t:IsShown() then
-                if s:find("usual ", 1, true) then usualY = t.__y end
-                if s:find("scan 1 min ago", 1, true) then assert(t.__y == usualY or usualY == nil, "status on another row") end
-                if s:find("7", 1, true) and not s:find("usual", 1, true) then lastPrice = t.__y end
+                if s:find("scan 1 min ago", 1, true) then statusY = t.__y end
+                if s:find("7", 1, true) then lastPrice = t.__y end
             end
         end
-        assert(usualY and lastPrice and usualY < lastPrice, "usual row not after the last step: " .. tostring(usualY) .. " / " .. tostring(lastPrice))
+        assert(statusY and lastPrice and statusY < lastPrice, "status row not after the last step: " .. tostring(statusY) .. " / " .. tostring(lastPrice))
+        -- (no status: no row for it)
+        f:Draw({ { unit = 5, count = 5, own = 0 } }, {})
+        for _, t in ipairs(frames) do
+            local s = rawget(t, "__text")
+            -- (a shown text with nothing in it is a status row drawn without a status; bars have a size)
+            if t.__parent == f and t:IsShown() then assert(type(s) == "string" or t.__h, "status row without a status") end
+        end
     end },
     -- (the age of the prices: "live" only while the view's refresh answers, else the scan's age)
     { name = "auction age badge", fn = function()
@@ -4149,7 +4164,7 @@ local CHECKS = {
         CI.GetItemInfo = function() return "Cloth", nil, 1, nil, nil, nil, nil, 20, nil, nil, 2 end
         CI.GetItemID = function() return -31 end
         rawset(_G, "ItemLocation", { CreateFromBagAndSlot = function() return { IsValid = function() return true end } end })
-        A.Suggest = function() return 119, { { key = "undercut", price = 119 }, { key = "market", price = 155 } }, nil, "undercut" end
+        A.Suggest = function() return 119, { { key = "undercut", price = 119 }, { key = "match", price = 155 } }, nil, "undercut" end
         IF.ItemValue.Judge = function() return { verdict = "unknown", why = "" } end
         GetTime = function() return now end
         local duration = A.Settings().duration
@@ -4185,7 +4200,7 @@ local CHECKS = {
             ST.Press("RIGHT")
             ST.Press("LB")
             p = Post()
-            assert(p[2] == 1 and p[3] == 155, "not one at the usual price: " .. p[2] .. " at " .. p[3])
+            assert(p[2] == 1 and p[3] == 155, "not one at the match price: " .. p[2] .. " at " .. p[3])
             ST.Press("LB")
             assert(Post()[2] == 20, "not a stack")
             -- (fewer left than a stack: all of them)
@@ -4229,7 +4244,7 @@ local CHECKS = {
             assert(tostring(left.warn:GetText()):find("Below the vendor price", 1, true), "no red line under the vendor price")
             C.Cancel()
             assert(#posts == n and not C.IsShown(), "B posted")
-            -- (S-271: twelve listings, a usual price, the longest info: the narrow chart left, ten bars right,
+            -- (S-271: twelve listings, the longest info: the narrow chart left, ten bars right,
             -- the info under both. The Sell tab at the game's 920 x 600 window: the left side is 534 px high,
             -- the info's bottom 262 px over its bottom, the chart's and bars' top 60 under its top)
             do
@@ -4278,18 +4293,16 @@ local CHECKS = {
                     assert(right.rel == left and right.x == -10 and right.y == -60, "bars' right edge")
                     assert(10 + left.chart:GetWidth() + at.x < 430 + right.x, "bars outside the column")
                     -- (nothing of the bars' block repeated in the info)
-                    assert(not info:find("Lowest", 1, true) and not info:find("offers,", 1, true) and not info:find("usually", 1, true)
+                    assert(not info:find("Lowest", 1, true) and not info:find("offers,", 1, true) and not info:find("usual", 1, true)
                         and not info:find("scan 14", 1, true), "info repeats the bars: " .. info)
-                    local status, usual
+                    local status
                     for _, t in ipairs(frames) do
                         local s = rawget(t, "__text")
                         if t.__parent == left.offers and type(s) == "string" then
                             if s:find("scan 14 min ago", 1, true) then status = t end
-                            if s:find("usual ", 1, true) then usual = t end
                         end
                     end
                     assert(status and status:IsShown(), "the age badge is not in the bars' block")
-                    assert(usual and usual:IsShown(), "no usual row")
                 end
                 -- (a re-search over the listings: the bars' status row says so)
                 P2.searching = true
