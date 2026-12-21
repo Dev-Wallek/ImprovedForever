@@ -1,0 +1,20 @@
+# Erledigt aus `controller-addons.md`
+
+### S-27 Modul-Gerüst und Befehle sammeln
+
+Branch `feat/addons` von `feat/baganator` (wegen des Kern-Navigators). Neuer Ordner `ImprovedForever_Addons`; die Sammlung aus dem Sonden-Addon zieht um (`Commands.lua`: Gruppen je Addon nach D-9). `/if addons dump` schreibt die Liste in ein Log in `IF.db`.
+
+Umgesetzt in `ImprovedForever_Addons` (`Module.lua`, `Commands.lua`): `IF.Addons.Commands()` liefert die Gruppen, `/if addons dump` schreibt sie nach `IF.db.addonsLog`, mit Start- und Endzeile im Chat. Noch ohne Tab im Konfigurationsmenü; der kommt mit dem Fenster (S-28). Das Sonden-Addon hat seine Taschen- und Befehls-Dateien und die Sonden `bags` und `commands` verloren.
+
+Befund Test (test/all): Der Dump fand fast nichts (nur Fächer, LDB und zwei AceConsole-Befehle von Spoken, keine Einstellungsseite). Ursachen laut Forevers Quelle: (1) `ChatFrameUtil.ImportAllListsToHash` (`Blizzard_ChatFrameBase`) verschiebt beim Laden und bei jedem getippten Befehl jeden `SlashCmdList`-Eintrag in die `__index`-Tabelle seiner Metatabelle und leert `SlashCmdList`, aus sicherem Code (`secureexecuterange`); `pairs(SlashCmdList)` sah also kaum etwas, und `issecurevariable` hätte dort nie ein Addon genannt. (2) Einstellungs-Kategorien baut das Spiel in seinem eigenen sicheren Attribut-Handler (`Blizzard_SettingsInbound.lua`), `issecurevariable(category, "name")` ist darum immer sicher. Fix: Schlüssel aus `SlashCmdList` und seiner `__index`-Tabelle; Besitzer ist das Addon, das die Global `SLASH_<key>1` gesetzt hat (bleibt, wo das Addon sie hinschrieb). Einstellungsseiten: nur Kategorie-Set `Settings.CategorySet.AddOns`, Addon über Name oder Titel (normalisiert, sonst das kürzeste Addon, dessen Titel damit beginnt: "Titan Panel" → Titan); ohne Treffer unter dem Seitennamen. Der Dump schreibt jede übersprungene Eintragung mit Grund (Spielbefehle und Spiel-Kategorien je eine Sammelzeile) und eine Zeile mit Zählern je Quelle; ein Fehler beim Lesen der Einstellungen steht als Zeile statt still geschluckt.
+
+- [x] Sammlung nach D-9, ohne Bibliotheks- und Spielbefehle
+- [x] README und `docs/appboost/features.md` nennen das Modul
+- [x] Prüfungen laufen sauber
+- [x] Dump erklärt sich: Zähler je Quelle, jede übersprungene Eintragung mit Grund
+- [x] Befund Test 2: `/titanpanel` stand unter Auctionator, `/qtip` unter Titan, `/spokenquests` und `/spq` unter Spoken. Ursachen: (1) `issecurevariable("SLASH_TitanPanel1")` nennt Auctionator, obwohl Titan die Global in seinem Hauptchunk setzt (`Titan.lua:949`, im Bytecode der Hauptfunktion) und kein anderes installiertes Addon sie schreibt; warum der Taint so lautet, lässt sich aus dem Code nicht klären. (2) `/qtip` ist LibQTip-1.0 (`SLASH_LibQTip1`), in Titan eingebettet. (3) Spoken Quests registriert `/spokenquests` über AceConfig (App "SpokenQuests"); `AddonNamed` fand per Präfix "Spoken". `/rl` ist wirklich Leatrix Plus (`SLASH_LEATRIX_PLUS_RL1`, `Leatrix_Plus.lua:19126`). Fix: Besitzer ist zuerst das Addon, das der Schlüssel per Name oder Titel nennt (`AddonTitled`), sonst der Taint; weicht der Taint ab, steht das als Zeile im Dump. Schlüssel, die eine LibStub-Bibliothek nennen, fallen weg (Grund im Dump). AceConfig-Apps erst über `AddonTitled`. Gruppen je Addon-Familie: Titel ohne `[…]` und Version, Titans zwei Gruppen werden "Titan Panel". Mit Stubs in der Scratchpad geprüft
+- [x] Logs in `IF.db` geprüft: `addonsLog`, `padProbe`, `chatProbe`, `timelineProbe`, `probe`/`touchProbe` (je Lauf ersetzt), `ndLog`, `escLog`, `critLog` (je Sitzung neu, 400/400/600 Zeilen), `chatLog` (rollend 40), `peekLog` (je Lauf neu, ungedeckelt, nur mit `/if peek` Debug); keine Änderung nötig
+- [ ] Im Spiel: jedes installierte Addon mit Befehl, Einstellungsseite, Fach oder Starter steht in seiner Gruppe (erwartet u. a. `/sal`, `/if`, `/ltp`, `/kos`, `/bgr`, `/syn`, `/fcore`, `/spoken`; Seiten Auctionator, Baganator, ForeverCore, Improved Forever, Leatrix Plus, SkillUp Forever, Spoken, Syndicator, Titan Panel)
+
+Depends on: none (der Kern-Navigator aus S-24 ist gebaut, Repo `ImprovedForever-Baganator`)
+Refs: D-1, D-9
