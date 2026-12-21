@@ -2243,18 +2243,20 @@ local CHECKS = {
         GameTooltip.AddDoubleLine = function(_, left) lines[#lines + 1] = left end
         A.Store("H").items[999001] = { [A.Today()] = "150:5" }
         A.Store("A").items[999001] = { [A.Today()] = "300:5" }
+        A.Store("N").items[999001] = { [A.Today() - A.Settings().keepDays - 1] = "900:5" }
         A.house = "H"
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
         local page = IF.Wiki and IF.Wiki.Page("item", 999001)
         local notes = page and table.concat(page:notes(), " ")
         C_Container.GetContainerItemInfo, A.house = getInfo, house
         GameTooltip.GetOwner, GameTooltip.AddDoubleLine = getOwner, addDouble
-        A.Store("H").items[999001], A.Store("A").items[999001] = nil, nil
+        A.Store("H").items[999001], A.Store("A").items[999001], A.Store("N").items[999001] = nil, nil, nil
         assert(lines[1] == "Auction: usually", "no price on a merchant's ware: " .. tostring(lines[1]))
         if IF.Wiki then
             assert(page, "no Wiki page for the item")
             local h, a = notes:find("Horde house", 1, true), notes:find("Alliance house", 1, true)
             assert(h and a and h < a, "the Wiki's worth not each house's, the open one first: " .. notes)
+            assert(not notes:find("Neutral house", 1, true), "a house whose price is older than keepDays in the Wiki: " .. notes)
         end
     end },
     -- (the player's own auctions from the ledger: posted, sold, expired, cancelled, bought; S-306)

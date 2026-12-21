@@ -431,12 +431,12 @@ function A.UnitNet(itemID)
 end
 
 -- Its latest day with prices: day, lowest, quantity
--- (nil: never seen up)
+-- (nil: never seen up, or not within keepDays, as Prune keeps them)
 function A.Latest(itemID, house)
     local item = Store(house).items[itemID]
-    local last
+    local last, from = nil, Today() - A.Settings().keepDays
     for day, packed in pairs(item or {}) do
-        if packed ~= NONE and (not last or day > last) then last = day end
+        if packed ~= NONE and day >= from and (not last or day > last) then last = day end
     end
     if not last then return nil end
     return last, Unpack(item[last])
