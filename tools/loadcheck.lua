@@ -2271,6 +2271,7 @@ local CHECKS = {
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
         assert(rights[1] == "" and lines[2]:find("Horde", 1, true) and rights[2]:find("none listed · last ", 1, true),
             "none listed not on the open house's line: " .. tostring(rights[1]) .. "|" .. tostring(rights[2]))
+        assert(not rights[2]:find(" min", 1, true), "yesterday's price with today's time: " .. tostring(rights[2]))
         -- (no kept price here, another house has one: a line of its own)
         A.Store("H").items[999001] = { [A.Today()] = "-" }
         lines, rights = {}, {}

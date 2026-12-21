@@ -447,7 +447,10 @@ function A.Latest(itemID, house)
     if not last then return nil end
     local seenAt = Store(house).seenAt
     local lowest, quantity = Unpack(item[last])
-    return last, lowest, quantity, seenAt and seenAt[itemID] or last * DAY
+    -- seenAt counts only when it falls on the day of that price
+    local at = seenAt and seenAt[itemID]
+    if not at or math.floor(at / DAY) ~= last then at = last * DAY end
+    return last, lowest, quantity, at
 end
 
 -- The item in each house with prices, the house open (or open last) first:
