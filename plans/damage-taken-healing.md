@@ -22,7 +22,7 @@ Depends on: S-316
 
 ### S-318 Erhaltenen Schaden je Kampf speichern
 Der Kampf-String bekommt den erhaltenen Schaden aus DamageTaken je Angreifer (`combatSpellDetails.unitName`) und Zauber (Begleiter über `creatureName`, wie beim eigenen Schaden). Gespeichert wird auch ein Kampf mit erhaltenem, aber ohne eigenen Schaden. Alte Kämpfe ohne das neue Feld bleiben lesbar, keine Übernahme. Laut Forevers `Blizzard_DamageMeter/DamageMeterEntry.lua` trägt jeder Eintrag beim erhaltenen Schaden den Angreifer.
-- [ ] Check in `tools/loadcheck.lua`: ein Kampf mit Treffern zweier Gegner mit je zwei Zaubern landet je Angreifer und Zauber im Feld, Summen stimmen
+- [x] Check in `tools/loadcheck.lua`: ein Kampf mit Treffern zweier Gegner mit je zwei Zaubern landet je Angreifer und Zauber im Feld, Summen stimmen
 - [ ] Check: ein Kampf nur mit erhaltenem Schaden wird gespeichert; ein alter Kampf-String liest sich ohne Fehler
 
 Decided (21.12., Nutzer): vor dem Befund von S-316 bauen, Angreifer aus `unitName`, Begleiter über `creatureName`; zeigt S-316 etwas anderes, wird das Format nachgezogen.

@@ -97,8 +97,8 @@ Depends on: S-285
 Das Auktionsmodul zählt eigene Verkäufe, Käufe und Verluste selbst (`AuctionOwn.lua`: `own`, `mineSold`, `mineBought`, `mineLost`, `mine`), geschätzt aus der Liste am Auktionshaus, die Offline-Verkäufe verpasst; das Geldbuch bucht dieselben Ausgänge seit S-231 aus der Post. „My trades“ (`A.Sales`, `A.Spend`) und die Zahlen je Item (`A.Own`, `A.OwnSoldDays`; Preisvorschlag in `Auction.lua`, eigene Verkäufe im Graphen `AuctionChart.lua`) lesen künftig aus `IF.Ledger` (Auktionsquellen, je Haus).
 Decided (20.12.): Empfehlung übernommen, auch die Zahlen je Item kommen aus dem Geldbuch. Die bisherigen Zählerdaten werden einmal ins Geldbuch übernommen (je Tag, Item und Haus, wie S-303), danach fallen die eigenen Zähler weg; Tage, die das Geldbuch schon selbst gebucht hat, werden nicht überschrieben.
 Decided (20.12., Nutzer: alte Daten dürfen weg, wenn die Übernahme Aufwand macht): die alten Zähler (`own`, `mineSold`, `mineBought`, `mineLost`, `mine`) werden nicht übernommen, sondern beim Login gelöscht; „My trades“ und `A.Own` lesen nur noch das Geldbuch.
-- [ ] Check: „My trades“ und `A.Own` stimmen mit `IF.Ledger.Sum` über die Auktionsquellen überein, für ein Haus und alle Charaktere
-- [ ] Check: nach dem Login sind die alten Zähler leer; „My trades“ zeigt nur Geldbuch-Buchungen
+- [x] Check: „My trades“ und `A.Own` stimmen mit `IF.Ledger.Sum` über die Auktionsquellen überein, für ein Haus und alle Charaktere
+- [x] Check: nach dem Login sind die alten Zähler leer; „My trades“ zeigt nur Geldbuch-Buchungen
 - [ ] Check: ein offline verkauftes Angebot zählt als verkauft, nicht als abgelaufen
 
 Decided (21.12., Nutzer): der letzte Verkaufspreis in `A.Own` kommt aus der neuesten `ahsale`-Buchung des Items (Preis durch Menge); nach der Verdichtung (90 Tage) aus der Tagessumme durch Menge.
