@@ -13,8 +13,10 @@ Kind: decision
 
 ### S-334 Varianten: Preis im Tooltip und außerhalb des Auktionshauses
 Tooltip, Wiki, Berufskarte und Tasks: der niedrigste Preis mit Datum und Uhrzeit, wenn älter als eine Stunde, und wie mehrere Häuser stehen. Varianten im Artefakt, der Nutzer wählt.
-- [ ] Varianten im Artefakt gezeigt
-- [ ] Wahl des Nutzers hier als `Decided:` eingetragen
+- [x] Varianten im Artefakt gezeigt
+- [x] Wahl des Nutzers hier als `Decided:` eingetragen
+
+Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Preis: niedrigster mit Zeit“): unter „Auction: lowest“ je Haus eine Zeile, das offene (oder zuletzt offene) zuerst, jeder Preis mit seiner Zeit: unter einer Stunde „18 min“, älter „20.12. 18:40“ (grau). Wiki: „Its lowest price was … at the Alliance house (18 min ago) and … (20.12. 18:40)“. Berufskarte: Zeit nach dem Gewinn. Tasks: je Zutat „auction · <Zeit>“. „Auction: lately“ bleibt.
 
 Depends on: none
 Kind: decision
