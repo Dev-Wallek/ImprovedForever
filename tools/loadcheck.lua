@@ -6194,10 +6194,10 @@ local CHECKS = {
             assert(L.Auctions()[1]:find(";15;50;20;", 1, true), "deposit kept: " .. tostring(L.Auctions()[1]))
             Letter(15, 750, 0, 38, true)
             assert(not Open_(), "all sold")
+            assert(r.Flat():find("ahsale;750;77;15;A", 1, true))
             -- (a letter that gives 5 back lowers the stored deposit by those 5)
             Case(); Post(1, 20, 50, 20); Letter(5, 250, 5, 12, true)
             assert(L.Auctions()[1]:find(";15;50;15;", 1, true), "deposit follows the refund: " .. tostring(L.Auctions()[1]))
-            assert(r.Flat():find("ahsale;750;77;15;A", 1, true))
             -- (5 sold, the rest expires)
             Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12); Mail(); r.Hook("TakeInboxMoney", 1); Money(238)
             r.letters = {}
