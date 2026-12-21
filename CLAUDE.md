@@ -1,5 +1,10 @@
 # ImprovedForever
 
+## Plans
+- Plans, todos and review findings are in `plans/`: order `plans/order.md`, log `plans/execution-log.md`, open tasks `plans/todo.md`, finished work in `plans/_archive/`.
+- They are committed on `test/all` only, never on a feature or PR branch.
+- The log's paths start at the working folder above this repo (`ImprovedForever/plans/...`), whose `CLAUDE.md` names them: run plan steps from there.
+
 ## Window focus: look and behave like the game's own windows
 
 Every window of ours that takes the gamepad (Wiki, Destroy (Junk), Add Task, vendor
