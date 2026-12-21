@@ -7213,7 +7213,8 @@ CHECKS[#CHECKS + 1] = { name = "panel: layout, margins, diamonds, overlap, heigh
             money = "123456g 99s 99c  |cff5fd35f+12345g 99s 99c|r", gear = "|cffff4040100%|r",
         }
         local blocks = P.Blocks()
-        assert(#blocks == 6, "expected 6 blocks, got " .. #blocks)
+        P.Settings().hidden.loot = true   -- (the Loot module's field has its own check)
+        assert(#blocks == (IF.Loot and 7 or 6), "expected 6 blocks, got " .. #blocks)
         for _, b in ipairs(blocks) do
             Set(b.def, "text", function() return TEXT[b.def.key] end)
             Set(b.text, "GetStringWidth", function(self)
@@ -7309,7 +7310,9 @@ CHECKS[#CHECKS + 1] = { name = "panel: Move swaps only within a side", fn = func
     PanelRig(function(_, P)
         local function Keys(side)
             local k = {}
-            for _, b in ipairs(P.Blocks(side)) do k[#k + 1] = b.def.key end
+            for _, b in ipairs(P.Blocks(side)) do
+                if b.def.key ~= "loot" then k[#k + 1] = b.def.key end   -- (the Loot module's field has its own check)
+            end
             return table.concat(k, ",")
         end
         assert(Keys("left") == "xp,questxp,leveltime,weaponskill", "left " .. Keys("left"))
@@ -7363,6 +7366,59 @@ local function LootRig(body)
     IF.ItemValue.UseAuction(wasAuction)
     if not ok then error(e, 0) end
 end
+
+-- (S-310: the loot field, found among the Panel's blocks)
+local function LootField()
+    local IF = rawget(_G, "ImprovedForever")
+    for _, b in ipairs(IF.Panel.Blocks()) do
+        if b.def.key == "loot" then return b end
+    end
+end
+
+CHECKS[#CHECKS + 1] = { name = "panel: the loot field shows the run's worth and gold an hour", fn = function()
+    local IF = rawget(_G, "ImprovedForever")
+    if IF and IF.Panel and not IF.Loot then
+        assert(not LootField(), "a loot field without the Loot module")
+        return
+    end
+    LootRig(function(f, IF, Lo)
+        if not IF.Panel then return end
+        Lo.Restart()
+        f.Loot(1)
+        local b = LootField()
+        assert(b and b.live, "no loot field")
+        assert(b.value:find(IF.ItemValue.Money(Lo.Run().value), 1, true), "a loot did not reach the field: " .. tostring(b.value))
+        for _ = 1, 6 do Lo.Tick() end
+        local run = Lo.Run()
+        assert(run.rate, "no rate after a minute")
+        assert(b.value:find(IF.ItemValue.Money(run.value), 1, true), "worth missing: " .. tostring(b.value))
+        assert(b.value:find(IF.ItemValue.Money(run.rate), 1, true), "rate missing: " .. tostring(b.value))
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "panel: a right-click on the loot field restarts the run", fn = function()
+    LootRig(function(f, IF, Lo)
+        if not IF.Panel then return end
+        Lo.Restart()
+        f.Loot(1)
+        for _ = 1, 6 do Lo.Tick() end
+        assert(Lo.Run().value > 0 and Lo.Run().s > 0, "no run to restart")
+        local b = LootField()
+        local was, toggled = Lo.Toggle, 0
+        Lo.Toggle = function() toggled = toggled + 1 end
+        local ok, e = pcall(function()
+            b.__scripts.OnMouseUp(b, "LeftButton")
+            assert(toggled == 1, "a left click did not open the window")
+            assert(Lo.Run().value > 0, "a left click changed the run")
+            b.__scripts.OnMouseUp(b, "RightButton")
+        end)
+        Lo.Toggle = was
+        assert(ok, e)
+        assert(Lo.Run().value == 0 and Lo.Run().s == 0, "the run was not restarted")
+        assert(toggled == 1, "a right click opened the window")
+        assert(not b.value:find(IF.ItemValue.Money(10), 1, true), "the field kept the old worth: " .. tostring(b.value))
+    end)
+end }
 
 CHECKS[#CHECKS + 1] = { name = "loot: a kill, a herb, a fish and a chest land under their origin; rewards, mail and others' don't", fn = function()
     LootRig(function(f, IF, Lo)

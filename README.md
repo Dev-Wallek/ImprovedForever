@@ -37,7 +37,7 @@ the core, **Improved Forever**:
 | `ImprovedForever_Diary` | Your days as a timeline: levels, quests, places, deaths and rare loot. |
 | `ImprovedForever_Finances` | Your money in and out from every source, by day and by source, for this or all of your characters. |
 | `ImprovedForever_Damage` | Your fights from Forever's damage meter, kept for good: each fight's spells and enemy, your damage per second from level 1 to 60. |
-| `ImprovedForever_Loot` | What your looting is worth: by place, source and hour, for this or all of your characters. |
+| `ImprovedForever_Loot` | What your looting is worth: by place, source and hour, for this or all of your characters; the run as a field in the Panel. |
 | `ImprovedForever_Wiki` | Everything about an item. |
 | `ImprovedForever_Fishing` | Fishing from the controller: fishing mode, a cast bar of its own, the session's stringer, the Fish Collection. |
 | `ImprovedForever_Immersion` | The game's HUD made immersive: the target's health across the top, yours bottom left in the same look in a ring of your experience, your health and power as lines along the bottom edge, your pet and party as cards, the gamepad bar as Hogwarts Legacy's spell diamonds bottom right, the chat as just its lines until used, your quests as sorted cards (zone, level, title, distance, completed) with a sound when an objective completes. Needs Spoken. |

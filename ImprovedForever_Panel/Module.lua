@@ -4,7 +4,8 @@
 -- tab: PanelEditor.lua) with an icon, a gold diamond between neighbours,
 -- progress on the left, money and gear on the right, a golden line along
 -- the bottom edge. Only frames of ours, nothing of the game's moved; a
--- block's text is set again on its own events alone, nothing runs on a timer.
+-- block's text is set again on its own events alone, nothing runs on a timer
+-- (a module may have its block set again at its own pace: P.Update).
 local IF = ImprovedForever
 
 IF.AddModule({ key = "panel", label = "Panel", icon = IF.TEX .. "ic_mod_panel", addon = ... })
@@ -59,7 +60,7 @@ events:RegisterEvent("UI_SCALE_CHANGED")
 -- path or a function returning one (or nil), events = { event... },
 -- text = fn(event, ...) -> its line (the event's name and arguments, none
 -- on a refresh; nil: nothing to show now, false: kept as it is),
--- tip = fn(tooltip) }
+-- tip = fn(tooltip), click = fn(button) (a mouse button's name) }
 function P.Add(def)
     local b = CreateFrame("Frame", nil, bar)
     b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -75,6 +76,9 @@ function P.Add(def)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetScript("OnMouseUp", function(_, button)
+        if def.click then def.click(button) end
+    end)
     blocks[#blocks + 1] = b
     for _, event in ipairs(def.events) do
         if not byEvent[event] then
@@ -235,6 +239,15 @@ end
 -- Every block's line set again (a setting a block reads changed)
 function P.Refresh()
     for _, b in ipairs(blocks) do Refresh(b) end
+    P.Layout()
+end
+
+-- One block's line set again, by its key
+function P.Update(key)
+    if not IF.db then return end
+    for _, b in ipairs(blocks) do
+        if b.def.key == key then Refresh(b) end
+    end
     P.Layout()
 end
 

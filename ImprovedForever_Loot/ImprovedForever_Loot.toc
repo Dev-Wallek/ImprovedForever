@@ -8,7 +8,9 @@
 ## IconTexture: Interface\AddOns\ImprovedForever\textures\ic_mod_gather
 ## Group: ImprovedForever
 ## Dependencies: ImprovedForever
+## OptionalDeps: ImprovedForever_Panel
 
 Module.lua
 Loot.lua
 LootWindow.lua
+LootPanel.lua

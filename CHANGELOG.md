@@ -4,6 +4,7 @@
 
 - New module: what your looting is worth: by place, source and hour, for this or all of your characters.
 - The Loot window (`/if loot`, an action for the wheel or a key, and a binding): sums, bars a day by source, places by gold per hour and a place's items; its menu restarts the run.
+- A field in the Panel: the run's worth and gold an hour; a click opens the window, a right-click restarts the run.
 
 ## Diary 0.1.0
 
