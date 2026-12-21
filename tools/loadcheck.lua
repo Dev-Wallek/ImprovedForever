@@ -7332,7 +7332,7 @@ local function LootRig(body)
     local IF = rawget(_G, "ImprovedForever")
     if not (IF and IF.Loot) then return end
     local names = { "GetRealZoneText", "GetSubZoneText", "IsFishingLoot", "GetLootSourceInfo", "IsResting", "GetTime",
-        "MailFrame", "UnitIsDead" }
+        "MailFrame", "UnitIsDead", "UnitIsPlayer", "UnitExists" }
     local was = {}
     for i, n in ipairs(names) do was[i] = rawget(_G, n) end
     local wasInfo, wasDb, wasChar, wasLedger = C_Item.GetItemInfo, IF.db.loot, IF.charDB.loot, IF.db.ledger
@@ -7374,6 +7374,11 @@ CHECKS[#CHECKS + 1] = { name = "loot: a kill, a herb, a fish and a chest land un
         rawset(_G, "GetLootSourceInfo", function() return "GameObject-0-1" end)
         H("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2366)
         H("LOOT_OPENED", false); f.Loot(2); H("LOOT_CLOSED")
+        -- (an autoloot line just after the close, inside the window: still the herb's; one long after: other)
+        f.now = 101
+        f.Loot(8)
+        f.now = 150
+        f.Loot(9)
         -- a fish, though a creature's GUID is given
         f.now = 200
         rawset(_G, "IsFishingLoot", function() return true end)
@@ -7400,10 +7405,25 @@ CHECKS[#CHECKS + 1] = { name = "loot: a kill, a herb, a fish and a chest land un
             return table.concat(out, ",")
         end
         assert(Ids("m") == "1", "enemies: " .. Ids("m"))
-        assert(Ids("g") == "2", "gathering: " .. Ids("g"))
+        assert(Ids("g") == "2,8", "gathering: " .. Ids("g"))
         assert(Ids("f") == "3", "fishing: " .. Ids("f"))
-        assert(Ids("o") == "4,7", "other: " .. Ids("o"))
-        assert(Ids("all") == "1,2,3,4,7", "all: " .. Ids("all"))
+        assert(Ids("o") == "4,7,9", "other: " .. Ids("o"))
+        assert(Ids("all") == "1,2,3,4,7,8,9", "all: " .. Ids("all"))
+        -- a corpse targeted, the source GUID nil or secret: still an enemy's
+        f.now = 500
+        rawset(_G, "MailFrame", { IsShown = function() return false end })
+        rawset(_G, "UnitExists", function() return true end)
+        rawset(_G, "UnitIsDead", function() return true end)
+        rawset(_G, "UnitIsPlayer", function() return false end)
+        rawset(_G, "GetLootSourceInfo", function() return nil end)
+        H("LOOT_OPENED", false); f.Loot(10); H("LOOT_CLOSED")
+        assert(Ids("m") == "1,10", "nil GUID, dead target: " .. Ids("m"))
+        f.now = 600
+        rawset(_G, "GetLootSourceInfo", function() return "Creature-0-1" end)
+        rawset(_G, "issecretvalue", function(v) return v == "Creature-0-1" end)
+        H("LOOT_OPENED", false); f.Loot(11); H("LOOT_CLOSED")
+        rawset(_G, "issecretvalue", nil)
+        assert(Ids("m") == "1,10,11", "secret GUID, dead target: " .. Ids("m"))
     end)
 end }
 

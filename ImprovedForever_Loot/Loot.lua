@@ -118,7 +118,7 @@ local function Origin(acquiredFromItem)
     if type(guid) == "string" and not Secret(guid) then
         return (guid:find("^Creature") or guid:find("^Vehicle")) and "m" or "o"
     end
-    if not GetLootSourceInfo and UnitExists("target") and UnitIsDead("target") and not UnitIsPlayer("target") then
+    if UnitExists("target") and UnitIsDead("target") and not UnitIsPlayer("target") then
         return "m"
     end
     return "o"
