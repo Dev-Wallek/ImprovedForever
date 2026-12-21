@@ -146,3 +146,4 @@
 | ImprovedForever/plans/lowest-price.md | S-335 | Speicher und Kern: nur der niedrigste Preis | ✅ | 2026-12-21 |
 | ImprovedForever/plans/lowest-price.md | S-336 | Schnäppchen: 30 % unter dem nächsten Angebot | ✅ | 2026-12-21 |
 | ImprovedForever/plans/lowest-price.md | S-339 | Trend aus dem niedrigsten Preis | ✅ | 2026-12-21 |
+| ImprovedForever/plans/lowest-price.md | S-337 | Auktionshaus-Fenster ohne „usual“ und „now“ | ✅ | 2026-12-21 |
