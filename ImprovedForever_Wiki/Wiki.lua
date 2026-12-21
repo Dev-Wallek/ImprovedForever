@@ -919,13 +919,11 @@ function LB.Focused()
         end
         if not item then
             for _, f in ipairs({ button, element }) do
-                if f and f.GetBagID and f.GetID then
-                    local bag, slot = f:GetBagID(), f:GetID()
-                    item = bag and slot and C_Container.GetContainerItemLink(bag, slot)
-                    if item then
-                        origin = "bags"
-                        break
-                    end
+                local bag, slot = IF.BagSlot(f)
+                item = bag and C_Container.GetContainerItemLink(bag, slot)
+                if item then
+                    origin = "bags"
+                    break
                 end
             end
         end

@@ -71,12 +71,10 @@ function IF.FocusedBagSlot()
         local nav = _G.SmartNavigation
         local button = nav and nav.GetCurrentButton and nav:GetCurrentButton()
         for _, f in ipairs({ button, button and button:GetParent() }) do
-            if f and f.GetBagID and f.GetID then
-                local b, s = f:GetBagID(), f:GetID()
-                if b and s and C_Container.GetContainerItemInfo(b, s) then
-                    bag, slot = b, s
-                    return
-                end
+            local b, s = IF.BagSlot(f)
+            if b and C_Container.GetContainerItemInfo(b, s) then
+                bag, slot = b, s
+                return
             end
         end
     end)

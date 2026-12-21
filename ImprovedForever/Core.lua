@@ -44,6 +44,14 @@ function IF.Secret(v)
     return type(issecretvalue) == "function" and issecretvalue(v) or false
 end
 
+-- (an item slot's bag and slot, or nil: a merchant's or loot button has no bag)
+function IF.BagSlot(f)
+    if not (f and f.GetBagID) then return nil end
+    local ok, bag = pcall(f.GetBagID, f)
+    if not (ok and type(bag) == "number") then return nil end
+    return bag, f:GetID()
+end
+
 -- A game message's format string made a pattern, so it reads in any language
 -- ("%s dies, you gain %d experience.").
 -- open: the start only (a message that may go on: rested bonus...)

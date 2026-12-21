@@ -1193,6 +1193,21 @@ local CHECKS = {
         check(nav.sel == buttons[2] and walks == 2, "a new press walks again")
         nav:Press("PADDLEFT", false)
     end },
+    -- (a bag slot read: bag and slot of a bag button, nil for anything else, never an error)
+    { name = "bag slot read", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.BagSlot) then return end
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        local function none(...) return select("#", ...) == 0 or (select(1, ...) == nil and select(2, ...) == nil) end
+        local b, s = IF.BagSlot({ GetBagID = function() return 2 end, GetID = function() return 3 end })
+        check(b == 2 and s == 3, "a bag button gives bag and slot")
+        check(none(IF.BagSlot({ GetID = function() return 3 end })), "no GetBagID gives nil")
+        check(none(IF.BagSlot({ GetBagID = function() error("boom") end, GetID = function() return 3 end })),
+            "an erroring GetBagID gives nil")
+        check(none(IF.BagSlot({ GetBagID = function() return nil end, GetID = function() return 3 end })),
+            "a nil bag gives nil, and no slot")
+        check(none(IF.BagSlot(nil)), "nil gives nil")
+    end },
     -- (a switch's legend entry: the same table while it stays the same, a new one when it changes)
     { name = "switch hint kept", fn = function()
         local IF = rawget(_G, "ImprovedForever")

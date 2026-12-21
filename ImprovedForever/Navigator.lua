@@ -69,13 +69,7 @@ local function Merchant()
     return _G.MerchantFrame and MerchantFrame:IsShown() or false
 end
 
--- (an item slot's bag and slot, or nil)
-local function Slot(f)
-    if not f.GetBagID then return nil end
-    local ok, bag = pcall(f.GetBagID, f)
-    if not (ok and type(bag) == "number") then return nil end
-    return bag, f:GetID()
-end
+local Slot = IF.BagSlot
 
 -- The secure attributes for f: A (suffix 1) clicks a button; X (suffix 2)
 -- uses an item, as a right click. An item picked up, sold or an edit box

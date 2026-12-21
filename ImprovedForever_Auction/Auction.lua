@@ -1954,9 +1954,9 @@ local function TooltipPrices(tooltip, data)
     -- A bag stack: what it all brings, a unit's after it
     -- (a merchant's or loot item button has no bag: GetBagID gives nil, which the game errors on)
     local owner = tooltip:GetOwner()
-    local bag = owner and owner.GetBagID and owner:GetBagID()
-    local stack = type(bag) == "number" and owner.GetID and C_Container and C_Container.GetContainerItemInfo
-        and C_Container.GetContainerItemInfo(bag, owner:GetID())
+    local bag, slot = IF.BagSlot(owner)
+    local stack = bag and C_Container and C_Container.GetContainerItemInfo
+        and C_Container.GetContainerItemInfo(bag, slot)
     local count = stack and stack.itemID == itemID and stack.stackCount or 1
     local function Price(unit)
         if count == 1 then return A.Money(unit) end

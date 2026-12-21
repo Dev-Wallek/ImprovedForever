@@ -165,9 +165,9 @@ local function ItemOf(owner, link, location)
     local item = { link = link, owner = owner }
     if location and location.IsBagAndSlot and location:IsBagAndSlot() then
         item.bag, item.slot = location:GetBagAndSlot()
-    elseif owner and owner.GetBagID and owner.GetID then
-        local ok, bag = pcall(owner.GetBagID, owner)
-        if ok and bag then item.bag, item.slot = bag, owner:GetID() end
+    else
+        local bag, slot = IF.BagSlot(owner)
+        if bag then item.bag, item.slot = bag, slot end
     end
     if item.bag and not item.link and C_Container then
         item.link = C_Container.GetContainerItemLink(item.bag, item.slot)

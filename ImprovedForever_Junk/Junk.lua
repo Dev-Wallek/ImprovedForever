@@ -117,7 +117,7 @@ local function UpdateCoins(frame)
     if not (frame and frame.EnumerateValidItems and frame:IsShown()) then return end
     local on = IF.db and J.Settings().icons
     for _, button in IF.BagButtons(frame) do
-        local bag, slot = button.GetBagID and button:GetBagID(), button:GetID()
+        local bag, slot = IF.BagSlot(button)
         local e = on and bag and IV.Judge(bag, slot)
         local junk = e and e.verdict == "junk" or false
         local alt = e and e.verdict == "keep" and e.alt or nil
@@ -495,11 +495,9 @@ local function TipSlot(tooltip, itemID)
         local e = DS.items and DS.items[DS.index]
         if e and e.itemID == itemID then return e.bag, e.slot end
     end
-    if owner and owner.GetBagID and owner.GetID then
-        local ok, bag = pcall(owner.GetBagID, owner)
-        local info = ok and bag and SlotInfo(bag, owner:GetID())
-        if info and info.itemID == itemID then return bag, owner:GetID() end
-    end
+    local bag, slot = IF.BagSlot(owner)
+    local info = bag and SlotInfo(bag, slot)
+    if info and info.itemID == itemID then return bag, slot end
     for _, e in ipairs(IV.Bags(function(e) return e.itemID == itemID end)) do return e.bag, e.slot end
 end
 

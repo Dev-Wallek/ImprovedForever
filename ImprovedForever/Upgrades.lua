@@ -498,7 +498,7 @@ local function UpdateArrows(frame)
     if not (frame and frame.EnumerateValidItems and frame:IsShown()) then return end
     local on = IF.db and UP.Settings().bags
     for _, button in IF.BagButtons(frame) do
-        local bag, slot = button.GetBagID and button:GetBagID(), button:GetID()
+        local bag, slot = IF.BagSlot(button)
         local link = on and bag and C_Container.GetContainerItemLink(bag, slot)
         local better = link and UP.IsUpgrade(link, bag, slot) or false
         local arrow = arrows[button]
