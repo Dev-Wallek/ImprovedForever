@@ -47,13 +47,7 @@ local function Text(parent, font, point, x, y)
     return t
 end
 
--- Coins, "~" before a rough one, a dim "-" for nothing
-local function Money(copper, rough)
-    if not copper or copper == 0 then return DIM .. "-|r" end
-    return (rough and "~" or "") .. IF.ItemValue.Money(copper)
-end
-
-local function PlaceName(p) return p.sub == "" and p.zone or (p.zone .. ": " .. p.sub) end
+local Money, PlaceName = Lo.Money, Lo.PlaceName
 
 local function Tip(frame, fill)
     frame:SetScript("OnEnter", function(self)
@@ -241,7 +235,7 @@ local switch
 local dropdown = IF.Dropdown(win, { maxHeight = 200 })
 dropdown.frame:SetPoint("TOPRIGHT", runBar, "TOPRIGHT", -4, -4)
 local function MenuEntries()
-    return { { kind = "action", text = "Restart run", run = function() Lo.Restart() view:Render() end } }
+    return { { kind = "action", text = "Restart run", run = function() Lo.Restart() end } }
 end
 function view:Menu()
     if dropdown:IsShown() then return dropdown:Close() end
@@ -438,6 +432,7 @@ switch = IF.Focus.Switch(win, {
 
 win:SetScript("OnUpdate", function() switch:Update() end)
 IF.Input.OnChange(function() view:Render() end)
+hooksecurefunc(Lo, "Restart", function() view:Render() end)
 win:SetScript("OnHide", function()
     view.focus = "ours"
     switch.focus = "ours"

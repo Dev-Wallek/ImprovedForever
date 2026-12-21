@@ -4,9 +4,7 @@ local IF = ImprovedForever
 if not IF.Panel then return end
 local Lo = IF.Loot
 
-local function Money(copper, rough)
-    return (rough and "~" or "") .. IF.ItemValue.Money(copper)
-end
+local Money = Lo.Money
 
 local function Update() IF.Panel.Update("loot") end
 
@@ -23,7 +21,7 @@ IF.Panel.Add({
         tip:AddDoubleLine("Time", Lo.Duration(run.s), 1, 1, 1, 1, 1, 1)
         tip:AddDoubleLine("Worth", Money(run.value, run.rough), 1, 1, 1, 1, 1, 1)
         tip:AddDoubleLine("Vendor", Money(run.vendor, run.rough), 1, 1, 1, 1, 1, 1)
-        tip:AddDoubleLine("Place", run.sub == "" and run.zone or (run.zone .. ": " .. run.sub), 1, 1, 1, 1, 1, 1)
+        tip:AddDoubleLine("Place", Lo.PlaceName(run), 1, 1, 1, 1, 1, 1)
         tip:AddLine("Click: open the window · Right-click: restart the run", 0.6, 0.6, 0.6)
     end,
     click = function(button)

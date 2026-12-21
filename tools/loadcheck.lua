@@ -7214,7 +7214,7 @@ CHECKS[#CHECKS + 1] = { name = "panel: layout, margins, diamonds, overlap, heigh
         }
         local blocks = P.Blocks()
         P.Settings().hidden.loot = true   -- (the Loot module's field has its own check)
-        assert(#blocks == (IF.Loot and 7 or 6), "expected 6 blocks, got " .. #blocks)
+        assert(#blocks == (IF.Loot and 7 or 6), "expected " .. (IF.Loot and 7 or 6) .. " blocks, got " .. #blocks)
         for _, b in ipairs(blocks) do
             Set(b.def, "text", function() return TEXT[b.def.key] end)
             Set(b.text, "GetStringWidth", function(self)
@@ -7719,9 +7719,7 @@ local function LootWindowRig(body)
     LootRig(function(f, IF, Lo)
         if not Lo.Window then return end
         local V = Lo.Window
-        local M = function(c, rough)
-            return c == 0 and "|cff9d917a-|r" or ((rough and "~" or "") .. IF.ItemValue.Money(c))
-        end
+        local M = Lo.Money
         local function Place(zone, items, s, c)
             local day = IF.db.loot.r[GetRealmName()][f.Day(0)] or { u = {}, c = {} }
             IF.db.loot.r[GetRealmName()][f.Day(0)] = day
@@ -7862,6 +7860,12 @@ CHECKS[#CHECKS + 1] = { name = "loot window: A lists a place's items by worth, B
         assert(Lo.Run().value == 9, "the run counts before")
         V.Press("A", true)
         assert(Lo.Run().s == 0 and Lo.Run().value == 0, "Restart run: " .. Lo.Run().value)
+        -- a restart from outside the window (the Panel field) re-renders it
+        IF.charDB.loot.run.c, IF.charDB.loot.run.s = 9, 60
+        V:Render()
+        local before = V.runText:GetText()
+        Lo.Restart()
+        assert(V.runText:GetText() ~= before, "window re-renders on Restart")
         Lo.Toggle()
     end)
 end }

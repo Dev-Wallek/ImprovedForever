@@ -170,7 +170,8 @@ end
 IF.Ledger.OnBook(function(source, amount)
     if source ~= "coin" or amount <= 0 then return end
     Run().c = Run().c + amount
-    Place(Today(), Here()).c = Place(Today(), Here()).c + amount
+    local rec = Place(Today(), Here())
+    rec.c = rec.c + amount
 end)
 
 -- Time counts except in a rest area
@@ -216,6 +217,14 @@ function Lo.Duration(seconds)
     local h, m = math.floor(seconds / 3600), math.floor(seconds % 3600 / 60)
     return h > 0 and ("%dh %02dm"):format(h, m) or (m .. "m")
 end
+
+-- Coins, "~" before a rough one, a dim "-" for nothing
+function Lo.Money(copper, rough)
+    if not copper or copper == 0 then return "|cff9d917a-|r" end
+    return (rough and "~" or "") .. IV.Money(copper)
+end
+
+function Lo.PlaceName(p) return p.sub == "" and p.zone or (p.zone .. ": " .. p.sub) end
 
 function Lo.PerHour(value, seconds)
     if not seconds or seconds < 60 then return nil end
