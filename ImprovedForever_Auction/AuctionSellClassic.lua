@@ -798,7 +798,7 @@ local function RenderLeft()
         b:Set(hours and hours .. " h" or DURATIONS[i])
         b:SetOn(P.duration == i)
     end
-    local market = A.MarketPrice(e.itemID)
+    local market = (A.Price(e.itemID))
     P.badge = A.WatchBadge(P.watch, e.itemID, e.itemLevel)
     local sales = A.SaleText(e.itemID, nil, { listings = P.listings, price = P.price, qty = P.qty })
     local elsewhere = A.ElsewhereText(e.itemID, true)

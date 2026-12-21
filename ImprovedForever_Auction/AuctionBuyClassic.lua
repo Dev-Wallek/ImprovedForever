@@ -1364,7 +1364,7 @@ end
 
 -- Its lowest against its usual price: "-23%" (green) / "+15%" (red), or ""
 local function Deal(itemID, price)
-    local usual = A.MarketPrice(itemID)
+    local usual = (A.Price(itemID))
     if not usual or usual <= 0 or not price then return "" end
     local pct = math.floor((price / usual - 1) * 100 + 0.5)
     if pct <= -5 then return "|cff5fd35f" .. pct .. "%|r" end

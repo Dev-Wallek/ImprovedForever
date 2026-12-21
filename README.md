@@ -128,9 +128,8 @@ is there with `IF.AddModule`, adds its presses with `IF.Binds.Add`, its commands
 and its settings tab with `IF.SettingsPage` (form fields) or `IF.Menu.AddTab` (a page of its own).
 Another module's table (`IF.Auction`, `IF.Wiki`...) is used only after checking it is loaded.
 Other addons read auction prices with `ImprovedForever.Auction.Price(itemID)`, a unit in copper:
-what the cheapest ask on average on the latest day seen ("now", the odd few far under the rest left
-out), the usual price (the median of the days' "now"), and the
-days since that day; nil when the item was never seen.
+the lowest price on the latest day seen, and when it was last seen (`time()`); nil when the item
+was never seen.
 
 `luajit tools/loadcheck.lua each` loads the core with each module alone, then all of them, against a
 stand-in for the game's API, and drives the configuration panel: it catches a module reaching for

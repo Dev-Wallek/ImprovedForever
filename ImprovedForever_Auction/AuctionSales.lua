@@ -267,7 +267,7 @@ function SA.Render()
     items = {}
     local saved = 0
     for _, e in ipairs(all) do
-        local usual = e.bought > 0 and A.MarketPrice(e.itemID)
+        local usual = e.bought > 0 and (A.Price(e.itemID))
         e.unsold, e.success = e.expired + e.cancelled, Success(e)
         e.net = e.copper * cut - e.spent
         e.avg = e.bought > 0 and e.spent / e.bought or 0

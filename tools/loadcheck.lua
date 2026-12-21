@@ -1756,7 +1756,7 @@ local CHECKS = {
         local history = A.History
         local function days(...)
             local list = {}
-            for i, m in ipairs({ ... }) do list[i] = { day = i, now = m } end
+            for i, m in ipairs({ ... }) do list[i] = { day = i, lowest = m } end
             A.History = function() return list end
         end
         days(100, 100, 100, 112)
@@ -1772,156 +1772,110 @@ local CHECKS = {
         assert(A.TrendText(1) == nil, "too few days")
         A.History = history
     end },
-    -- ("now": the cheapest's average after the cuts; TSM's documented example gives 14.5)
-    { name = "auction now", fn = function()
+    -- (bargains: a listing at least the share under the next dearer one of the same item)
+    { name = "auction bargains", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
-        local function Now(...)
-            local list = {}
-            for _, l in ipairs({ ... }) do list[#list + 1] = { l[1], l[2] } end
-            return A.Market(list)
-        end
-        assert(Now({ 500, 1 }, { 1300, 2 }, { 1500, 3 }, { 1600, 1 }, { 1700, 2 }, { 1900, 1 }, { 2000, 6 },
-            { 2100, 2 }, { 2900, 1 }, { 4500, 2 }, { 4600, 1 }, { 4700, 1 }, { 10000, 1 }) == 1450, "TSM's example")
-        local now, kept = Now({ 1, 1 }, { 1, 1 }, { 10000, 5 }, { 10000, 5 })
-        assert(now == 10000 and kept == 3, "2 of 12 far under: a bargain, left out")
-        now, kept = Now({ 1, 1 }, { 1, 2 }, { 10000, 9 })
-        assert(now == 1 and kept == 1, "3 of 12 far under: the market")
-        assert(Now({ 500, 4 }, { 500, 4 }, { 500, 4 }) == 500, "one price")
-        -- (close prices: 309 at 3 s are only 19% under the median, the market, not cut)
-        now, kept = Now({ 300, 162 }, { 301, 147 }, { 339, 36 }, { 340, 81 }, { 369, 3190 })
-        assert(kept == 1, "19% under the median cut: " .. kept)
-        local few
-        now, kept, _, few = Now({ 700, 5 }, { 900, 20 })
-        assert(now == 700 and few, "few listed: the lowest")
-        -- (a first scan: the 1c listings a bargain against now, without a usual price)
-        local prices = A.Store()
-        prices.image = { at = 1, owners = {}, items = {
-            [-8] = "0,1,1,1,3;0,1,1,1,3;0,5,1,50000,3;0,2,1,18000,3;0,5,1,50000,3" } }
-        local b = A.Bargains()
-        prices.image = nil
-        assert(#b == 1 and b[1].against == "now" and b[1].minPrice == 1 and b[1].totalQuantity == 2, "a bargain now")
-        -- (the listings after it, the cheapest first, beside it in the list)
-        local after = {}
-        for _, l in ipairs(b[1].after) do after[#after + 1] = l[1] .. "x" .. l[2] end
-        assert(table.concat(after, " ") == "9000x2 10000x5 10000x5", "after the bargain: " .. table.concat(after, " "))
-        -- (its ladder: bars left to right by price, heights by count against the axis' top, the line at the reference)
-        local BY = rawget(_G, "ImprovedForever").AuctionBuy
-        if BY and BY.Ladder then
-            local l = BY.Ladder(b[1].under, b[1].after, 10000)
-            assert(l.top == 5 and #l.bars == 5, "ladder: top " .. l.top .. ", bars " .. #l.bars)
-            assert(l.bars[2].good and not l.bars[3].good and l.bars[4].h == 26 and l.bars[3].h == 10 and l.bars[1].h == 5, "bar heights by count")
-            assert(l.bars[1].x < l.bars[3].x and l.bars[3].x < l.bars[4].x and l.bars[4].x == l.ref and l.ref <= 160, "x by price, the line at the reference")
-        end
-        prices.image = { at = 1, owners = {}, items = {
-            [-8] = "0,1,1,1,3;0,1,1,1,3;0,2,1,18000,3;0,5,1,50000,3;0,5,1,50000,3" } }
-        local against = A.BargainAgainst(-8, 9000)
-        prices.image = nil
-        assert(against == nil, "one the cut keeps is no bargain against now")
-        -- (the usual price counts days with a price, not calendar days; a bargain is against the lowest
-        -- of usual, now and today's now)
-        local s = A.Settings()
+        local prices, s = A.Store(), A.Settings()
+        local share = s.bargainShare
         s.bargainCut = 90
         assert(A.Settings().bargainCut == nil, "an old save's bargainCut is dropped")
-        local share, chart, market =s.bargainShare, s.chartDays, A.MarketPrice
-        local today, realMarket = A.Today(), A.Market
         local ok, err = pcall(function()
-            s.bargainShare, s.chartDays = 50, 7
-            prices.items[-9] = { [today - 10] = "100:100:1", [today - 5] = "200:200:1", [today] = "300:300:1" }
-            local usual, days = A.MarketPrice(-9)
-            assert(usual == 200 and days == 3, "3 scan days over 10 calendar days: " .. tostring(usual) .. ", " .. tostring(days))
-            prices.items[-9] = nil
-            -- (falling: the usual price 5207, all units cheap now)
-            A.MarketPrice = function() return 5207, 5 end
-            A.BargainsChanged()
-            prices.image = { at = 1, owners = {}, items = { [-10] = "0,123,0,24231,3;0,100,0,500000,3;0,100,0,530000,3" } }
-            assert(#A.Bargains() == 0, "a falling price is no bargain")
-            assert(A.BargainAgainst(-10, 197) == nil, "197 is not under 50% of the cheap units")
-            -- (a few cheap ones at a stable price)
-            A.BargainsChanged()
-            A.MarketPrice = function() return 223, 5 end
-            prices.image = { at = 2, owners = {}, items = { [-11] = "0,31,0,2635,3;0,3000,0,735000,3;0,300,0,75000,3" } }
-            local b = A.Bargains()
-            assert(#b == 1 and b[1].against == "usual" and b[1].ref == 223 and b[1].minPrice == 85,
-                "a few cheap against the usual price")
-            -- (today's now under the cut one: the limit follows it)
-            A.BargainsChanged()
-            A.MarketPrice = function() return nil end
-            A.Market = function() return 600, 2, 100, false end
             s.bargainShare = 30
-            prices.image = { at = 3, owners = {}, items = { [-12] = "0,1,0,100,3;0,99,0,99000,3" } }
-            local limit = A.BargainLimit(-12)
-            assert(limit == 420 and A.BargainAgainst(-12, 420) and not A.BargainAgainst(-12, 421),
-                "the limit against today's now: " .. tostring(limit))
-            -- (a falling price counts against its line through the scan days before today; the real market and history again)
-            A.Market, A.MarketPrice = realMarket, market
-            s.bargainShare, s.chartDays = 50, 14
-            -- values[i] on the day lastDay - (#values - i)
-            local function Seed(id, values, lastDay, todayValue)
-                local item = {}
-                for i, v in ipairs(values) do item[lastDay - (#values - i)] = v .. ":" .. v .. ":1" end
-                if todayValue then item[today] = todayValue .. ":" .. todayValue .. ":1" end
-                prices.items[id] = item
+            -- (a first scan: the 1c listings a bargain against the next, 9000)
+            prices.image = { at = 1, owners = {}, items = {
+                [-8] = "0,1,1,1,3;0,1,1,1,3;0,5,1,50000,3;0,2,1,18000,3;0,5,1,50000,3" } }
+            local b = A.Bargains()
+            prices.image = nil
+            assert(#b == 1 and b[1].against == "next" and b[1].ref == 9000 and b[1].minPrice == 1 and b[1].totalQuantity == 2,
+                "a bargain against the next offer")
+            -- (the listings after it, the cheapest first, beside it in the list)
+            local after = {}
+            for _, l in ipairs(b[1].after) do after[#after + 1] = l[1] .. "x" .. l[2] end
+            assert(table.concat(after, " ") == "9000x2 10000x5 10000x5", "after the bargain: " .. table.concat(after, " "))
+            -- (its ladder: bars left to right by price, heights by count against the axis' top, the line at the reference)
+            local BY = rawget(_G, "ImprovedForever").AuctionBuy
+            if BY and BY.Ladder then
+                local l = BY.Ladder(b[1].under, b[1].after, 10000)
+                assert(l.top == 5 and #l.bars == 5, "ladder: top " .. l.top .. ", bars " .. #l.bars)
+                assert(l.bars[2].good and not l.bars[3].good and l.bars[4].h == 26 and l.bars[3].h == 10 and l.bars[1].h == 5, "bar heights by count")
+                assert(l.bars[1].x < l.bars[3].x and l.bars[3].x < l.bars[4].x and l.bars[4].x == l.ref and l.ref <= 160, "x by price, the line at the reference")
             end
-            local function Bargains(id, price)
-                A.BargainsChanged()
-                prices.image = { at = id, owners = {}, items = { [id] = "0,1,0," .. price .. ",3" } }
-                return A.Bargains()
-            end
-            local fall = { 512, 384, 288, 216, 162, 122 }
-            -- falling evenly, the one listing on the line: no bargain (against usual it would be one)
-            Seed(-13, fall, today - 1)
-            assert(#Bargains(-13, 122) == 0 and A.BargainAgainst(-13, 122) == nil, "on the falling line: no bargain")
-            -- far under the line
-            local b = Bargains(-13, 50)
-            assert(#b == 1 and b[1].against == "trend" and b[1].ref == 122, "under the line: a bargain against trend, ref " .. tostring(b[1] and b[1].ref))
-            local lim = A.BargainLimit(-13)
-            assert(lim == 61 and A.BargainAgainst(-13, 61) and not A.BargainAgainst(-13, 62), "limit at the line: " .. tostring(lim))
-            -- stable price, one cheap listing
-            Seed(-14, { 300, 300, 300, 300, 300, 300 }, today - 1)
-            b = Bargains(-14, 100)
-            assert(#b == 1 and b[1].against == "usual" and b[1].ref == 300, "stable: against usual")
-            -- 3 and 4 days, the low on the last: no line
-            for _, vals in ipairs({ { 300, 300, 100 }, { 300, 300, 300, 100 } }) do
-                Seed(-15, vals, today - 1)
-                b = Bargains(-15, 40)
-                assert(#b == 1 and b[1].against ~= "trend", "under 5 days: no line")
-            end
-            -- 4 days before today and a low today: no line, usual
-            Seed(-16, { 300, 300, 290, 300 }, today - 1, 100)
-            b = Bargains(-16, 100)
-            local usual = A.MarketPrice(-16)
-            assert(#b == 1 and b[1].against == "usual" and b[1].ref == usual, "a low today: usual")
-            -- 5 days before today, the last one low: one low day is no fall, usual
-            Seed(-21, { 300, 300, 290, 300, 100 }, today - 1)
-            b = Bargains(-21, 100)
-            assert(#b == 1 and b[1].against == "usual", "a low yesterday: usual, " .. tostring(b[1] and b[1].against))
-            -- the offer itself recorded as today's price leaves the line unchanged
-            Seed(-17, fall, today - 1)
-            local without = Bargains(-17, 50)[1].ref
-            Seed(-17, fall, today - 1, 50)
-            b = Bargains(-17, 50)
-            assert(#b == 1 and b[1].against == "trend" and b[1].ref == without, "today's price leaves the line: " .. tostring(b[1] and b[1].ref))
-            -- flat with noise: no line
-            Seed(-18, { 300, 310, 295, 305, 300, 298 }, today - 1)
-            b = Bargains(-18, 100)
-            assert(#b == 1 and b[1].against == "usual", "noise: no line")
-            -- falling by the line but the last two days back up over the first two: no line
-            Seed(-20, { 300, 300, 250, 200, 150, 100, 100, 300, 300 }, today - 1)
-            b = Bargains(-20, 40)
-            assert(#b == 1 and b[1].against == "usual", "rising at the end: no line")
-            -- a slight steady fall (2% a day): a line, the cheapest on it is no bargain
-            local slight = {}
-            for i = 1, 6 do slight[i] = math.floor(400 * 0.98 ^ (i - 1) + 0.5) end
-            Seed(-19, slight, today - 1)
-            assert(#Bargains(-19, slight[6]) == 0, "a slight fall: on the line is no bargain")
-            for id = -20, -13 do prices.items[id] = nil end
+            prices.image = { at = 1, owners = {}, items = {
+                [-8] = "0,1,1,1,3;0,1,1,1,3;0,2,1,18000,3;0,5,1,50000,3;0,5,1,50000,3" } }
+            A.BargainsChanged()
+            assert(A.BargainAgainst(-8, 9000) == nil, "9000 is 10% under the next: no bargain")
+            -- (30% under the next offer is one, 29% not; the limit is the 30%)
+            A.BargainsChanged()
+            prices.image = { at = 2, owners = {}, items = { [-9] = "0,1,0,70,3;0,1,0,100,3" } }
+            assert(A.BargainAgainst(-9, 70) == 100 and A.BargainAgainst(-9, 71) == nil, "30% yes, 29% no")
+            assert(A.BargainLimit(-9) == 70, "limit: " .. tostring(A.BargainLimit(-9)))
+            b = A.Bargains()
+            assert(#b == 1 and b[1].minPrice == 70 and b[1].totalQuantity == 1 and b[1].saving == 30, "the 70 is the bargain")
+            A.BargainsChanged()
+            prices.image = { at = 3, owners = {}, items = { [-9] = "0,1,0,71,3;0,1,0,100,3" } }
+            assert(#A.Bargains() == 0 and A.BargainAgainst(-9, 71) == nil and A.BargainLimit(-9) == 70, "29% under is no bargain at 30%")
+            -- (one listing alone is none)
+            A.BargainsChanged()
+            prices.image = { at = 4, owners = {}, items = { [-9] = "0,1,0,1,3" } }
+            assert(#A.Bargains() == 0 and A.BargainAgainst(-9, 1) == nil and A.BargainLimit(-9) == nil, "one listing alone")
+            -- (equal prices: all of the cheap ones against the next dearer)
+            A.BargainsChanged()
+            prices.image = { at = 5, owners = {}, items = { [-9] = "0,1,0,1,3;0,1,0,1,3;0,1,0,1,3;0,1,0,100,3" } }
+            b = A.Bargains()
+            assert(#b == 1 and b[1].totalQuantity == 3, "three at 1 against the 100")
         end)
-        A.Market = realMarket
-        s.bargainShare, s.chartDays, A.MarketPrice = share, chart, market
-        for id = -20, -13 do prices.items[id] = nil end
-        prices.items[-9], prices.image = nil, nil
+        s.bargainShare = share
+        prices.image = nil
         A.BargainsChanged()
+        if not ok then error(err, 0) end
+    end },
+    -- (the store: a day's "lowest:qty", the time it was seen, old days shortened once at login)
+    { name = "auction lowest price store", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local db, house = ImprovedForeverAuctionDB, A.house
+        A.house = "A"
+        local prices = A.Store()
+        local timeFn, lowestOnly, seenAt = time, db.lowestOnly, prices.seenAt
+        local base = timeFn()
+        local clock = base
+        time = function() return clock end
+        local ok, err = pcall(function()
+            local today = A.Today()
+            -- (a scan's listings: the lowest and the units, the time per item, again at another time)
+            A.Record(-91, 70, 6)
+            assert(prices.items[-91][today] == "70:6" and prices.seenAt[-91] == base, "a day: lowest:qty and the time")
+            clock = base + 500
+            assert(A.Record(-91, 70, 6) == false and prices.seenAt[-91] == base + 500, "seen again: the time moves, no change")
+            -- (the price and its time; the net: 100 at the Alliance house less its 5% cut)
+            local lowest, at = A.Price(-91)
+            assert(lowest == 70 and at == base + 500, "Price: " .. tostring(lowest) .. ", " .. tostring(at))
+            prices.seenAt[-91] = nil
+            assert(select(2, A.Price(-91)) == today * 86400, "old data: the start of the day")
+            A.Record(-92, 100, 1)
+            assert(A.UnitNet(-92) == 95, "the lowest less the cut: " .. tostring(A.UnitNet(-92)))
+            -- (login: the old forms shortened once)
+            prices.items[-93] = { [today] = "5:7:3:f", [today - 1] = "8:9:2", [today - 2] = "-", [today - 3] = "4:6" }
+            prices.seenAt[-93] = 1
+            db.lowestOnly = nil
+            A.Prune()
+            local d = prices.items[-93]
+            assert(d[today] == "5:3" and d[today - 1] == "8:2" and d[today - 2] == "-" and d[today - 3] == "4:6",
+                "shortened: " .. tostring(d[today]) .. " " .. tostring(d[today - 1]))
+            assert(db.lowestOnly == true, "done once")
+            d[today] = "5:7:3"
+            A.Prune()
+            assert(d[today] == "5:7:3", "not again")
+            -- (an item left with no days loses its time)
+            prices.items[-93] = { [today - 400] = "1:1" }
+            A.Prune()
+            assert(prices.items[-93] == nil and prices.seenAt[-93] == nil, "the time of a gone item")
+        end)
+        time = timeFn
+        A.house = house
+        db.lowestOnly, prices.seenAt = lowestOnly, seenAt
+        for id = -93, -91 do prices.items[id] = nil end
         if not ok then error(err, 0) end
     end },
     -- (prices kept under no realm name join the named realm's, house by house; a realm kept before
@@ -1960,13 +1914,13 @@ local CHECKS = {
         for n, realm in pairs(db.realms) do
             for _, prices in pairs(realm.houses or {}) do if prices == current then name = n end end
         end
-        kept, db.realms[name] = db.realms[name], { items = { [-6] = { [1] = "1:1:1" } }, scannedAt = 3,
+        kept, db.realms[name] = db.realms[name], { items = { [-6] = { [1] = "1:1" } }, scannedAt = 3,
             myPrices = { [-6] = 2 }, replicateAt = 40 }
-        assert(A.Store("A").items[-6][1] == "1:1:1" and A.Store("A").myPrices[-6] == 2, "not migrated")
+        assert(A.Store("A").items[-6][1] == "1:1" and A.Store("A").myPrices[-6] == 2, "not migrated")
         assert(db.realms[name].items == nil and db.replicateAt == 40, "the old fields kept")
         db.realms[name], db.replicateAt = kept, replicateAt
-        A.Record(-9, 50, 60, 3)
-        A.Record(-9, 80, 90, 2)
+        A.Record(-9, 50, 3)
+        A.Record(-9, 80, 2)
         assert(select(2, A.Latest(-9)) == 80, "the day's lowest kept over its last view")
         A.Record(-9)
         assert(A.NoneListed(-9) and A.Latest(-9) == nil, "none listed")
@@ -2026,15 +1980,15 @@ local CHECKS = {
     { name = "auction house and cut", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
-        local exists, faction, price = UnitExists, UnitFactionGroup, A.MarketPrice
+        local exists, faction, price = UnitExists, UnitFactionGroup, A.Price
         local npc
         UnitExists = function(unit) return unit ~= "npc" or npc ~= false end
         UnitFactionGroup = function(unit) if unit == "npc" then return npc or nil end return "Horde" end
-        A.MarketPrice = function() return 100 end
+        A.Price = function() return 100 end
         local function Open(who, record)
             npc = who
             fire("AUCTION_HOUSE_SHOW")
-            if record then A.Record(-7, 40, 40, 1) end
+            if record then A.Record(-7, 40, 1) end
             local house, cut, net, seen = A.House(), A.Cut(), A.UnitNet(1), A.Latest(-7)
             fire("AUCTION_HOUSE_CLOSED")
             return house, cut, net, seen
@@ -2061,7 +2015,7 @@ local CHECKS = {
             assert(A.House() == "N", "the last house not kept over a reload")
             assert(Open(false) == "H", "no auctioneer: the player's faction's")
         end)
-        UnitExists, UnitFactionGroup, A.MarketPrice = exists, faction, price
+        UnitExists, UnitFactionGroup, A.Price = exists, faction, price
         Forget()
         if not ok then error(err, 0) end
     end },
@@ -2070,9 +2024,9 @@ local CHECKS = {
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
         local AH = C_AuctionHouse
-        local copper, price, house = AH.SupportsCopperValues, A.MarketPrice, A.house
+        local copper, price, house = AH.SupportsCopperValues, A.Price, A.house
         AH.SupportsCopperValues = function() return false end
-        A.MarketPrice = function() return nil end
+        A.Price = function() return nil end
         A.house = "N"
         local ok, err = pcall(function()
             -- (floor: 1049 / 0.85 = 1235; undercut 1200 - 1 = 1199, rounded down to 1200 under it)
@@ -2082,7 +2036,7 @@ local CHECKS = {
             asked = A.Suggest(-71, { { unit = 1200, count = 5, own = 0 } }, 1049)
             assert(asked >= 1235, "the last price set by hand under the vendor floor: " .. tostring(asked))
         end)
-        AH.SupportsCopperValues, A.MarketPrice, A.house = copper, price, house
+        AH.SupportsCopperValues, A.Price, A.house = copper, price, house
         if A.Store("N").myPrices then A.Store("N").myPrices[-71] = nil end
         if not ok then error(err, 0) end
     end },
@@ -2091,23 +2045,20 @@ local CHECKS = {
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
         local prices = A.Store()
-        local image, browsed, all, price = prices.image, prices.browsed, prices.browsedAll, A.MarketPrice
+        local image, browsed, all = prices.image, prices.browsed, prices.browsedAll
         local ok, err = pcall(function()
-            A.Record(-61, 100, 100, 5)
+            A.Record(-61, 100, 5)
             prices.image = { at = time(), owners = {}, items = { [-63] = "0,1,0,0," } }
             assert(A.NoneListed(-61), "missing from today's scan, not none listed")
-            assert(select(3, A.Latest(-61)) == 100, "its prices not kept")
+            assert(select(2, A.Latest(-61)) == 100, "its prices not kept")
             prices.image.items[-61] = "0,1,50,0,"
             assert(not A.NoneListed(-61), "bids only in the scan taken as none listed")
             assert(not A.NoneListed(-64), "an item never seen taken as none listed")
             prices.image, prices.browsed, prices.browsedAll = nil, nil, nil
-            A.MarketPrice = function(id) if id == -62 then return 1000, 5 end end
             A.BrowseHouse({ { itemKey = { itemID = -62 }, minPrice = 500, totalQuantity = 1 } })
-            local found
-            for _, b in ipairs(A.Bargains()) do found = found or b.minPrice == 500 end
-            assert(found, "a browsed bargain without a full scan")
+            assert(#A.Bargains() == 0, "a browse alone gives one listing: no bargain")
         end)
-        prices.items[-61], prices.image, prices.browsed, prices.browsedAll, A.MarketPrice = nil, image, browsed, all, price
+        prices.items[-61], prices.image, prices.browsed, prices.browsedAll = nil, image, browsed, all
         if not ok then error(err, 0) end
     end },
     -- (a full scan keeps its image: every auction, no buyout too, sellers once each)
@@ -2189,7 +2140,7 @@ local CHECKS = {
             assert(fast:find("≈ 48 sold a day", 1, true) and fast:find("watched 2 h", 1, true), "fast: " .. tostring(fast))
             local prices = A.Store()
             prices.watched = { [A.Today()] = 24 * 3600 }
-            prices.items[-3] = { [A.Today()] = "80:80:20" }
+            prices.items[-3] = { [A.Today()] = "80:20" }
             assert(A.SaleText(-3):find("≈ 4 sold a day · watched 24 h", 1, true), "slowly: " .. tostring(A.SaleText(-3)))
             -- (the time to a sale: 2 sold an hour, ahead = units listed at the price or under it, own ones too)
             local sold, sale = A.Sold, A.SaleText
@@ -2250,8 +2201,8 @@ local CHECKS = {
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
         local today, house = A.Today(), A.house
-        A.Store("N").items[-1] = { [today] = "150:150:5" }
-        A.Store("H").items[-1] = { [today - 4] = "20000:20123:3" }
+        A.Store("N").items[-1] = { [today] = "150:5" }
+        A.Store("H").items[-1] = { [today - 4] = "20000:3" }
         A.house = "H"
         local text = A.HousesText(-1, 2)
         local buying, selling = A.ElsewhereText(-1), A.ElsewhereText(-1, true)
@@ -2283,22 +2234,20 @@ local CHECKS = {
         C_Container.GetContainerItemInfo = function(bag) if type(bag) ~= "number" then error("bad bag") end end
         GameTooltip.GetOwner = function() return { GetBagID = function() return nil end, GetID = function() return 3 end } end
         GameTooltip.AddDoubleLine = function(_, left) lines[#lines + 1] = left end
-        A.Store("H").items[999001] = { [A.Today()] = "150:150:5" }
-        A.Store("A").items[999001] = { [A.Today()] = "300:300:5" }
-        A.Store("N").items[999001] = { [A.Today() - A.Settings().keepDays - 1] = "900:900:5" }
+        A.Store("H").items[999001] = { [A.Today()] = "150:5" }
+        A.Store("A").items[999001] = { [A.Today()] = "300:5" }
         A.house = "H"
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
         local page = IF.Wiki and IF.Wiki.Page("item", 999001)
         local notes = page and table.concat(page:notes(), " ")
         C_Container.GetContainerItemInfo, A.house = getInfo, house
         GameTooltip.GetOwner, GameTooltip.AddDoubleLine = getOwner, addDouble
-        A.Store("H").items[999001], A.Store("A").items[999001], A.Store("N").items[999001] = nil, nil, nil
+        A.Store("H").items[999001], A.Store("A").items[999001] = nil, nil
         assert(lines[1] == "Auction: usually", "no price on a merchant's ware: " .. tostring(lines[1]))
         if IF.Wiki then
             assert(page, "no Wiki page for the item")
             local h, a = notes:find("Horde house", 1, true), notes:find("Alliance house", 1, true)
             assert(h and a and h < a, "the Wiki's worth not each house's, the open one first: " .. notes)
-            assert(not notes:find("Neutral house", 1, true), "a house without a usual price in the Wiki: " .. notes)
         end
     end },
     -- (the player's own auctions from the ledger: posted, sold, expired, cancelled, bought; S-306)
@@ -4142,7 +4091,7 @@ local CHECKS = {
     { name = "auction deal limits", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
-        local CI, getInfo, market = C_Item, C_Item.GetItemInfo, A.MarketPrice
+        local CI, getInfo = C_Item, C_Item.GetItemInfo
         local s = A.Settings()
         local pct, share = s.belowPct, s.bargainShare
         local ok, err = pcall(function()
@@ -4159,14 +4108,11 @@ local CHECKS = {
             s.bargainShare = 30
             A.Store().image = { at = 1, owners = {}, items = { [-62] = "0,1,0,10,3;0,50,0,5000,3;0,50,0,5050,3;0,50,0,5100,3;0,50,0,5150,3" } }
             local limit = A.BargainLimit(-62)
-            assert(limit and limit >= 10 and A.BargainAgainst(-62, limit) and not A.BargainAgainst(-62, limit + 1),
-                "against now: " .. tostring(limit))
-            A.MarketPrice = function() return 1000, 10 end
-            assert(A.BargainLimit(-63) == 700, "against its usual price: " .. tostring(A.BargainLimit(-63)))
-            A.MarketPrice = function() return 1000, 1 end
-            assert(A.BargainLimit(-63) == nil, "a usual price known for a day")
+            assert(limit == 70 and A.BargainAgainst(-62, limit) and not A.BargainAgainst(-62, limit + 1),
+                "against the next offer: " .. tostring(limit))
+            assert(A.BargainLimit(-63) == nil, "no listing known")
         end)
-        CI.GetItemInfo, A.MarketPrice, s.belowPct, s.bargainShare = getInfo, market, pct, share
+        CI.GetItemInfo, s.belowPct, s.bargainShare = getInfo, pct, share
         A.Store().image = nil
         A.BargainsChanged()
         if not ok then error(err, 0) end
@@ -4278,12 +4224,12 @@ local CHECKS = {
             -- the info's bottom 262 px over its bottom, the chart's and bars' top 60 under its top)
             do
                 local P2, AC, Asale, Aelse = Up(ST.Render, "P", 2), IF.AuctionChart, A.SaleText, A.ElsewhereText
-                local Amarket, Abadge = A.MarketPrice, A.WatchBadge
+                local Amarket, Abadge = A.Price, A.WatchBadge
                 local oldListings, oldSearched, oldSearching = P2.listings, P2.searched, P2.searching
                 P2.listings = {}
                 for i = 1, 12 do P2.listings[i] = { unit = 100 + i, count = 3 + i, own = i % 3 } end
                 A.ElsewhereText = function() return "a line of elsewhere" end
-                A.MarketPrice = function() return 110 end
+                A.Price = function() return 110 end
                 A.WatchBadge = function() return "scan 14 min ago" end
                 left.GetTop = function() return 534 end
                 left.info.GetTop = function(self) return 262 + self:GetHeight() end
@@ -4364,7 +4310,7 @@ local CHECKS = {
                 Render("yours in 5 h at this price")
                 assert(anchors.narrow == false and anchors.chart.TOPRIGHT and anchors.chart.TOPRIGHT.rel == -10, "chart not full width")
                 assert(tostring(left.info:GetText()):find("scan 14 min ago", 1, true), "info line 1 gone: " .. tostring(left.info:GetText()))
-                A.SaleText, A.ElsewhereText, A.MarketPrice, A.WatchBadge = Asale, Aelse, Amarket, Abadge
+                A.SaleText, A.ElsewhereText, A.Price, A.WatchBadge = Asale, Aelse, Amarket, Abadge
                 P2.listings, P2.searched, P2.searching = oldListings, oldSearched, oldSearching
                 left.chart.SetPoint, left.offers.SetPoint, left.chart.SetNarrow = nil, nil, chartNarrow
                 left.GetTop = nil
@@ -4783,7 +4729,7 @@ local CHECKS = {
         local day, saved = A.Today() - 1, { prices.image, prices.sold, prices.items[-7], prices.items[-8] }
         prices.image = { at = 0, owners = {}, items = { [-7] = "0,20,0,40,3", [-8] = "0,1,0,100,3" } }
         prices.sold = { [-7] = { [day] = "60:1920" }, [-8] = { [day] = "1:900" } }
-        prices.items[-7], prices.items[-8] = { [day] = "2:3:800" }, { [day] = "100:100:3" }
+        prices.items[-7], prices.items[-8] = { [day] = "2:800" }, { [day] = "100:3" }
         realm.soldChecked = nil
         A.Store()
         local stacked, gear = prices.sold[-7][day], prices.sold[-8][day]

@@ -1,6 +1,5 @@
--- A price chart (the Sell tab's, the Buy window's): an item's "now" a day
--- (the cheapest's average, Auction.lua's A.Market) over the chart's days
--- (a line), its usual price (a thin line across), each day's lowest (dots),
+-- A price chart (the Sell tab's, the Buy window's): an item's lowest price a day
+-- over the chart's days (a line and dots),
 -- the lowest now (a bright dot on today), what it sold for a day (a
 -- thick bright line: the scans' sales, A.SoldDays; the player's own as
 -- big dots, A.OwnSoldDays) and a price of the panel's own (a dashed
@@ -125,7 +124,6 @@ function AC.New(parent, label)
         local today = A.Today()
         local values = {}
         for _, d in ipairs(history) do
-            values[#values + 1] = d.now
             values[#values + 1] = d.lowest
         end
         -- (what it sold for a day in the chart's days: { day, unit }, oldest first)
@@ -167,18 +165,10 @@ function AC.New(parent, label)
         local function Y(v)
             return (v - lo) / (hi - lo) * h
         end
-        -- Its usual price across; the "now" line, the lowest dots
-        local usual = A.MarketPrice(S.itemID, days)
-        if usual then
-            usualLine:ClearAllPoints()
-            usualLine:SetPoint("LEFT", plot, "BOTTOMLEFT", 0, Y(usual))
-            usualLine:SetWidth(w)
-            Color(usualLine, COLORS.usual, 0.8)
-            usualLine:Show()
-        end
+        -- The line of the lowest prices, the lowest dots
         local last
         for _, d in ipairs(history) do
-            local x, y = X(d.day), Y(d.now)
+            local x, y = X(d.day), Y(d.lowest)
             if last then
                 local l = lines:Get()
                 l:SetStartPoint("BOTTOMLEFT", plot, last[1], last[2])

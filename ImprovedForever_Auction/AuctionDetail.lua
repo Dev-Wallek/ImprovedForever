@@ -1109,21 +1109,11 @@ local function RenderDetail()
         pay = a and a.unit
     end
     dChart:Draw({ itemID = D.itemID, lowestNow = lowest, price = pay, searching = D.searching })
-    local usual = A.MarketPrice(D.itemID)
     D.badge = A.WatchBadge(D.watch, D.itemID)
     local parts = { D.badge }
     if lowest then
         parts[#parts + 1] = "Lowest " .. A.Money(lowest)
-        local plain = {}
-        for i, l in ipairs(D.listings) do plain[i] = { l.unit, l.count } end
-        local now, _, _, few = A.Market(plain)
-        if few then
-            parts[#parts + 1] = "few listed"
-        elseif now ~= lowest then
-            parts[#parts + 1] = "now " .. A.Money(now)
-        end
     end
-    if usual then parts[#parts + 1] = "usually " .. A.Money(usual) end
     -- (what a vendor sells one for, where one does: RecipeData.lua's buy, with the Professions data)
     local buy = IF.RecipeData.buy and IF.RecipeData.buy[D.itemID]
     if buy and IF.GameData.SoldByVendor(D.itemID) then parts[#parts + 1] = "a vendor sells it for " .. A.Money(buy) end
@@ -1147,10 +1137,10 @@ local function RenderDetail()
         local infoBottom, detailBottom = dInfo:GetBottom(), detail:GetBottom()
         local room = (infoBottom and detailBottom) and (infoBottom - 10 - detailBottom - 12 - dBuy:GetHeight() - GAP - 16 - 4) or 0
         local steps = A.OfferSteps(D.listings, IF.AuctionChart.OffersFit(room))
-        dOffers:SetHeight(dOffers:Height(#steps, usual and #steps > 0))
-        dOffers:Draw(steps, usual, { left = D.qty, mark = function(unit)
+        dOffers:SetHeight(dOffers:Height(#steps, false))
+        dOffers:Draw(steps, nil, { left = D.qty, mark = function(unit)
             local ref, against = A.BargainAgainst(D.itemID, unit)
-            return against == "now" and (" |cff5fd35f" .. math.floor((unit / ref - 1) * 100 + 0.5) .. "% now|r") or nil
+            return ref and (" |cff5fd35f" .. math.floor((unit / ref - 1) * 100 + 0.5) .. "% " .. against .. "|r") or nil
         end })
         ShowAmounts()
     else

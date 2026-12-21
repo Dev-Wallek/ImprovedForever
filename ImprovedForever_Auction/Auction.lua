@@ -4,9 +4,8 @@
 -- in 15 minutes: the server's limit) and a search of one item (the
 -- auction window's tabs). Another addon's full scan is read too, when
 -- none was in 15 minutes. Each is kept as the day's latest numbers per item:
--- its lowest price a unit, "now" (A.Market: what the cheapest ask, the
--- odd one far under them left out), how many are up. A.Suggest prices an
--- item from them; the Auction tab (AuctionEditor.lua) sets how.
+-- its lowest price a unit and how many are up, and when that was last seen.
+-- A.Suggest prices an item from them; the Auction tab (AuctionEditor.lua) sets how.
 local IF = ImprovedForever
 
 local A = {}
@@ -116,8 +115,8 @@ end
 
 ---------------------------------------------------------------------------
 -- The store: realms[realm].houses[house] holds a house's prices:
--- items[itemID][day] = "lowest:now:quantity" (":f": few listed), the
--- day's last whole view of it; scannedAt, myPrices, sold, watched (Sales);
+-- items[itemID][day] = "lowest:quantity", the day's last whole view of it;
+-- seenAt[itemID]: the time() its lowest price was last seen; scannedAt, myPrices, sold, watched (Sales);
 -- image: the last full scan, { at, owners = { name }, items = { [itemID] =
 -- "owner,count,minBid,buyout,band[,age];..." } } (owner: its index in owners, 0
 -- none given; band: GetReplicateItemTimeLeft's, "" none; age: minutes the
@@ -339,37 +338,31 @@ end
 -- A day the item was searched for and none were up
 local NONE = "-"
 
--- lowest, now, quantity, few (all nil: none listed). (Days kept before
--- "now" was hold the cheapest quarter's average in its place, and a
--- number where "f" is.)
+-- lowest, quantity (both nil: none listed)
 local function Unpack(s)
-    local lowest, now, qty, few = strsplit(":", s)
-    return tonumber(lowest), tonumber(now), tonumber(qty), few == "f"
+    local lowest, qty = strsplit(":", s)
+    return tonumber(lowest), tonumber(qty)
 end
 
 -- Its numbers as last seen today (nil: none listed); true: they changed
-function A.Record(itemID, lowest, now, qty, few)
-    local items = Store().items
-    local days = items[itemID] or {}
-    items[itemID] = days
-    local packed = lowest and (lowest .. ":" .. now .. ":" .. qty .. (few and ":f" or "")) or NONE
+function A.Record(itemID, lowest, qty)
+    local prices = Store()
+    local days = prices.items[itemID] or {}
+    prices.items[itemID] = days
+    local packed = lowest and (lowest .. ":" .. qty) or NONE
     local changed = days[Today()] ~= packed
     days[Today()] = packed
+    if lowest then
+        prices.seenAt = prices.seenAt or {}
+        prices.seenAt[itemID] = time()
+    end
     return changed
 end
 
--- A browse result's lowest and how many are up (the list's, no "now"):
--- today's numbers kept, those two newer; never "none listed"
+-- A browse result's lowest and how many are up; never "none listed"
 function A.Browsed(itemID, lowest, qty)
     if not (lowest and lowest > 0) then return false end
-    local days = Store().items[itemID]
-    local today = days and days[Today()]
-    local now, few
-    if today and today ~= NONE then
-        local _, n, _, f = Unpack(today)
-        now, few = n, f
-    end
-    return A.Record(itemID, lowest, now or lowest, qty or 1, few == nil and true or few)
+    return A.Record(itemID, lowest, qty or 1)
 end
 
 -- None up now: searched for today and none found, or missing from today's
@@ -383,86 +376,15 @@ function A.NoneListed(itemID)
         and not searched[A.House()][itemID] and not Browsed()[itemID]
 end
 
----------------------------------------------------------------------------
--- "Now": what the item sells for at the moment, from listings
--- { { unit, count } } sorted cheapest first, after TSM's AuctionDB market
--- value with a robust cut ahead of it. The auction house shows only what
--- is asked, so only the cheapest count:
--- 1. Units far under the rest (under the median of all units less 3 MADs,
---    a MAD at least 10% of the median: 30% under it at least) go, while together under 20% of the
---    units; more of them, and they are the market.
--- 2. Of the rest, the cheapest 30% of the units; once 15% are in, a step up
---    of 20% or more ends it.
--- 3. Units more than 1.5 standard deviations off those's mean go; the
---    rest's mean is it.
--- Under 3 listings or 10 units: the lowest, "few".
----------------------------------------------------------------------------
-local CUT_MADS, CUT_SHARE, MAD_MIN = 3, 0.2, 0.1
-local WINDOW, WINDOW_FROM, STEP = 0.3, 0.15, 1.2
-local SPREAD = 1.5
-local FEW_LISTINGS, FEW_UNITS = 3, 10
-
--- The k-th cheapest unit's price
-local function UnitAt(list, k)
-    for _, l in ipairs(list) do
-        if k <= l[2] then return l[1] end
-        k = k - l[2]
-    end
-end
-
-local function Median(list, total)
-    return (UnitAt(list, math.floor((total + 1) / 2)) + UnitAt(list, math.ceil((total + 1) / 2))) / 2
-end
-
--- now, the first listing the cut keeps (its index), the units, few.
-function A.Market(list)
-    local total = 0
-    for _, l in ipairs(list) do total = total + l[2] end
-    if #list < FEW_LISTINGS or total < FEW_UNITS then return list[1][1], 1, total, true end
-    -- 1.
-    local median = Median(list, total)
-    local off = {}
-    for i, l in ipairs(list) do off[i] = { math.abs(l[1] - median), l[2] } end
-    table.sort(off, function(a, b) return a[1] < b[1] end)
-    local under = median - CUT_MADS * math.max(Median(off, total), median * MAD_MIN)
-    local kept, cut = 1, 0
-    while kept <= #list and list[kept][1] < under do
-        cut, kept = cut + list[kept][2], kept + 1
-    end
-    if cut >= total * CUT_SHARE then kept, cut = 1, 0 end
-    -- 2.
-    local rest = total - cut
-    local most = math.max(1, math.floor(rest * WINDOW))
-    local window, got, prev = {}, 0, nil
-    for i = kept, #list do
-        local l = list[i]
-        if got >= most or (prev and got >= rest * WINDOW_FROM and l[1] >= prev * STEP) then break end
-        local take = math.min(l[2], most - got)
-        window[#window + 1] = { l[1], take }
-        got, prev = got + take, l[1]
-    end
-    -- 3.
-    local sum = 0
-    for _, w in ipairs(window) do sum = sum + w[1] * w[2] end
-    local mean, spread = sum / got, 0
-    for _, w in ipairs(window) do spread = spread + (w[1] - mean) ^ 2 * w[2] end
-    spread = math.sqrt(spread / got)
-    local n
-    sum, n = 0, 0
-    for _, w in ipairs(window) do
-        if math.abs(w[1] - mean) <= SPREAD * spread then sum, n = sum + w[1] * w[2], n + w[2] end
-    end
-    return math.floor(sum / n + 0.5), kept, total, false
-end
-
--- The day's numbers from listings { { unit, count } }: lowest, now, total, few
+-- The day's numbers from listings { { unit, count } }: lowest, total
 local function Summarize(list)
     table.sort(list, function(a, b) return a[1] < b[1] end)
-    local now, _, total, few = A.Market(list)
-    return list[1][1], now, total, few
+    local total = 0
+    for _, l in ipairs(list) do total = total + l[2] end
+    return list[1][1], total
 end
 
--- The item's days over the last `days`, oldest first: { { day, lowest, now, qty } }
+-- The item's days over the last `days`, oldest first: { { day, lowest, qty } }
 -- (house: default A.House(), as for the functions after it)
 function A.History(itemID, days, house)
     local list = {}
@@ -471,28 +393,15 @@ function A.History(itemID, days, house)
     local from = Today() - (days or A.Settings().chartDays)
     for day, packed in pairs(item) do
         if day > from then
-            local lowest, now, qty = Unpack(packed)
-            if lowest then list[#list + 1] = { day = day, lowest = lowest, now = now, qty = qty } end
+            local lowest, qty = Unpack(packed)
+            if lowest then list[#list + 1] = { day = day, lowest = lowest, qty = qty } end
         end
     end
     table.sort(list, function(a, b) return a.day < b.day end)
     return list
 end
 
--- Its usual price: the median of "now" over its last `days` (default: the chart's) days with a price,
--- however far back they lie within the kept days; and how many that were
-function A.MarketPrice(itemID, days, house)
-    local values = {}
-    -- ponytail: unpacks all kept days, uses the last few; if Bargains is slow on a full image, collect day -> packed, sort, unpack only the last N
-    local history = A.History(itemID, A.Settings().keepDays, house)
-    for i = math.max(1, #history - (days or A.Settings().chartDays) + 1), #history do values[#values + 1] = history[i].now end
-    if #values == 0 then return nil end
-    table.sort(values)
-    local mid = (#values + 1) / 2
-    return math.floor((values[math.floor(mid)] + values[math.ceil(mid)]) / 2 + 0.5), #values
-end
-
--- Its latest day's "now" against the median of the days before it, over the chart's days:
+-- Its latest day's lowest against the median of the days before it, over the chart's days:
 -- "rising +12%" / "falling -8%" in its colour, "steady +2%" in grey within 5%; nil when known for under 4 days.
 -- short: the percent alone, "+12%" green, "-8%" red, grey within 5%
 local TREND_DAYS, TREND_MIN = 4, 5
@@ -500,12 +409,12 @@ function A.TrendText(itemID, short)
     local days = A.History(itemID)
     if #days < TREND_DAYS then return nil end
     local values = {}
-    for i = 1, #days - 1 do values[i] = days[i].now end
+    for i = 1, #days - 1 do values[i] = days[i].lowest end
     table.sort(values)
     local mid = (#values + 1) / 2
     local before = (values[math.floor(mid)] + values[math.ceil(mid)]) / 2
     if before <= 0 then return nil end
-    local pct = math.floor((days[#days].now / before - 1) * 100 + 0.5)
+    local pct = math.floor((days[#days].lowest / before - 1) * 100 + 0.5)
     if short then
         local text = (pct >= 0 and "+" or "") .. pct .. "%"
         if math.abs(pct) < TREND_MIN then return "|cff9d917a" .. text .. "|r" end
@@ -515,13 +424,13 @@ function A.TrendText(itemID, short)
     return pct > 0 and ("|cffe0a050rising +" .. pct .. "%|r") or ("|cff7fb0e0falling " .. pct .. "%|r")
 end
 
--- What it brings a unit here after the cut, at its usual price (nil: unknown)
+-- What it brings a unit here after the cut, at its lowest price (nil: unknown)
 function A.UnitNet(itemID)
-    local market = A.MarketPrice(itemID)
-    return market and market * (1 - A.Cut()) or nil
+    local lowest = A.Price(itemID)
+    return lowest and lowest * (1 - A.Cut()) or nil
 end
 
--- Its latest day with prices: day, lowest, now, quantity, few
+-- Its latest day with prices: day, lowest, quantity
 -- (nil: never seen up)
 function A.Latest(itemID, house)
     local item = Store(house).items[itemID]
@@ -534,15 +443,16 @@ function A.Latest(itemID, house)
 end
 
 -- The item in each house with prices, the house open (or open last) first:
--- { { house, usual, now, lowest, few, age (days since its latest day), cut } }
+-- { { house, lowest, at (when it was last seen), age (days since its latest day), cut } }
 local HOUSES = { "A", "H", "N" }
 local function AcrossHouses(itemID)
     local list, here = {}, A.House()
     for _, house in ipairs(HOUSES) do
-        local day, lowest, now, _, few = A.Latest(itemID, house)
+        local day, lowest = A.Latest(itemID, house)
         if day then
-            list[#list + 1] = { house = house, usual = A.MarketPrice(itemID, nil, house), now = now, lowest = lowest,
-                few = few, age = Today() - day, cut = CUTS[house] }
+            local seenAt = Store(house).seenAt
+            list[#list + 1] = { house = house, lowest = lowest, at = seenAt and seenAt[itemID] or day * DAY,
+                age = Today() - day, cut = CUTS[house] }
         end
     end
     table.sort(list, function(a, b)
@@ -554,28 +464,38 @@ end
 A.AcrossHouses = AcrossHouses
 
 -- For other modules and addons (ImprovedForever.Auction.Price), a unit in
--- copper: "now" on its latest day, its usual price (A.MarketPrice) and the
--- days since that day. nil: never seen.
+-- copper: its lowest price on its latest day and when that was last seen
+-- (time(); old data without it: the start of that day). nil: never seen.
 function A.Price(itemID)
     if type(itemID) ~= "number" or not IF.db then return nil end
-    local day, _, now = A.Latest(itemID)
+    local day, lowest = A.Latest(itemID)
     if not day then return nil end
-    return now, A.MarketPrice(itemID), Today() - day
+    local seenAt = Store().seenAt
+    return lowest, seenAt and seenAt[itemID] or day * DAY
 end
 
 -- Days older than kept go, and items left with none (the player's own
--- sales all stay)
+-- sales all stay); once, the days kept as "lowest:now:quantity[:f]" become "lowest:quantity"
 function A.Prune()
     local from = Today() - A.Settings().keepDays
+    local shorten = not DB().lowestOnly
     for _, realm in pairs(DB().realms or {}) do
         -- (a realm not migrated yet: its prices beside the houses)
         for _, prices in pairs(realm.houses or { realm }) do
             for _, byItem in ipairs({ prices.items or {}, prices.sold or {} }) do
                 for itemID, days in pairs(byItem) do
-                    for day in pairs(days) do
-                        if day <= from then days[day] = nil end
+                    for day, packed in pairs(days) do
+                        if day <= from then
+                            days[day] = nil
+                        elseif shorten and byItem == prices.items then
+                            local lowest, _, qty = strsplit(":", packed)
+                            if qty then days[day] = lowest .. ":" .. qty end
+                        end
                     end
-                    if next(days) == nil then byItem[itemID] = nil end
+                    if next(days) == nil then
+                        byItem[itemID] = nil
+                        if byItem == prices.items and prices.seenAt then prices.seenAt[itemID] = nil end
+                    end
                 end
             end
             for day in pairs(prices.watched or {}) do
@@ -583,6 +503,7 @@ function A.Prune()
             end
         end
     end
+    DB().lowestOnly = true
 end
 
 -- How many items the house has prices for, and when it was last scanned
@@ -866,80 +787,31 @@ function A.BelowVendor()
     return list
 end
 
--- Bargains: listings well under what the item sells for. Against "now":
--- the odd few A.Market leaves out, far under the rest (a first scan
--- shows them); against its usual price: any, once that is known for
--- BARGAIN_DAYS scan days. Never against more than the lowest of usual, now, today's
--- now (the standard cut) and trend (the line through a falling price's scan days before today), so a falling price is no bargain. Made from the image, the browse and searches, kept this session
--- (Bargained): { usual, trend (nil unless falling), now, today (now, the standard cut; nil when few), kept (the price the cut keeps from), listings
--- BARGAIN_KEEP or more under either }, so A.Bargains can take any of the
--- setting's shares. nil: none.
+-- Bargains: listings at least a share under the next dearer listing of the
+-- same item. Made from the image, the browse and searches, kept this session
+-- (Bargained): { prices (every listing's unit price, cheapest first), listings
+-- { unit, count } of those BARGAIN_KEEP or more under the next dearer }, so
+-- A.Bargains can take any of the setting's shares. nil: none.
+-- A listing alone, or the dearest, is none.
+-- ponytail: only the listings themselves, until the collector (collector.md S-254) corrects lures.
 -- (BARGAIN_KEEP: the smallest share Bargains at offers, AuctionEditor.lua)
-local BARGAIN_DAYS, BARGAIN_KEEP = 3, 0.2
+local BARGAIN_KEEP = 0.2
 local BARGAIN_NEXT = 5          -- the listings after a bargain the Bargains list shows beside it
-A.BARGAIN_DAYS = BARGAIN_DAYS
-local TREND_FIT_DAYS = 5
 
--- The middle of a list of numbers (sorted in place)
-local function MedianOf(values)
-    table.sort(values)
-    local mid = (#values + 1) / 2
-    return (values[math.floor(mid)] + values[math.ceil(mid)]) / 2
-end
-
--- Where a falling price lies at its last scan day before today: the robust line (Theil-Sen: the median
--- slope of all pairs of days) through the chart's last such days' "now", in log space (a steady percent fall
--- is one line). Today is left out, so a listing recorded as today's price cannot move it.
--- nil: under TREND_FIT_DAYS such days, or not falling both by TREND_MIN percent along the line
--- and by the last two days' median under the first two's.
--- ponytail: all pairs, n <= chartDays (14 by default: 91); a single low day cannot pull the median slope
-local function Trend(itemID)
-    local today, days = Today(), {}
-    for _, h in ipairs(A.History(itemID, A.Settings().keepDays)) do
-        if h.day < today then days[#days + 1] = h end
-    end
-    local first = math.max(1, #days - A.Settings().chartDays + 1)
-    local n = #days - first + 1
-    if n < TREND_FIT_DAYS then return nil end
-    local xs, ys, slopes = {}, {}, {}
-    for i = first, #days do
-        -- (days counted from the first, so the fit's last bit does not depend on the date)
-        xs[#xs + 1], ys[#ys + 1] = days[i].day - days[first].day, math.log(math.max(days[i].now, 1))
-    end
-    for i = 1, n do
-        for j = i + 1, n do slopes[#slopes + 1] = (ys[j] - ys[i]) / (xs[j] - xs[i]) end
-    end
-    local slope = MedianOf(slopes)
-    if 1 - math.exp(slope * (xs[n] - xs[1])) < TREND_MIN / 100 then return nil end
-    -- (falling only when both last days are under the first two: one low day is no fall)
-    if math.max(days[#days].now, days[#days - 1].now) >= MedianOf({ days[first].now, days[first + 1].now }) then return nil end
-    local offsets = {}
-    for i = 1, n do offsets[i] = ys[i] - slope * xs[i] end
-    return math.floor(math.exp(MedianOf(offsets) + slope * xs[n]) + 0.5)
-end
-
--- Against the lowest of usual, now, today's now (the standard cut) and trend (a falling price's line): a falling price is no bargain.
--- Without a usual price only a listing the cut left out counts.
-local function Ref(b)
-    local ref = math.min(b.usual or math.huge, b.now or math.huge, b.today or math.huge, b.trend or math.huge)
-    if ref < math.huge then return ref, ref == b.trend and "trend" or ref == b.usual and "usual" or "now" end
-end
-
--- What a price is a bargain against, share or more under it: ref, "now" / "usual" / "trend"
+-- The next dearer price in b above price, and whether price is share or more under it
 local function Against(b, price, share)
-    local ref, what = Ref(b)
-    if ref and (b.usual or (b.now and price < b.kept)) and price <= ref * (1 - share) then return ref, what end
+    for _, p in ipairs(b.prices) do
+        if p > price then
+            if price <= p * (1 - share) then return p, "next" end
+            return
+        end
+    end
 end
 
 local function Bargain(itemID, list)
     table.sort(list, function(a, b) return a[1] < b[1] end)
-    local usual, days = A.MarketPrice(itemID)
-    if usual and days < BARGAIN_DAYS then usual = nil end
-    local now, kept, _, few = A.Market(list)
-    local today = not few and now or nil
-    local b = { usual = usual, now = not few and kept > 1 and now or nil, today = today, kept = list[kept][1], listings = {} }
-    -- (the line only lowers the reference: asked only where the cheapest is a bargain without it)
-    if usual and list[1][1] <= Ref(b) * (1 - BARGAIN_KEEP) then b.trend = Trend(itemID) end
+    local b = { prices = {}, listings = {} }
+    for i, l in ipairs(list) do b.prices[i] = l[1] end
     for _, l in ipairs(list) do
         if Against(b, l[1], BARGAIN_KEEP) then b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2] } end
     end
@@ -1010,34 +882,28 @@ function A.BrowseHouse(results, all)
     end
 end
 
--- A price of the item against the last scan's bargains (else its usual
--- price): ref, "now" / "usual" / "trend"; nil: no bargain at the setting's share
+-- A price of the item against the next dearer listing: ref, "next"; nil: no
+-- bargain at the setting's share, or no listing known
 function A.BargainAgainst(itemID, price)
-    local share = A.Settings().bargainShare / 100
-    local b, listed = Bargained(itemID)
-    if b then return Against(b, price, share) end
-    if listed then return end
-    local usual, days = A.MarketPrice(itemID)
-    if usual and days >= BARGAIN_DAYS then return Against({ usual = usual, trend = Trend(itemID) }, price, share) end
+    local b = Bargained(itemID)
+    if b then return Against(b, price, A.Settings().bargainShare / 100) end
 end
 
+-- The highest price still a bargain against the cheapest listing's next dearer one (nil: none)
 function A.BargainLimit(itemID)
-    local keep = 1 - A.Settings().bargainShare / 100
-    local b, listed = Bargained(itemID)
-    local usual = b and b.usual
-    if not b and not listed then
-        local days
-        usual, days = A.MarketPrice(itemID)
-        if usual and days < BARGAIN_DAYS then usual = nil end
+    local b = Bargained(itemID)
+    local first = b and b.prices[1]
+    if not first then return nil end
+    for _, p in ipairs(b.prices) do
+        if p > first then
+            local limit = math.floor(p * (1 - A.Settings().bargainShare / 100))
+            return limit > 0 and limit or nil
+        end
     end
-    local ref = Ref({ usual = usual, now = b and b.now, today = b and b.today, trend = usual and Trend(itemID) or nil })
-    local limit = ref and math.floor(ref * keep) or 0
-    if not usual then limit = b and b.now and math.min(math.ceil(b.kept) - 1, limit) or 0 end
-    return limit > 0 and limit or nil
 end
 
 -- The Buy tab's "Bargains": what is listed at least the setting's share
--- under now or its usual price, as browse results, the most saved first
+-- under the next dearer listing, as browse results, the most saved first
 function A.Bargains()
     local share = A.Settings().bargainShare / 100
     local list = {}
@@ -1788,19 +1654,15 @@ function A.Floor(vendor)
 end
 
 function A.Suggest(itemID, listings, vendor)
-    -- The lowest anyone else asks; the lowest of all (ours may be under it);
-    -- the odd few far under the rest left out (A.Market's cut)
+    -- The lowest anyone else asks; the lowest of all (ours may be under it).
     listings = listings or {}
-    local plain = {}
-    for i, l in ipairs(listings) do plain[i] = { l.unit, l.count } end
-    local kept = #plain > 0 and select(2, A.Market(plain)) or 1
     local others, lowest
-    for i = kept, #listings do
+    for i = 1, #listings do
         local l = listings[i]
         lowest = lowest or l.unit
         if not others and l.own < l.count then others = l.unit end
     end
-    local market = A.MarketPrice(itemID)
+    local market = (A.Price(itemID))
     -- (rounded to the house's step, up where that would go under the vendor floor)
     local floor = A.Floor(vendor)
     local function Ask(price)
@@ -1838,8 +1700,6 @@ function A.Suggest(itemID, listings, vendor)
         warn = "Lowest is " .. math.floor((1 - others / market) * 100 + 0.5) .. "% under its usual price"
     elseif not lowest and not market then
         warn = "No prices known: none listed, none scanned"
-    elseif kept > 1 then
-        warn = "Left out " .. (kept - 1) .. " listed far under the rest (from " .. A.Money(listings[1].unit) .. ")"
     end
     return price, presets, warn, chosen and chosen.key
 end
@@ -1875,7 +1735,7 @@ end
 function A.HousesText(itemID, count)
     local parts = {}
     for _, h in ipairs(AcrossHouses(itemID)) do
-        local text = ShortMoney((h.usual or h.now) * (count or 1)) .. (h.age > 0 and (" " .. h.age .. "d") or "")
+        local text = ShortMoney(h.lowest * (count or 1)) .. (h.age > 0 and (" " .. h.age .. "d") or "")
         if h.age >= OLD_DAYS then text = "|cff9d917a" .. text .. "|r" end
         parts[#parts + 1] = HouseMark(h.house) .. " " .. text
     end
@@ -1890,7 +1750,7 @@ local DEAL_PCT = 5
 function A.ElsewhereText(itemID, selling)
     local list = AcrossHouses(itemID)
     local here = list[1] and list[1].house == A.House() and list[1] or nil
-    local function Value(h) return (h.usual or h.now) * (selling and (1 - h.cut) or 1) end
+    local function Value(h) return h.lowest * (selling and (1 - h.cut) or 1) end
     local parts = {}
     for _, h in ipairs(list) do
         if h ~= here then
@@ -1945,8 +1805,7 @@ local function TooltipPrices(tooltip, data)
     for _, h in ipairs(AcrossHouses(itemID)) do
         local when = h.age == 0 and "" or h.age == 1 and " (yesterday)" or (" (" .. h.age .. " days ago)")
         local parts = {}
-        if h.now and not h.few and h.now ~= h.lowest then parts[#parts + 1] = "now " .. Price(h.now) end
-        parts[#parts + 1] = "lowest " .. Price(h.lowest) .. (h.few and " (few)" or "")
+        parts[#parts + 1] = "lowest " .. Price(h.lowest)
         parts[#parts + 1] = A.SaleText(itemID, h.house)
         tooltip:AddDoubleLine("  " .. HouseMark(h.house) .. " " .. A.HOUSE_NAMES[h.house] .. of .. when,
             table.concat(parts, " · "), r, g, b, 1, 1, 1)

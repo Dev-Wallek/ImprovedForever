@@ -124,7 +124,7 @@ end
 local function StepMax(e, dir, fast)
     if not e.max then
         local list = Listed(e)
-        e.max = list and list[1] and list[1][1] or A.MarketPrice(e.id) or 100
+        e.max = list and list[1] and list[1][1] or (A.Price(e.id)) or 100
         e.max = math.max(1, math.floor(e.max))
         return
     end

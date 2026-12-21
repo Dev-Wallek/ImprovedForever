@@ -191,7 +191,8 @@ local function Render()
                 unit = sell and sell > 0 and sell * 4 or nil
                 usual = unit
             elseif IF.Auction then
-                unit, usual = IF.Auction.Price(reagent.itemID)
+                unit = IF.Auction.Price(reagent.itemID)
+                usual = unit
             end
             if unit then
                 cost, usualCost = cost + unit * buy, usualCost + (usual or unit) * buy

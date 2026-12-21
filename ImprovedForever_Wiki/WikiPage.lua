@@ -306,8 +306,8 @@ local function Said(p)
     local A = Auction()
     local houses = {}
     for _, h in ipairs(A and A.AcrossHouses and A.AcrossHouses(p.id) or {}) do
-        if h.usual then
-            houses[#houses + 1] = Name(Coins(h.usual)) .. " at the " .. A.HOUSE_NAMES[h.house] .. " house"
+        if h.lowest then
+            houses[#houses + 1] = Name(Coins(h.lowest)) .. " at the " .. A.HOUSE_NAMES[h.house] .. " house"
         end
     end
     local sell = select(11, LB.ItemInfo(p.id))

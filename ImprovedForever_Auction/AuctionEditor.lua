@@ -108,8 +108,7 @@ local ITEMS = {
     })),
     Item({
         key = "undercut", group = "sell", label = "Undercut by",
-        tip = "How far under the lowest price anyone else asks. Your own lowest is matched, never undercut."
-            .. " A few listed far under all the rest are left out.",
+        tip = "How far under the lowest price anyone else asks. Your own lowest is matched, never undercut.",
     }, Choice("undercut", "Undercut by", {
         { "1", "1 copper" }, { "100", "1 silver" }, { "1%", "1%" }, { "5%", "5%" },
     })),
@@ -145,10 +144,8 @@ ITEMS[#ITEMS + 1] = Item({
 }, OnOff(function() return S().tooltip end, function(on) S().tooltip = on end, "Tooltips"))
 ITEMS[#ITEMS + 1] = Item({
     key = "tooltipDetails", group = "use", label = "Tooltip details",
-    tip = "Also each house's now and lowest price and how many sell a day there and over how many hours the scans watched, and your own auctions of the item"
-        .. " in the house: how many sold, expired, cancelled. Now: what the cheapest ask on average at the last"
-        .. " look, the odd few far under all the rest left out. Lowest: the cheapest one listed then. Few: too few"
-        .. " to tell, only the lowest. In the auction window R3 switches: no tooltip, short, details (with the"
+    tip = "Also each house's lowest price and how many sell a day there and over how many hours the scans watched, and your own auctions of the item"
+        .. " in the house: how many sold, expired, cancelled. In the auction window R3 switches: no tooltip, short, details (with the"
         .. " mouse: the button at the bottom); in the bag window X.",
 }, OnOff(function() return S().tooltipDetails end, function(on) S().tooltipDetails = on end, "Tooltip details"))
 ITEMS[#ITEMS + 1] = Item({
@@ -177,9 +174,7 @@ ITEMS[#ITEMS + 1] = Item({
 ITEMS[#ITEMS + 1] = Item({
     key = "bargainShare", group = "bargains", label = "Bargains at",
     tip = "Buy's Bargains list, and the price badges in the other categories: what is listed this much or more"
-        .. " under what the item sells for now (a few listed far under all the rest: \"now\") or usually"
-        .. " (known for " .. A.BARGAIN_DAYS .. " days with a price at least: \"usual\"); never against more than the lowest of these and today's; a price falling over the scan days before today (5 at least) counts against its line through them (\"trend\"). A badge \"-40% now\","
-        .. " \"-40% usual\" or \"-40% trend\": that much under which of the three.",
+        .. " under the next offer of the same item. A badge \"-40% next\": that much under it.",
 }, Choice("bargainShare", "Bargains at", {
     { 20, "20% under" }, { 30, "30% under" }, { 40, "40% under" }, { 50, "50% under" }, { 60, "60% under" },
     { 70, "70% under" }, { 80, "80% under" }, { 90, "90% under" }, { 95, "95% under" },
