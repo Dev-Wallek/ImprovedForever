@@ -25,6 +25,8 @@ Der Kampf-String bekommt den erhaltenen Schaden aus DamageTaken je Angreifer (`c
 - [ ] Check in `tools/loadcheck.lua`: ein Kampf mit Treffern zweier Gegner mit je zwei Zaubern landet je Angreifer und Zauber im Feld, Summen stimmen
 - [ ] Check: ein Kampf nur mit erhaltenem Schaden wird gespeichert; ein alter Kampf-String liest sich ohne Fehler
 
+Decided (21.12., Nutzer): vor dem Befund von S-316 bauen, Angreifer aus `unitName`, Begleiter über `creatureName`; zeigt S-316 etwas anderes, wird das Format nachgezogen.
+
 Depends on: none
 
 ### S-326 Heilung und Ziele je Kampf speichern

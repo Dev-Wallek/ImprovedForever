@@ -101,6 +101,8 @@ Decided (20.12., Nutzer: alte Daten dürfen weg, wenn die Übernahme Aufwand mac
 - [ ] Check: nach dem Login sind die alten Zähler leer; „My trades“ zeigt nur Geldbuch-Buchungen
 - [ ] Check: ein offline verkauftes Angebot zählt als verkauft, nicht als abgelaufen
 
+Decided (21.12., Nutzer): der letzte Verkaufspreis in `A.Own` kommt aus der neuesten `ahsale`-Buchung des Items (Preis durch Menge); nach der Verdichtung (90 Tage) aus der Tagessumme durch Menge.
+
 Depends on: ImprovedForever/plans/finances-diary-damage.md S-231
 
 ### S-307 Lokal nur die Scans von heute
