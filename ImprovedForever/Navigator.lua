@@ -69,14 +69,12 @@ local function Merchant()
     return _G.MerchantFrame and MerchantFrame:IsShown() or false
 end
 
-local Slot = IF.BagSlot
-
 -- The secure attributes for f: A (suffix 1) clicks a button; X (suffix 2)
 -- uses an item, as a right click. An item picked up, sold or an edit box
 -- focused is our hook's.
 local function Wanted(f)
     if not f then return {} end
-    local bag, slot = Slot(f)
+    local bag, slot = IF.BagSlot(f)
     if bag then
         if Merchant() then return {} end
         return { type2 = "item", item2 = bag .. " " .. slot }
@@ -93,7 +91,7 @@ local function Aim(f)
     if InCombatLockdown() then return end
     local merchant = Merchant()
     local bag, slot
-    if f then bag, slot = Slot(f) end
+    if f then bag, slot = IF.BagSlot(f) end
     if aimed.f == f and aimed.bag == bag and aimed.slot == slot and aimed.merchant == merchant then return end
     aimed.f, aimed.bag, aimed.slot, aimed.merchant = f, bag, slot, merchant
     local want = Wanted(f)
@@ -116,7 +114,7 @@ use:HookScript("OnClick", function(_, button, down)
         if button == "LeftButton" then f:SetFocus() end
         return
     end
-    local bag, slot = Slot(f)
+    local bag, slot = IF.BagSlot(f)
     if not bag then return end
     if button == "LeftButton" then C_Container.PickupContainerItem(bag, slot)
     elseif Merchant() then C_Container.UseContainerItem(bag, slot) end
@@ -144,7 +142,7 @@ local function Center(f)
 end
 
 local function Pressable(f)
-    if Slot(f) then return true end
+    if IF.BagSlot(f) then return true end
     local kind = f:GetObjectType()
     if kind == "EditBox" then return true end
     if not (kind == "Button" or kind == "CheckButton" or kind == "ItemButton") then return false end
@@ -186,7 +184,7 @@ local function First(list)
     local best, bx, by, bestSlot
     for _, f in ipairs(list) do
         local x, y = Center(f)
-        local slot = Slot(f) ~= nil
+        local slot = IF.BagSlot(f) ~= nil
         if not best or (slot and not bestSlot) or (slot == bestSlot and (y > by + 2 or (math.abs(y - by) <= 2 and x < bx))) then
             best, bx, by, bestSlot = f, x, y, slot
         end
@@ -261,7 +259,7 @@ local function Legend(f, scroll, search, typing, hint)
     search = search and not typing
     if not f then return Entries(scroll, "Select", nil, b, search, nil, hint) end
     if f:GetObjectType() == "EditBox" then return Entries(scroll, "Edit", nil, b, search, nil, hint) end
-    if not Slot(f) then return Entries(scroll, "Select", nil, b, search, nil, hint) end
+    if not IF.BagSlot(f) then return Entries(scroll, "Select", nil, b, search, nil, hint) end
     local held = CursorHasItem()
     return Entries(scroll, held and "Place" or "Pick up", Merchant() and "Sell" or "Use", b, search, not (held or typing), hint)
 end
@@ -402,7 +400,7 @@ end
 -- Y: the chosen item's menu, with nothing on the mouse, out of combat
 function Nav:More()
     if not self.sel then return end
-    local bag, slot = Slot(self.sel)
+    local bag, slot = IF.BagSlot(self.sel)
     if not bag or CursorHasItem() or InCombatLockdown() or self:Typing() then return end
     self:OpenMenu(function() return self:ItemEntries(bag, slot) end)
 end
@@ -434,7 +432,7 @@ function Nav:Select(f)
         return self:ShowLegend()
     end
     self.x, self.y = Center(f)
-    self.bag, self.slot = Slot(f)
+    self.bag, self.slot = IF.BagSlot(f)
     self.cursor:Point(f)
     Hover(f, true)
     Aim(f)
@@ -549,7 +547,7 @@ local function Tick(self, elapsed)
         if self.menu then self.menu:Close() end
         return self:Select((self.x and Nearest(list, self.x, self.y)) or First(list))
     end
-    local bag, slot = Slot(f)
+    local bag, slot = IF.BagSlot(f)
     if bag ~= self.bag or slot ~= self.slot then
         self.bag, self.slot = bag, slot
         if self.menu then self.menu:Close() end
