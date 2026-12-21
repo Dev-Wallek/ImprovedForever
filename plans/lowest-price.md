@@ -40,6 +40,7 @@ Verkaufen bietet nur Undercut, Match und Own price; Detail und Graph zeigen nur 
 - [ ] Kein Text im Auktionsmodul nennt „usual“ oder „now“ als Preis
 - [ ] Ränder und Abstände der geänderten Zeilen geprüft (keine Lücke, keine Überlappung)
 
+Decided (21.12., Nutzer): ohne Varianten im Artefakt, da nur entfernt wird; was bleibt, rückt zusammen oder wird breiter, der Nutzer prüft im Spiel.
 Depends on: S-335, S-336
 
 ### S-338 Preis im Tooltip, Wiki, Berufskarte und Tasks
