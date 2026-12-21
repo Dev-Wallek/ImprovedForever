@@ -302,17 +302,19 @@ local function Said(p)
             or (Plural(#inside, "item", "items") .. ", " .. Names(names) .. " among them")) .. ".")
     end
 
-    -- Its worth: each house's usual price, the house open last first
+    -- Its worth: each house's lowest price with its time, the house open last first
     local A = Auction()
     local houses = {}
     for _, h in ipairs(A and A.AcrossHouses and A.AcrossHouses(p.id) or {}) do
         if h.lowest then
-            houses[#houses + 1] = Name(Coins(h.lowest)) .. " at the " .. A.HOUSE_NAMES[h.house] .. " house"
+            local text, old = A.PriceAge(h.at, true)
+            houses[#houses + 1] = Name(Coins(h.lowest)) .. " at the " .. A.HOUSE_NAMES[h.house]
+                .. " house (" .. (old and text or (text .. " ago")) .. ")"
         end
     end
     local sell = select(11, LB.ItemInfo(p.id))
     if #houses > 0 then
-        table.insert(said.worth, "It usually fetches " .. Names(houses)
+        table.insert(said.worth, "Its lowest price was " .. Names(houses)
             .. (sell and sell > 0 and ("; a merchant pays " .. Name(Coins(sell))) or "") .. ".")
     elseif sell and sell > 0 then
         table.insert(said.worth, "A merchant would pay " .. Name(Coins(sell)) .. " for it.")

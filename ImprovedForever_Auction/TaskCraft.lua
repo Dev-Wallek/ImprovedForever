@@ -5,7 +5,7 @@
 -- beside the window that takes the pad: how many to make (the D-pad left /
 -- right 1, up / down 5), each reagent's had and still to buy, where from
 -- (a vendor, the auction house) and an estimate of its cost (the auction's
--- "now" as last scanned, so away from it too; its usual beside); Cross adds
+-- lowest price as last scanned, so away from it too); Cross adds
 -- the task (Tasks.lua), Circle backs out. Its buttons in the game's legend
 -- under it (IF.InputLegend).
 local IF = ImprovedForever
@@ -164,7 +164,7 @@ local function Render()
     -- Each reagent: had and still to buy (what other tasks want counted too)
     local others = {}
     for _, e in ipairs(TK.Needs()) do others[e.itemID] = e.need end
-    local y, cost, usualCost, unknown = 0, 0, 0, false
+    local y, cost, unknown = 0, 0, false
     for i, reagent in ipairs(r.reagents) do
         local need = reagent.per * S.count
         local have = TK.ItemCount(reagent.itemID)
@@ -176,30 +176,28 @@ local function Render()
         row.label:SetPoint("TOPLEFT", 0, y)
         row.value:ClearAllPoints()
         row.value:SetPoint("TOPRIGHT", 0, y)
-        row.label:SetText(need .. " × " .. TK.ItemName(reagent.itemID))
-        row.value:SetText(buy == 0 and "|cff5fd35fhave all|r"
-            or ("buy " .. buy .. "  |cff9d917a" .. (vendor and "vendor" or "auction") .. "|r"))
-        row.label:Show()
-        row.value:Show()
-        y = y - LINE
+        -- (a long item name is cut before the value, not run under it)
+        row.label:SetPoint("TOPRIGHT", row.value, "TOPLEFT", -8, 0)
+        row.label:SetWordWrap(false)
+        -- (the auction's: the latest lowest price, as last scanned, with its time)
+        local unit, at
         if buy > 0 then
-            -- (the auction's: now, as last scanned, and usually)
-            local unit, usual
             if vendor then
                 -- (a vendor's price: what it asks, seen; a fair guess: 4x what it pays)
                 local sell = select(11, (C_Item and C_Item.GetItemInfo or GetItemInfo)(reagent.itemID))
                 unit = sell and sell > 0 and sell * 4 or nil
-                usual = unit
             elseif IF.Auction then
-                unit = IF.Auction.Price(reagent.itemID)
-                usual = unit
+                unit, at = IF.Auction.Price(reagent.itemID)
             end
-            if unit then
-                cost, usualCost = cost + unit * buy, usualCost + (usual or unit) * buy
-            else
-                unknown = true
-            end
+            if unit then cost = cost + unit * buy else unknown = true end
         end
+        row.label:SetText(need .. " × " .. TK.ItemName(reagent.itemID))
+        row.value:SetText(buy == 0 and "|cff5fd35fhave all|r"
+            or ("buy " .. buy .. "  |cff9d917a" .. (vendor and "vendor" or "auction")
+                .. (at and (" · " .. IF.Auction.PriceAge(at, true)) or "") .. "|r"))
+        row.label:Show()
+        row.value:Show()
+        y = y - LINE
     end
     for i = #r.reagents + 1, #rows do
         rows[i].label:Hide()
@@ -215,10 +213,9 @@ local function Render()
     totalValue:SetPoint("TOPRIGHT", 0, y)
     totalLabel:SetText("Estimate cost" .. (unknown and " |cff9d917a(some prices unknown)|r" or ""))
     local money = IF.Auction and IF.Auction.Money or tostring
-    totalValue:SetText((usualCost ~= cost and ("|cff9d917ausually " .. money(usualCost) .. " ·|r now ") or "")
-        .. money(cost))
+    totalValue:SetText(money(cost))
     y = y - LINE
-    -- What it would bring: what it makes at its usual auction price, after
+    -- What it would bring: what it makes at its lowest auction price, after
     -- the cut, less the estimate cost (what is still to buy)
     local A = IF.Auction
     local unitNet = A and r.output and A.UnitNet(r.output)
@@ -228,7 +225,7 @@ local function Render()
     profitValue:SetPoint("TOPRIGHT", 0, y)
     if unitNet then
         local profit = math.floor(unitNet * S.count * r.makes - cost)
-        profitLabel:SetText("Estimate profit |cff9d917a(" .. S.count * r.makes .. " sold at its usual price)|r")
+        profitLabel:SetText("Estimate profit |cff9d917a(" .. S.count * r.makes .. " sold at its lowest price)|r")
         profitValue:SetText((profit < 0 and "|cffff7a5c-" or "|cff5fd35f") .. A.Money(math.abs(profit)) .. "|r")
     else
         profitLabel:SetText("Estimate profit")

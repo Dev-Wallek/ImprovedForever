@@ -140,8 +140,9 @@ local function Lines(recipe, skill, difficulty)
         end
         local A = IF.Auction
         local net = A and A.UnitNet and A.UnitNet(out)
-        add("|cffffd24aAt the auction house:|r " .. (net and (Money(net * recipe.makes) .. Profit(net * recipe.makes))
-            or "?"))
+        local _, at = A and A.Price(out)
+        add("|cffffd24aAt the auction house:|r " .. (net and (Money(net * recipe.makes) .. Profit(net * recipe.makes)
+            .. "  " .. A.PriceAge(at)) or "?"))
     end
     return table.concat(lines, "\n")
 end

@@ -19,7 +19,7 @@
 --     auction house (as below); gear and odds and ends that
 --     are white (or green and bound) and unusable for the class, of an
 --     armor type it doesn't wear, low level or cheap;
---   auction: worth more at the auction house (its usual price, after the
+--   auction: worth more at the auction house (its lowest price, after the
 --     cut: the Auction module's scans) than a vendor pays, by the share
 --     and the gain the Auction tab sets;
 --   unknown: could be auctioned, never priced there yet;
@@ -94,7 +94,7 @@ local function AuctionNet(itemID, count, forced)
 end
 
 -- What one of an item is worth, as vendor, best, final: the vendor's pay, the better of it and
--- the usual auction price after the cut, and whether that is settled (false: no auction price
+-- the lowest auction price after the cut, and whether that is settled (false: no auction price
 -- known for an item that could be sold there). nil while the item's data isn't in.
 function IV.Worth(itemID)
     local name, _, quality, _, _, _, _, _, _, _, sellPrice, _, _, bindType = ItemInfo(itemID)

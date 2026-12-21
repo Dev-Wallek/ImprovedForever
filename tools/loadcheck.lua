@@ -2216,15 +2216,21 @@ local CHECKS = {
         if not ok then error(err, 0) end
         if not ok2 then error(err2, 0) end
     end },
-    -- (the houses' prices on one line: the open one first, an old one dimmed with its age)
+    -- (a price's time, and the line on the other houses)
     { name = "auction houses line", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
+        local fresh, freshOld = A.PriceAge(time() - 18 * 60)
+        assert(fresh == "18 min" and freshOld == false, "a fresh price's time: " .. tostring(fresh))
+        local at = time() - 5400
+        local old, isOld = A.PriceAge(at)
+        assert(isOld and old:find(date("%d.%m. %H:%M", at), 1, true) and old:find("|cff9d917a", 1, true),
+            "an old price's time: " .. tostring(old))
+        assert(not A.PriceAge(at, true):find("|c", 1, true), "plain has a colour")
         local today, house = A.Today(), A.house
         A.Store("N").items[-1] = { [today] = "150:5" }
         A.Store("H").items[-1] = { [today - 4] = "20000:3" }
         A.house = "H"
-        local text = A.HousesText(-1, 2)
         local buying, selling = A.ElsewhereText(-1), A.ElsewhereText(-1, true)
         A.house = "A"
         local away = A.ElsewhereText(-1)
@@ -2236,11 +2242,6 @@ local CHECKS = {
         assert(away and away:find("H", 1, true) and away:find("N", 1, true) and not away:find("%", 1, true),
             "no prices here: " .. tostring(away))
         A.Store("N").items[-1], A.Store("H").items[-1] = nil, nil
-        local h, n = text:find("H", 1, true), text:find("N", 1, true)
-        assert(h and n and h < n, "the open house not first: " .. tostring(text))
-        assert(text:find("|cff9d917a", 1, true) and text:find(" 4d|r", 1, true), "old not dimmed: " .. text)
-        assert(not text:find("CopperIcon", 1, true) and text:find("4 |TInterface\\MoneyFrame\\UI-GoldIcon", 1, true),
-            "copper beside gold, or not times 2: " .. text)
     end },
     -- (a merchant's ware: its button has no bag, which the game errors on;
     -- the Wiki's page names every house's price)
@@ -2253,9 +2254,13 @@ local CHECKS = {
         local lines = {}
         C_Container.GetContainerItemInfo = function(bag) if type(bag) ~= "number" then error("bad bag") end end
         GameTooltip.GetOwner = function() return { GetBagID = function() return nil end, GetID = function() return 3 end } end
-        GameTooltip.AddDoubleLine = function(_, left) lines[#lines + 1] = left end
+        local rights = {}
+        GameTooltip.AddDoubleLine = function(_, left, right) lines[#lines + 1] = left; rights[#rights + 1] = right end
         A.Store("H").items[999001] = { [A.Today()] = "150:5" }
         A.Store("A").items[999001] = { [A.Today()] = "300:5" }
+        A.Store("H").seenAt = A.Store("H").seenAt or {}
+        A.Store("A").seenAt = A.Store("A").seenAt or {}
+        A.Store("H").seenAt[999001], A.Store("A").seenAt[999001] = time() - 60, time() - 7200
         A.Store("N").items[999001] = { [A.Today() - A.Settings().keepDays - 1] = "900:5" }
         A.house = "H"
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
@@ -2264,11 +2269,17 @@ local CHECKS = {
         C_Container.GetContainerItemInfo, A.house = getInfo, house
         GameTooltip.GetOwner, GameTooltip.AddDoubleLine = getOwner, addDouble
         A.Store("H").items[999001], A.Store("A").items[999001], A.Store("N").items[999001] = nil, nil, nil
-        assert(lines[1] == "Auction: usually", "no price on a merchant's ware: " .. tostring(lines[1]))
+        A.Store("H").seenAt[999001], A.Store("A").seenAt[999001] = nil, nil
+        assert(lines[1] == "Auction: lowest", "no price on a merchant's ware: " .. tostring(lines[1]))
+        assert(lines[2]:find("Horde", 1, true) and lines[3]:find("Alliance", 1, true), "houses not open first: " .. tostring(lines[2]) .. tostring(lines[3]))
+        assert(rights[2]:find(" min", 1, true), "fresh price without minutes: " .. tostring(rights[2]))
+        assert(rights[3]:find(date("%d.%m. ", time() - 7200), 1, true), "old price without a date: " .. tostring(rights[3]))
         if IF.Wiki then
             assert(page, "no Wiki page for the item")
-            local h, a = notes:find("Horde house", 1, true), notes:find("Alliance house", 1, true)
+            local h, a = notes:find("Horde house (", 1, true), notes:find("Alliance house (", 1, true)
             assert(h and a and h < a, "the Wiki's worth not each house's, the open one first: " .. notes)
+            assert(notes:find("Its lowest price was", 1, true) and notes:find(" ago)", 1, true) and not notes:find("usually", 1, true),
+                "the Wiki's lowest price text: " .. notes)
             assert(not notes:find("Neutral house", 1, true), "a house whose price is older than keepDays in the Wiki: " .. notes)
         end
     end },

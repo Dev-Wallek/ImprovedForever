@@ -6,6 +6,7 @@
 - New: a profession's tasks in a window beside the profession window: progress and what is missing; {A} crafts, hold {X} removes, {Y} opens its menu, L2/R2 switch windows. Not for a linked or a guild profession.
 - Removed: the Tasks panel on top of the quest tracker; tasks show in the profession window, the auction house and at a vendor.
 - Removed: the usual and now prices; the auction house shows the latest lowest price, a saved "usual" start becomes Undercut.
+- Tooltips, the Wiki, the profession card and Add Task show the latest lowest price with its time.
 
 ## Loot 0.1.0
 

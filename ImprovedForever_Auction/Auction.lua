@@ -27,8 +27,8 @@ local DEFAULTS = {
     duration = 2,          -- 1 / 2 / 3: the game's three (A.Durations)
     quantity = "all",      -- the amount it starts at: one, stack, all
     vendorFloor = true,    -- never under what a vendor pays (after the cut)
-    tooltip = true,        -- item tooltips show the usual price in each house, lately
-    tooltipDetails = false, -- and each house's now, lowest and speed, the player's own sales (R3 in our window)
+    tooltip = true,        -- item tooltips show the lowest price in each house with its time, lately
+    tooltipDetails = false, -- and each house's sales, the player's own sales (R3 in our window)
     buy = true,            -- our auction window (AuctionBuyClassic.lua); off: the game's
     buyUsable = false,     -- its filters: usable only, qualities (none ticked: any), up to my level, sort
     buyMyLevel = false,
@@ -518,6 +518,15 @@ function A.Stats()
     local n = 0
     for _ in pairs(prices.items) do n = n + 1 end
     return n, prices.scannedAt
+end
+
+-- A price's time: "18 min" under an hour, older "20.12. 18:40" (dimmed unless plain);
+-- second result: whether it is an hour old or more
+function A.PriceAge(at, plain)
+    local s = math.max(0, time() - at)
+    if s < 3600 then return math.floor(s / 60) .. " min", false end
+    local text = date("%d.%m. %H:%M", at)
+    return plain and text or ("|cff9d917a" .. text .. "|r"), true
 end
 
 -- A time() as "5 min ago" ("never": nil)
@@ -1714,13 +1723,11 @@ end
 IF.OnLogin(A.Prune)
 
 ---------------------------------------------------------------------------
--- Item tooltips: its usual price in each house on one line, the house open
--- (or open last) first; there "now" and the latest lowest; a bag stack's
--- whole, a unit's in brackets after it
+-- Item tooltips: its lowest price in each house with its time, the house open
+-- (or open last) first; a bag stack's whole, a unit's in brackets after it
 ---------------------------------------------------------------------------
 local MARKS = { A = { "AllianceSymbol", "|cff4a8ff0A|r" }, H = { "HordeSymbol", "|cffe04a3aH|r" },
     N = { nil, "|cffd8ccb0N|r" } }
-local OLD_DAYS = 3   -- a house's price this many days old or more: dimmed
 
 -- The house's mark: its faction's symbol, else its letter
 local function HouseMark(house)
@@ -1732,18 +1739,6 @@ end
 -- Money short for a line of several: no copper beside gold
 local function ShortMoney(copper)
     return A.Money(copper >= 10000 and math.floor(copper / 100 + 0.5) * 100 or copper)
-end
-
--- "[A] 1g 20s   [H] 1g 5s 2d": each house's usual price (else its latest
--- "now") times count, its age in days after it, dimmed when old
-function A.HousesText(itemID, count)
-    local parts = {}
-    for _, h in ipairs(AcrossHouses(itemID)) do
-        local text = ShortMoney(h.lowest * (count or 1)) .. (h.age > 0 and (" " .. h.age .. "d") or "")
-        if h.age >= OLD_DAYS then text = "|cff9d917a" .. text .. "|r" end
-        parts[#parts + 1] = HouseMark(h.house) .. " " .. text
-    end
-    return #parts > 0 and table.concat(parts, "   ") or nil
 end
 
 -- The auction window's line on the other houses: "Elsewhere: [H] 1g 5s 2d (-12%)",
@@ -1794,26 +1789,23 @@ local function TooltipPrices(tooltip, data)
     end
     local r, g, b = 0.79, 0.64, 0.35
     local of = count > 1 and (" ×" .. count) or ""
-    local houses = A.HousesText(itemID, count)
-    if not houses and not none then return end
-    if houses then tooltip:AddDoubleLine("Auction: usually" .. of, houses, r, g, b, 1, 1, 1) end
+    local houses = AcrossHouses(itemID)
+    if #houses == 0 and not none then return end
+    tooltip:AddDoubleLine("Auction: lowest" .. of, none and "none listed" or "", r, g, b, 0.62, 0.57, 0.48)
+    for _, h in ipairs(houses) do
+        local text = Price(h.lowest) .. "  " .. A.PriceAge(h.at)
+        local sales = A.Settings().tooltipDetails and A.SaleText(itemID, h.house)
+        if sales then text = text .. " · " .. sales end
+        tooltip:AddDoubleLine("  " .. HouseMark(h.house) .. " " .. A.HOUSE_NAMES[h.house], text, r, g, b, 1, 1, 1)
+    end
     -- (this house's: how it moved and sells)
     if day then
         local trend, sells = A.TrendText(itemID), A.SaleText(itemID)
         local lately = trend and sells and (trend .. " · " .. sells) or trend or sells
         if lately then tooltip:AddDoubleLine("Auction: lately", lately, r, g, b) end
     end
-    if none then tooltip:AddDoubleLine("Auction: lowest", "none listed", r, g, b, 0.62, 0.57, 0.48) end
     if not A.Settings().tooltipDetails then return end
-    -- Details: each house's now and lowest, how many sell a day there; the player's own sales here
-    for _, h in ipairs(AcrossHouses(itemID)) do
-        local when = h.age == 0 and "" or h.age == 1 and " (yesterday)" or (" (" .. h.age .. " days ago)")
-        local parts = {}
-        parts[#parts + 1] = "lowest " .. Price(h.lowest)
-        parts[#parts + 1] = A.SaleText(itemID, h.house)
-        tooltip:AddDoubleLine("  " .. HouseMark(h.house) .. " " .. A.HOUSE_NAMES[h.house] .. of .. when,
-            table.concat(parts, " · "), r, g, b, 1, 1, 1)
-    end
+    -- Details (the houses' sales are on their lines): the player's own sales here
     local posted, sold, expired, cancelled, last, days = A.Own(itemID)
     if posted then
         tooltip:AddDoubleLine("Auction: your auctions", posted .. " posted · " .. sold .. " sold · " .. expired
