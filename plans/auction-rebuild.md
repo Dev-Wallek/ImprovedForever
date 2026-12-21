@@ -91,6 +91,8 @@ Nur Items mit mehreren Versionen werden nach itemID:Suffix(:Stufe) getrennt, je 
 - [ ] Die Preisstufen (`A.OfferSteps`, Balken in Kaufen und Verkaufen) je Version getrennt
 - [ ] `A.Sold` und `A.SaleText` zählen Verkäufe je Version wie `A.Listed`; dann zeigt das Tempo auch bei Ausrüstung wieder die Zeit („yours in“, „one at the lowest price“), die S-273 dort bis dahin weglässt
 
+Non-goal: eigene Verkäufe (`A.Own`, „you sold for … last …“, die großen Punkte im Graphen über `A.OwnSoldDays`) bleiben je itemID gemischt, solange das Geldbuch nur die itemID bucht.
+
 Depends on: S-285
 
 ### S-306 Eigene Auktionen aus dem Geldbuch
@@ -99,11 +101,17 @@ Decided (20.12.): Empfehlung übernommen, auch die Zahlen je Item kommen aus dem
 Decided (20.12., Nutzer: alte Daten dürfen weg, wenn die Übernahme Aufwand macht): die alten Zähler (`own`, `mineSold`, `mineBought`, `mineLost`, `mine`) werden nicht übernommen, sondern beim Login gelöscht; „My trades“ und `A.Own` lesen nur noch das Geldbuch.
 - [x] Check: „My trades“ und `A.Own` stimmen mit `IF.Ledger.Sum` über die Auktionsquellen überein, für ein Haus und alle Charaktere
 - [x] Check: nach dem Login sind die alten Zähler leer; „My trades“ zeigt nur Geldbuch-Buchungen
-- [ ] Check: ein offline verkauftes Angebot zählt als verkauft, nicht als abgelaufen
+- [x] Check: ein offline verkauftes Angebot zählt als verkauft, nicht als abgelaufen
 
 Decided (21.12., Nutzer): der letzte Verkaufspreis in `A.Own` kommt aus der neuesten `ahsale`-Buchung des Items (Preis durch Menge); nach der Verdichtung (90 Tage) aus der Tagessumme durch Menge.
 
 Depends on: ImprovedForever/plans/finances-diary-damage.md S-231
+
+### S-332 Tests im Spiel für S-306 eintragen
+In `ForeverTestPad/tests/tests.md`: Test 175 anpassen („sold“ steigt erst, wenn das Geld aus der Post genommen ist, „expired“ erst bei vollständig angezeigtem Postfach, nicht mehr beim Öffnen des Auktionshauses); bei Test 228 vermerken, dass die alten Zähler nach dem Login weg sind und nur Geldbuch-Buchungen zählen; ein neuer Test für einen Offline-Verkauf (zählt als verkauft, nicht als abgelaufen); `next-tests.md` nachziehen und den Generator laufen lassen.
+- [ ] Check: die drei Tests stehen so in `tests.md`, `TestData.lua` ist neu erzeugt, `live_check` grün
+
+Depends on: S-306
 
 ### S-307 Lokal nur die Scans von heute
 Sobald Hearthmarket die Preisdaten liefert (`collector.md` S-254: Preis, Absatz pro Tag, Trend je Item und Haus als Lua-Datei), speichert das Auktionsmodul keine eigene Preisgeschichte mehr, nur die Scans des laufenden Tages; Graph, Verkaufstempo und Preisvorschlag lesen die Tage davor aus der Datei von Hearthmarket. Das hält `ImprovedForever_Auction.lua` klein, auch fürs Sync-Repo (`sync-deck.md`).
