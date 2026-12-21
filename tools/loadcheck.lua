@@ -2264,6 +2264,21 @@ local CHECKS = {
         A.Store("N").items[999001] = { [A.Today() - A.Settings().keepDays - 1] = "900:5" }
         A.house = "H"
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
+        local first, firstRights = lines, rights
+        -- (none listed here: the open house's own line says so, with its kept price)
+        lines, rights = {}, {}
+        A.Store("H").items[999001] = { [A.Today() - 1] = "150:5", [A.Today()] = "-" }
+        for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
+        assert(rights[1] == "" and lines[2]:find("Horde", 1, true) and rights[2]:find("none listed · last ", 1, true),
+            "none listed not on the open house's line: " .. tostring(rights[1]) .. "|" .. tostring(rights[2]))
+        -- (no kept price here, another house has one: a line of its own)
+        A.Store("H").items[999001] = { [A.Today()] = "-" }
+        lines, rights = {}, {}
+        for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
+        assert(rights[1] == "" and lines[2]:find("Horde", 1, true) and rights[2] == "none listed"
+            and lines[3]:find("Alliance", 1, true), "none listed without a kept price: " .. tostring(rights[2]))
+        lines, rights = first, firstRights
+        A.Store("H").items[999001] = { [A.Today()] = "150:5" }
         local page = IF.Wiki and IF.Wiki.Page("item", 999001)
         local notes = page and table.concat(page:notes(), " ")
         C_Container.GetContainerItemInfo, A.house = getInfo, house

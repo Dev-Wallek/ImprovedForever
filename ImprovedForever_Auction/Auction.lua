@@ -1791,9 +1791,15 @@ local function TooltipPrices(tooltip, data)
     local of = count > 1 and (" ×" .. count) or ""
     local houses = AcrossHouses(itemID)
     if #houses == 0 and not none then return end
-    tooltip:AddDoubleLine("Auction: lowest" .. of, none and "none listed" or "", r, g, b, 0.62, 0.57, 0.48)
+    tooltip:AddDoubleLine("Auction: lowest" .. of, "", r, g, b)
+    -- (the open house's own line says when none is up there, with its last price if kept)
+    local here = A.House()
+    if none and not (houses[1] and houses[1].house == here) then
+        tooltip:AddDoubleLine("  " .. HouseMark(here) .. " " .. A.HOUSE_NAMES[here], "none listed", r, g, b, 1, 1, 1)
+    end
     for _, h in ipairs(houses) do
         local text = Price(h.lowest) .. "  " .. A.PriceAge(h.at)
+        if none and h.house == here then text = "none listed · last " .. text end
         local sales = A.Settings().tooltipDetails and A.SaleText(itemID, h.house)
         if sales then text = text .. " · " .. sales end
         tooltip:AddDoubleLine("  " .. HouseMark(h.house) .. " " .. A.HOUSE_NAMES[h.house], text, r, g, b, 1, 1, 1)
