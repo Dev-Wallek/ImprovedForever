@@ -58,6 +58,6 @@ Decided (21.12., Nutzer): mit S-335 gebaut (297fb3b), erledigt.
 Depends on: S-333, S-335
 
 ### S-340 Tests im Spiel eintragen
-Tests für S-335 bis S-339 in `ForeverTestPad/tests/tests.md` eintragen und die veralteten umschreiben oder streichen (86, 160, 161, 172, 187, 224, 228, 281: „usual“, „now“, „few“), `next-tests.md` nachziehen, Generator laufen lassen.
+Tests für S-335 bis S-339 in `ForeverTestPad/tests/tests.md` eintragen und die veralteten umschreiben oder streichen (86, 160, 161, 172, 187, 224, 228, 270, 281: „usual“, „now“, „few“); 224 (Verkaufen) und 228 (My trades Bought) prüfen die Ränder mit den längsten Beträgen (vierstelliges Gold), dazu der Hinweis, dass der Zustand in My auctions leer bleibt, wenn eine Auktion weder verkauft noch unterboten ist, `next-tests.md` nachziehen, Generator laufen lassen.
 
 Depends on: S-336, S-337, S-338, S-339
