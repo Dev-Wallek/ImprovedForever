@@ -4,6 +4,7 @@
 
 - Task lists at the auction house and a vendor: hold {X} removes a task, {Y} opens its menu (quantity, remove), a right-click too.
 - New: a profession's tasks in a window beside the profession window: progress and what is missing; {A} crafts, hold {X} removes, {Y} opens its menu, L2/R2 switch windows. Not for a linked or a guild profession.
+- Removed: the Tasks panel on top of the quest tracker; tasks show in the profession window, the auction house and at a vendor.
 
 ## Loot 0.1.0
 

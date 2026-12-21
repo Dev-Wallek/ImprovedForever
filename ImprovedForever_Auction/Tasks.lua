@@ -2,9 +2,9 @@
 -- TaskCraft.lua) turned into what is still to buy: each reagent times
 -- the crafts left, less what the bags hold, from a vendor (an item seen at
 -- one, or a well-known one: thread, vials, flux...) or the auction house.
--- Kept per character (ImprovedForeverCharDB.tasks). Shown in a Tasks
--- panel on top of the objective tracker, in its look (below). A craft of
--- the recipe counts down its task; done, it goes. The auction house's
+-- Kept per character (ImprovedForeverCharDB.tasks). Shown in the profession
+-- window's task window (ProfessionTasks.lua). A craft of
+-- the recipe counts down its task; done, it stays until removed. The auction house's
 -- Tasks tab (AuctionTasksClassic.lua) and the vendor's (VendorTasks.lua) buy what
 -- is missing.
 local IF = ImprovedForever
@@ -193,25 +193,9 @@ function TK.OnChange(fn)
 end
 
 function TK.Changed()
-    if TK.RenderTracker then TK.RenderTracker() end
     for _, fn in ipairs(listeners) do fn() end
 end
 
----------------------------------------------------------------------------
--- The Tasks panel: on top of the objective tracker ("All Objectives"), in its
--- look: its main header bar, each task a block (its name in the header
--- colour, its reagents as objective lines, a check on those had). The
--- game's tracker isn't touched: its sections can't be added to or
--- reordered from an addon without tainting its gamepad navigation
--- (ADDON_ACTION_FORBIDDEN, SetPreferredGamepadInteractTarget), so the panel
--- is a frame of ours, its own pad: with the tracker focused, L2 (free
--- there; watched, not taken) moves into the tasks: the D-pad picks one (the
--- game's cursor on it), Cross crafts it (its recipe opened, the amount
--- set), Square held removes it, Triangle opens its menu (more options:
--- quantity),
--- Circle / L2 / R2 hand the pad back. A click crafts too. Each task has a quest's status icon:
--- in progress (still to buy) or ready to craft.
----------------------------------------------------------------------------
 local function ItemName(itemID)
     local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
     return name or (select(1, (C_Item and C_Item.GetItemInfo or GetItemInfo)(itemID))) or ("item " .. itemID)
@@ -317,7 +301,6 @@ end)
 function TK.Act(task)
     if TK.Done(task) then
         if IF.InCombat() then return end
-        if TK.TakePad then TK.TakePad(false) end
         return TK.OpenRecipe(task)
     end
     TK.Craft(task)
@@ -325,72 +308,17 @@ end
 
 function TK.Craft(task)
     if IF.InCombat() then return end
-    if TK.TakePad then TK.TakePad(false) end
     pending = { task = task, deadline = GetTime() + 5 }
     if IF.Recipes.Shown() == task.recipeID then pending.seen = GetTime() - 1 end
     if not pending.seen then TK.OpenRecipe(task) end
     opener:Show()
 end
 
-local W = 260
-local function Color(name)
-    local c = OBJECTIVE_TRACKER_COLOR and OBJECTIVE_TRACKER_COLOR[name]
-    if c then return c.r, c.g, c.b end
-    if name == "Header" then return 1, 0.82, 0 end
-    if name == "Complete" then return 0.6, 0.6, 0.6 end
-    return 0.8, 0.8, 0.8
-end
-local function Font(fs, name, fallback)
-    if _G[name] then fs:SetFontObject(_G[name]) else fs:SetFontObject(fallback) end
-end
 local function Atlas(tex, name)
     if IF.HasAtlas(name) then
         tex:SetAtlas(name)
         return true
     end
-end
-
-local panel = CreateFrame("Frame", "ImprovedForeverTasks", nil)
-panel:SetParent(UIParent)
-panel:SetSize(W, 32)
-panel:SetFrameStrata("LOW")
-panel:Hide()
-
--- The header: the tracker's main header bar ("All Objectives"'s), no
--- collapse button
-local header = CreateFrame("Frame", nil, nil)
-header:SetParent(panel)
-header:SetSize(W, 32)
-header:SetPoint("TOPLEFT")
-local headerBg = header:CreateTexture(nil, "BACKGROUND")
-headerBg:SetPoint("CENTER")
-if IF.HasAtlas("ui-questtracker-primary-objective-header") then
-    headerBg:SetAtlas("ui-questtracker-primary-objective-header", true)
-else
-    headerBg:SetSize(W, 32)
-    headerBg:SetColorTexture(0.1, 0.08, 0.05, 0.7)
-end
-local headerText = header:CreateFontString(nil, "ARTWORK")
-Font(headerText, "ObjectiveTrackerHeaderFont", GameFontNormalMed2 or GameFontNormal)
-headerText:SetPoint("LEFT", 7, 0)
-headerText:SetJustifyH("LEFT")
--- The button legend while the panel has the pad: the game's own look
--- (IF.InputLegend, Pad.lua), right-aligned under the panel (or its menu)
-local legend = IF.InputLegend(panel)
-legend:SetFrameStrata("MEDIUM")
-local PANEL_PROMPTS = { { "PAD1", "A", "Craft" }, { "PAD3", "X", "Hold to Remove", hold = true }, { "PAD4", "Y", "More" },
-    { "PAD2", "B", "Back" } }
--- (a task done: Cross opens its recipe)
-local DONE_PROMPTS = { { "PAD1", "A", "Open" }, { "PAD3", "X", "Hold to Remove", hold = true }, { "PAD4", "Y", "More" },
-    { "PAD2", "B", "Back" } }
-local MENU_PROMPTS = { { "PAD1", "A", "Select" }, { "PAD2", "B", "Close" } }
-local QTY_PROMPTS = { { "PAD1", "A", "Set" }, { glyph = "DPAD_LR", text = "1" }, { glyph = "DPAD_UD", text = "5" },
-    { "PAD2", "B", "Back" } }
-local function ShowLegend(defs, under, gap)
-    if not defs then return legend:Hide() end
-    legend:Set(defs)
-    legend:ClearAllPoints()
-    legend:SetPoint("TOPRIGHT", under or panel, "BOTTOMRIGHT", 0, -(gap or 4))
 end
 
 -- The game's own cursor, as ImprovedForever's Focus.lua copies it (its
@@ -406,113 +334,6 @@ end
 local function CursorColor(arrow)
     local cursor = GAMEPAD_SMARTNAV_CURSOR_COLOR
     if cursor and cursor.GetRGBA then arrow:SetVertexColor(cursor:GetRGBA()) end
-end
-
--- A task's status as a quest's icon: in progress (the quest number disc,
--- the in-progress mark on it) or ready to craft (the turn-in "?")
-local function SetStatus(b, ready, done)
-    local state = done and "done" or ready and "ready" or "progress"
-    if b.state == state then return end
-    b.state = state
-    if done then
-        -- (the tracker's own check)
-        if not Atlas(b.status, "ui-questtracker-tracker-check") then
-            b.status:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-        end
-        b.statusMark:Hide()
-    elseif ready then
-        if not Atlas(b.status, "UI-QuestIcon-TurnIn-Normal") then
-            b.status:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
-        end
-        b.statusMark:Hide()
-    elseif Atlas(b.status, "UI-QuestPoi-QuestNumber") then
-        b.statusMark:SetShown(Atlas(b.statusMark, "Quest-In-Progress-Icon-yellow") or false)
-    else
-        b.status:SetTexture("Interface\\GossipFrame\\IncompleteQuestIcon")
-        b.statusMark:Hide()
-    end
-end
-
--- The blocks: a task each (its title a button: a click crafts it;
--- the game's cursor on it when picked), its status icon at its left, its
--- lines under it
-local focus = { on = false, index = 1 }
-local blocks = {}
-local OpenMenu
-local function Block(i)
-    local b = blocks[i]
-    if b then return b end
-    b = CreateFrame("Button", nil, nil)
-    -- (not a stop for the game's own cursor: the panel has its own pad, L2
-    -- in; else the cursor lands on it, a reload in, as on any button)
-    b.smartNavigationIgnored = true
-    b:SetParent(panel)
-    b.index = i
-    -- (a right-click: its menu, as Triangle)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnClick", function(self, button)
-        if not self.task then return end
-        if button == "RightButton" then
-            focus.index = self.index
-            return OpenMenu(self.index)
-        end
-        TK.Act(self.task)
-    end)
-    -- (with the mouse: what a click does)
-    b:SetScript("OnEnter", function(self)
-        if IF.Input.Pad() or not self.task then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(self.task.name)
-        GameTooltip:AddLine(TK.Done(self.task) and "Click: open its recipe" or "Click: craft", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: quantity, remove", 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function(self)
-        if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-    end)
-    b.title = b:CreateFontString(nil, "ARTWORK")
-    Font(b.title, "ObjectiveTrackerLineFont", GameFontNormal)
-    b.title:SetPoint("TOPLEFT", 20, 0)
-    b.title:SetPoint("RIGHT", -8, 0)
-    b.title:SetJustifyH("LEFT")
-    b.title:SetWordWrap(true)
-    b.lines = {}
-    -- Square held on it (removing): a gold bar filling behind it
-    b.fill = b:CreateTexture(nil, "BACKGROUND")
-    b.fill:SetPoint("TOPLEFT", 16, 2)
-    b.fill:SetPoint("BOTTOMLEFT", 16, -2)
-    b.fill:SetWidth(1)
-    b.fill:Hide()
-    -- The status icon, centred on the title's first line, at its left
-    b.status = b:CreateTexture(nil, "ARTWORK")
-    b.status:SetSize(30, 30)
-    b.status:SetPoint("RIGHT", b.title, "TOPLEFT", 1, -7)
-    b.statusMark = b:CreateTexture(nil, "OVERLAY")
-    b.statusMark:SetSize(30, 30)
-    b.statusMark:SetPoint("CENTER", b.status)
-    -- The cursor at the icon's left
-    b.arrow = NewArrow(b)
-    b.arrow:SetPoint("RIGHT", b.status, "LEFT", 2, 0)
-    blocks[i] = b
-    return b
-end
-
-local function Line(b, i)
-    local l = b.lines[i]
-    if l then return l end
-    l = {}
-    l.icon = b:CreateTexture(nil, "ARTWORK")
-    l.icon:SetSize(14, 14)
-    Atlas(l.icon, "ui-questtracker-tracker-check")
-    l.dash = b:CreateFontString(nil, "ARTWORK")
-    Font(l.dash, "ObjectiveTrackerLineFont", GameFontHighlight)
-    l.dash:SetText(QUEST_DASH or "- ")
-    l.text = b:CreateFontString(nil, "ARTWORK")
-    Font(l.text, "ObjectiveTrackerLineFont", GameFontHighlight)
-    l.text:SetJustifyH("LEFT")
-    l.text:SetWordWrap(true)
-    b.lines[i] = l
-    return l
 end
 
 ---------------------------------------------------------------------------
@@ -532,7 +353,6 @@ function TK.OnMenu(fn)
 end
 
 local function MenuChanged()
-    TK.RenderTracker()
     for _, fn in ipairs(menuListeners) do fn() end
 end
 
@@ -577,7 +397,7 @@ local menu = MenuBox("ImprovedForeverTasksMenu")
 menu.arrow = NewArrow(menu)
 menu.sel, menu.entries = 1, {}
 
--- "Quantity"'s submenu, beside the menu (on its left: the panel is
+-- "Quantity"'s submenu, beside the menu (on its left: the list is
 -- on its right): how many are still to craft, as the profession window's
 -- Add Task sets it (TaskCraft.lua): the D-pad left / right 1, up / down 5,
 -- held to repeat; Cross sets it, Circle goes back to the menu
@@ -901,8 +721,8 @@ away:SetScript("OnEvent", function()
     end
 end)
 
--- A task's menu at an anchor, on its left (side "left", the default: the
--- tracker is at the screen's right) or its right (the lists')
+-- A task's menu at an anchor, on its left (side "left", the default)
+-- or its right
 function TK.OpenMenu(task, anchor, side)
     if not (task and anchor) then return end
     menu.task, menu.sel, menu.side = task, 1, side
@@ -916,12 +736,6 @@ function TK.OpenMenu(task, anchor, side)
     menu:Show()
     PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
     MenuChanged()
-end
-
--- The tracker's: the task's block
-function OpenMenu(index)
-    local b = blocks[index]
-    TK.OpenMenu(TK.Tasks()[index], b and b.status, "left")
 end
 
 function TK.MenuPress(name)
@@ -940,173 +754,6 @@ function TK.MenuPress(name)
     end
 end
 
--- Where it goes: beside the tracker, on its left. Never in the game's own
--- right column (RightManagedFrameContainer:AddManagedFrame): from addon
--- code that lays the column out tainted, resizing the game's tracker
--- (ObjectiveTrackerFrame:UpdateHeight) and so its gamepad focus (closing
--- it gets SetPreferredGamepadInteractTarget forbidden).
-local function Place()
-    local tracker = _G.ObjectiveTrackerFrame
-    panel:ClearAllPoints()
-    if tracker and tracker:GetTop() then
-        panel:SetPoint("TOPRIGHT", tracker, "TOPLEFT", -12, 0)
-    else
-        panel:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -320, -220)
-    end
-end
-
-function TK.RenderTracker()
-    if not (IF.charDB and IF.db and IF.Auction) then return end
-    local tasks = TK.Tasks()
-    -- (recipes tracked by the game for tasks before: untracked, once)
-    for _, t in ipairs(tasks) do
-        if t.tracked and C_TradeSkillUI and C_TradeSkillUI.SetRecipeTracked then
-            pcall(C_TradeSkillUI.SetRecipeTracked, t.recipeID, false, false)
-        end
-        t.tracked, t.verified = nil, nil
-    end
-    if #tasks == 0 or IF.Auction.Settings().tasksTracker == false then
-        if focus.on then TK.TakePad(false) end
-        panel:Hide()
-        return
-    end
-    local collapsed = false
-    headerText:SetText("Tasks")
-    -- (its task gone, crafted or removed: the menu closed)
-    if menu:IsShown() and not tContains(tasks, menu.task) then
-        qtyBox:Hide()
-        qty.task, qty.held = nil, nil
-        menu:Hide()
-        menu.task = nil
-    end
-    local menuOpen = menu:IsShown()
-    if qtyBox:IsShown() then
-        ShowLegend(focus.on and QTY_PROMPTS or nil, qtyBox, 8)
-    elseif menuOpen then
-        ShowLegend(focus.on and MENU_PROMPTS or nil, menu, 8)
-    else
-        local picked = tasks[math.max(1, math.min(focus.index, #tasks))]
-        ShowLegend(focus.on and (picked and TK.Done(picked) and DONE_PROMPTS or PANEL_PROMPTS) or nil, panel, 4)
-    end
-    focus.index = math.max(1, math.min(focus.index, #tasks))
-    local needs = {}
-    for _, e in ipairs(TK.Needs()) do needs[e.itemID] = e end
-    local y = -32 - 4
-    for i, t in ipairs(tasks) do
-        local b = Block(i)
-        b.task = t
-        b:SetShown(not collapsed)
-        if not collapsed then
-            local left = math.max(0, t.count - (t.made or 0))
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
-            b:SetWidth(W)
-            local done = TK.Done(t)
-            b.title:SetText(done and t.name or (t.name .. " × " .. left))
-            b.title:SetTextColor(Color(focus.on and i == focus.index and "HeaderHighlight" or "Header"))
-            -- (its menu open: the cursor in the menu)
-            b.arrow:SetShown(focus.on and i == focus.index and not menuOpen)
-            CursorColor(b.arrow)
-            local ready = true
-            local by = -b.title:GetStringHeight() - 4
-            -- (done: one line, what was made, its reagents no more)
-            local shownLines = 0
-            if done then
-                local l = Line(b, 1)
-                l.icon:ClearAllPoints()
-                l.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 20, by)
-                l.text:ClearAllPoints()
-                l.text:SetPoint("TOPLEFT", b, "TOPLEFT", 34, by)
-                l.text:SetWidth(W - 44)
-                l.text:SetText("Done  ·  " .. (t.made or 0) .. " made")
-                l.text:SetTextColor(Color("Complete"))
-                l.icon:Show()
-                l.dash:Hide()
-                l.text:Show()
-                by = by - l.text:GetStringHeight() - 2
-                shownLines = 1
-            end
-            for j, r in ipairs(done and {} or t.reagents) do
-                local l = Line(b, j)
-                local need = r.per * left
-                local have = math.min(need, TK.ItemCount(r.itemID))
-                local met = have >= need
-                ready = ready and met
-                local e = needs[r.itemID]
-                l.icon:ClearAllPoints()
-                l.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 20, by)
-                l.dash:ClearAllPoints()
-                l.dash:SetPoint("TOPLEFT", b, "TOPLEFT", 20, by)
-                l.text:ClearAllPoints()
-                l.text:SetPoint("TOPLEFT", b, "TOPLEFT", 34, by)
-                l.text:SetWidth(W - 44)
-                l.text:SetText(have .. "/" .. need .. " " .. ItemName(r.itemID)
-                    .. (met and "" or ("  |cff9d917a" .. (e and e.vendor and "vendor" or "auction") .. "|r")))
-                l.text:SetTextColor(Color(met and "Complete" or "Normal"))
-                l.icon:SetShown(met)
-                l.dash:SetShown(not met)
-                l.text:Show()
-                by = by - l.text:GetStringHeight() - 2
-                shownLines = j
-            end
-            for j = shownLines + 1, #b.lines do
-                local l = b.lines[j]
-                l.icon:Hide()
-                l.dash:Hide()
-                l.text:Hide()
-            end
-            SetStatus(b, ready, done)
-            b:SetHeight(-by)
-            y = y + by - 8
-        end
-    end
-    for i = #tasks + 1, #blocks do blocks[i]:Hide() end
-    panel:SetHeight(-y)
-    panel:Show()
-    Place()
-end
-
----------------------------------------------------------------------------
--- The pad: with the tracker focused, L2 into the tasks (watched); the panel
--- takes the pad then (its catcher), the game's cursor and the tracker's
--- legend hidden meanwhile (only their look: nothing of theirs written)
----------------------------------------------------------------------------
-local trackerFocused = false
-local catcher = CreateFrame("Frame", nil, nil)
-catcher:SetParent(panel)
-catcher:SetAllPoints(panel)
-local hiddenPointer
-
-function TK.TakePad(on)
-    if IF.InCombat() then return end
-    focus.on = on and true or false
-    if not focus.on then
-        -- (its menu and popup go with the pad)
-        qtyBox:Hide()
-        qty.task, qty.held = nil, nil
-        menu:Hide()
-        menu.task = nil
-        TK.DropRemove()
-    end
-    if catcher.EnableGamePadButton then catcher:EnableGamePadButton(focus.on) end
-    local tracker = _G.ObjectiveTrackerFrame
-    local legend = tracker and tracker.gamepadFooter and tracker.gamepadFooter.inputLegend
-    if legend then IF.Focus.Fade(legend, focus.on) end
-    local nav = _G.SmartNavigation
-    if focus.on and nav and nav.Pointer then
-        hiddenPointer = nav.Pointer
-        IF.Focus.Fade(hiddenPointer, true)
-    elseif hiddenPointer then
-        IF.Focus.Fade(hiddenPointer, false)
-        hiddenPointer = nil
-    end
-    TK.RenderTracker()
-end
-
-local KEYS = { PADDUP = "UP", PADDDOWN = "DOWN", PADDLEFT = "LEFT", PADDRIGHT = "RIGHT",
-    PAD1 = "A", PAD2 = "B", PAD3 = "X", PAD4 = "Y",
-    PADLSHOULDER = "LB", PADRSHOULDER = "RB", PADLTRIGGER = "LT", PADRTRIGGER = "RT" }
-
 -- Square held on a task: it goes once the bar is full (1.2 s; no need to
 -- let go: removing isn't a protected action); let go,
 -- or anything else pressed, before: kept
@@ -1123,22 +770,10 @@ function TK.RemoveProgress(task)
 end
 local RemoveProgress = TK.RemoveProgress
 
-local function RenderRemove()
-    -- (the legend's Square ring lit as it comes)
-    for _, ring in ipairs(legend.rings) do ring:SetProgress(RemoveProgress()) end
-    for _, b in ipairs(blocks) do
-        local p = b.task and RemoveProgress(b.task) or 0
-        b.fill:SetShown(p > 0)
-        b.fill:SetWidth(math.max(1, (W - 16) * p))
-        b.fill:SetColorTexture(1, 0.3, 0.2, 0.18 + 0.2 * p)
-    end
-end
-
 function TK.DropRemove()
     if not removing then return end
     removing = nil
     remover:Hide()
-    RenderRemove()
 end
 
 function TK.HoldRemove(task)
@@ -1158,110 +793,6 @@ end
 
 remover:SetScript("OnUpdate", TK.TickRemove)
 
-catcher:SetScript("OnUpdate", function()
-    if removing then RenderRemove() end
-end)
-
--- A press: the menu first (and its submenu: L2 / R2 step there), then the
--- panel
-local function Press(name)
-    -- (anything else pressed while removing: kept)
-    if removing and name ~= "X" then TK.DropRemove() end
-    if qtyBox:IsShown() then return TK.MenuPress(name) end
-    if name == "LT" or name == "RT" then return TK.TakePad(false) end
-    if menu:IsShown() then return TK.MenuPress(name) end
-    local task = TK.Tasks()[focus.index]
-    if name == "UP" or name == "DOWN" then
-        focus.index = focus.index + (name == "UP" and -1 or 1)
-        TK.RenderTracker()
-    elseif name == "A" and task then
-        TK.Act(task)
-    elseif name == "Y" and task then
-        OpenMenu(focus.index)
-    elseif name == "X" and task then
-        TK.HoldRemove(task)
-    elseif name == "B" then
-        TK.TakePad(false)
-    end
-end
-
-if catcher.EnableGamePadButton then
-    catcher:SetScript("OnGamePadButtonDown", function(_, button)
-        local name = KEYS[button]
-        if not name or name == "B" then return end
-        Press(name)
-        -- (a quantity step held: repeated)
-        TK.MenuRepeat(name, true)
-    end)
-    catcher:SetScript("OnGamePadButtonUp", function(_, button)
-        local name = KEYS[button]
-        TK.MenuRepeat(name, false)
-        -- (Square let go before the bar is full: kept)
-        if name == "X" then TK.DropRemove() end
-        -- (Circle on its release: the tracker's own Circle would take it too)
-        if name == "B" then Press("B") end
-    end)
-    -- (setting a gamepad handler switches the frame's input on by itself: off
-    -- until it is wanted, else a frame on screen takes the pad from login)
-    catcher:EnableGamePadButton(false)
-end
-
-local hooked = false
-local function HookTracker()
-    local tracker = _G.ObjectiveTrackerFrame
-    if hooked or not (tracker and tracker.FocusGamepad) then return end
-    hooked = true
-    hooksecurefunc(tracker, "FocusGamepad", function() trackerFocused = true end)
-    hooksecurefunc(tracker, "UnfocusGamepad", function()
-        trackerFocused = false
-        if focus.on then TK.TakePad(false) end
-    end)
-end
-
--- The tracker the game's focused frame now, the UI with the pad (read
--- only; the hook's flag alone can outlast a reload)
-local function TrackerHasPad()
-    local tracker = _G.ObjectiveTrackerFrame
-    local manager = _G.GamepadMode and GamepadMode.FrameControlsManager
-    if manager and manager.focusedFrame ~= nil then
-        return manager.isUIFocused and manager.focusedFrame == tracker or false
-    end
-    return trackerFocused
-end
-
--- (L2 counted only once seen up: one read as down as the UI loads, a
--- trigger resting a little in, is no press)
-local lastL2 = true
-local keys = CreateFrame("Frame")
-keys:SetScript("OnUpdate", function()
-    local l2 = IsKeyDown and IsKeyDown("PADLTRIGGER") or false
-    if l2 and not lastL2 and trackerFocused and TrackerHasPad() and not focus.on and panel:IsShown()
-        and not IF.InCombat() then
-        TK.TakePad(true)
-    end
-    lastL2 = l2
-end)
-
--- (beside the tracker: placed again now and then, the tracker moves with
--- Edit Mode)
-local placer, waited = CreateFrame("Frame"), 0
-placer:SetScript("OnUpdate", function(_, elapsed)
-    waited = waited + elapsed
-    if waited < 1 then return end
-    waited = 0
-    if panel:IsShown() then Place() end
-end)
-
-local entering = CreateFrame("Frame")
-entering:RegisterEvent("PLAYER_ENTERING_WORLD")
-entering:SetScript("OnEvent", function()
-    C_Timer.After(2, function()
-        if not IF.db then return end
-        HookTracker()
-        TK.RenderTracker()
-    end)
-end)
-
 -- /if tasks: each task and what it still needs
 function TK.Report()
     local tasks = TK.Tasks()
@@ -1269,14 +800,6 @@ function TK.Report()
     for _, t in ipairs(tasks) do
         IF.Print("  " .. t.name .. " × " .. math.max(0, t.count - (t.made or 0)) .. " (recipe " .. t.recipeID .. ")")
     end
-    IF.Print("  panel " .. (panel:IsShown() and "shown" or "hidden") .. ", the tracker "
-        .. (trackerFocused and "focused (L2: into the tasks)" or "not focused"))
-    local manager = _G.GamepadMode and GamepadMode.FrameControlsManager
-    IF.Print("  pad: tasks " .. (focus.on and "have it" or "don't")
-        .. ", catcher " .. tostring(catcher.IsGamePadButtonEnabled and catcher:IsGamePadButtonEnabled())
-        .. ", UI focused " .. tostring(manager and manager.isUIFocused)
-        .. ", focused frame " .. tostring(manager and manager.focusedFrame and (manager.focusedFrame.GetName
-            and manager.focusedFrame:GetName() or "?")))
 end
 
 ---------------------------------------------------------------------------

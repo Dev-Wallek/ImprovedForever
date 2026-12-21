@@ -36,7 +36,6 @@ local DEFAULTS = {
     buyAffordable = false, -- only what the player's money buys (a listing's lowest)
     buyVendorAll = false,  -- under a vendor's pay "all" is all of it there, not only at the lowest price
     buySort = "price",
-    tasksTracker = true,   -- tasks tracked in the objective tracker (Tasks.lua)
     buyUpgrades = "mark",  -- upgrades (Upgrades.lua) in it: off, mark (an arrow), only
     destroy = true,        -- junk (ItemValue.lua) is never what sells better here than to a vendor
     dealAmount = "all",    -- what a press in Buy's deal lists buys: all of the cheap ones, 1, 5, 20 or "own"
@@ -57,6 +56,7 @@ function A.Settings()
     db.auction = db.auction or {}
     local settings = db.auction
     settings.bargainCut = nil
+    settings.tasksTracker = nil
     for k, v in pairs(DEFAULTS) do
         if settings[k] == nil then settings[k] = v end
     end

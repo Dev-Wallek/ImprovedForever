@@ -4557,13 +4557,13 @@ local CHECKS = {
             page.Build(CreateFrame("Frame"))
             page.Show()
             local seen = 0
-            for _ = 1, 6 do
+            for _ = 1, 5 do
                 page.Render()
                 page.Hints()
                 seen = seen + #G:Fields()
                 page.Press("RB")
             end
-            assert(seen == 20, "settings not in a group: " .. seen .. " of 20 found")
+            assert(seen == 19, "settings not in a group: " .. seen .. " of 19 found")
             -- (Triangle: back to the default)
             s.undercut = "5%"
             page.Press("RB")
@@ -4582,7 +4582,7 @@ local CHECKS = {
             s.buy = true
             assert(#tab:Fields() == 2, "more than the switch and where the rest is")
             s.buy = false
-            assert(#tab:Fields() == 21,"with the window off not all of them: " .. #tab:Fields())
+            assert(#tab:Fields() == 20,"with the window off not all of them: " .. #tab:Fields())
         end)
         s.undercut, s.buy = undercut, buy
         page.Hide()
@@ -7438,7 +7438,10 @@ CHECKS[#CHECKS + 1] = { name = "tasks: Y opens the menu, a new quantity changes 
         assert(list:Picked(), "no task picked")
         local task = list:Picked()
         local before = TK.NeedsFor(task)[1].missing
+        local told = 0
+        TK.OnMenu(function() told = told + 1 end)
         assert(list:Press("Y") and TK.MenuState() == "menu", "Y did not open the menu")
+        assert(told == 1, "the menu's listeners were not told it opened: " .. told)
         assert(list:Press("A") and TK.MenuState() == "qty", "A did not open the quantity")
         list:Press("RIGHT")
         list:Press("RIGHT")

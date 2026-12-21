@@ -214,28 +214,12 @@ ITEMS[#ITEMS + 1] = Item({
     IF.Upgrades.Refresh()
 end, "Bag arrows"))
 
-ITEMS[#ITEMS + 1] = Item({
-    key = "tasksTracker", group = "tasks", label = "Tasks panel",
-    tip = "A Tasks panel on top of the quest tracker (the game stacks it there, the tracker made shorter), in its look: each task (hold R2 and press {A} on a recipe"
-        .. " in a profession window: Add Task) with its reagents for all its crafts, had and needed,"
-        .. " where from. With the tracker focused, L2 moves into it: {A} opens a recipe, {X} crafts."
-        .. " The auction house's Tasks tab and a vendor's ({Y}) buy what is missing.",
-    mouseTip = "A Tasks panel on top of the quest tracker, in its look: each task (+ Add Task, at the recipe of a"
-        .. " profession window) with its reagents for all its crafts, had and needed, where from. Click a task to craft it,"
-        .. " right-click it to set its quantity or remove it. The auction house's Tasks tab and a vendor's (Tasks,"
-        .. " under its window) buy what is missing.",
-}, OnOff(function() return S().tasksTracker end, function(on)
-    S().tasksTracker = on
-    IF.Tasks.RenderTracker()
-end, "Tasks panel"))
-
 local GROUPS = {
     { key = "scan", label = "Scan and data" },
     { key = "buy", label = "Buying" },
     { key = "sell", label = "Selling" },
     { key = "bargains", label = "Bargains" },
     { key = "use", label = "Tooltips and bags" },
-    { key = "tasks", label = "Tasks" },
 }
 
 -- The tips for the input in hand (IF.Input): the mouse's where it has its own
