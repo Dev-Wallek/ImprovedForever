@@ -436,7 +436,7 @@ function A.UnitNet(itemID)
 end
 
 -- Its latest day with prices: day, lowest, quantity, when it was last seen
--- (time(); old data without it: the start of that day)
+-- (time(); without one from that day: the start of that day)
 -- (nil: never seen up, or not within keepDays, as Prune keeps them)
 function A.Latest(itemID, house)
     local item = Store(house).items[itemID]
@@ -447,7 +447,6 @@ function A.Latest(itemID, house)
     if not last then return nil end
     local seenAt = Store(house).seenAt
     local lowest, quantity = Unpack(item[last])
-    -- seenAt counts only when it falls on the day of that price
     local at = seenAt and seenAt[itemID]
     if not at or math.floor(at / DAY) ~= last then at = last * DAY end
     return last, lowest, quantity, at
@@ -475,7 +474,7 @@ A.AcrossHouses = AcrossHouses
 
 -- For other modules and addons (ImprovedForever.Auction.Price), a unit in
 -- copper: its lowest price on its latest day and when that was last seen
--- (time(); old data without it: the start of that day). nil: never seen.
+-- (time(); without one from that day: the start of that day). nil: never seen.
 function A.Price(itemID)
     if type(itemID) ~= "number" or not IF.db then return nil end
     local day, lowest, _, at = A.Latest(itemID)

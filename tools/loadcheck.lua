@@ -1749,6 +1749,22 @@ local CHECKS = {
         assert(PR.CraftsToGrey(2329, 95) == 0 and PR.CraftsToGrey(-1, 5) == nil, "crafts to grey: grey, unknown")
         trivial[-1], trivial[-2] = nil, nil
     end },
+    -- (the card's auction line for an output with a stored price ends with its age)
+    { name = "profession card auction price", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local PR, A = IF and IF.Professions, IF and IF.Auction
+        if not (PR and PR.CardLines and A and IF.Recipes and IF.Recipes.Craftable) then return end
+        A.Store("H").items[999002] = { [A.Today()] = "150:5" }
+        A.Store("H").seenAt = A.Store("H").seenAt or {}
+        A.Store("H").seenAt[999002] = time() - 60
+        local house, money = A.house, rawget(_G, "GetMoneyString")
+        A.house, _G.GetMoneyString = "H", function(c) return c .. "c" end
+        local ok, text = pcall(PR.CardLines, { recipeID = 2329, reagents = {}, makes = 1, output = 999002 }, 50)
+        A.house, _G.GetMoneyString = house, money
+        A.Store("H").items[999002], A.Store("H").seenAt[999002] = nil, nil
+        assert(ok, "card lines errored: " .. tostring(text))
+        assert(text:find("At the auction house:|r [^\n]* min$"), "card auction line without its age: " .. text)
+    end },
     -- (an item's trend: its last day against the median of the days before)
     { name = "auction trend", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
@@ -2257,10 +2273,11 @@ local CHECKS = {
         local rights = {}
         GameTooltip.AddDoubleLine = function(_, left, right) lines[#lines + 1] = left; rights[#rights + 1] = right end
         A.Store("H").items[999001] = { [A.Today()] = "150:5" }
-        A.Store("A").items[999001] = { [A.Today()] = "300:5" }
+        -- (yesterday's price: always more than an hour old)
+        A.Store("A").items[999001] = { [A.Today() - 1] = "300:5" }
         A.Store("H").seenAt = A.Store("H").seenAt or {}
-        A.Store("A").seenAt = A.Store("A").seenAt or {}
-        A.Store("H").seenAt[999001], A.Store("A").seenAt[999001] = time() - 60, time() - 7200
+        A.Store("H").seenAt[999001] = time() - 60
+        local oldAt = select(4, A.Latest(999001, "A"))
         A.Store("N").items[999001] = { [A.Today() - A.Settings().keepDays - 1] = "900:5" }
         A.house = "H"
         for _, fn in ipairs(tooltipPostCalls) do pcall(fn, GameTooltip, { id = 999001 }) end
@@ -2285,11 +2302,11 @@ local CHECKS = {
         C_Container.GetContainerItemInfo, A.house = getInfo, house
         GameTooltip.GetOwner, GameTooltip.AddDoubleLine = getOwner, addDouble
         A.Store("H").items[999001], A.Store("A").items[999001], A.Store("N").items[999001] = nil, nil, nil
-        A.Store("H").seenAt[999001], A.Store("A").seenAt[999001] = nil, nil
+        A.Store("H").seenAt[999001] = nil
         assert(lines[1] == "Auction: lowest", "no price on a merchant's ware: " .. tostring(lines[1]))
         assert(lines[2]:find("Horde", 1, true) and lines[3]:find("Alliance", 1, true), "houses not open first: " .. tostring(lines[2]) .. tostring(lines[3]))
         assert(rights[2]:find(" min", 1, true), "fresh price without minutes: " .. tostring(rights[2]))
-        assert(rights[3]:find(date("%d.%m. ", time() - 7200), 1, true), "old price without a date: " .. tostring(rights[3]))
+        assert(rights[3]:find(date("%d.%m. ", oldAt), 1, true), "old price without a date: " .. tostring(rights[3]))
         if IF.Wiki then
             assert(page, "no Wiki page for the item")
             local h, a = notes:find("Horde house (", 1, true), notes:find("Alliance house (", 1, true)
