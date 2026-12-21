@@ -22,6 +22,7 @@ Decided (21.12., Nutzer): Spielzeit als Tage und Wochen (aus der Kampfzeit, kein
 Mitentscheiden (21.12.): wie Kämpfe ohne eigenen Schaden unter „Gemacht“ erscheinen (zeigen, ausblenden oder nur unter „Erhalten“); seit S-318 stehen sie in der Kampfliste als Zeile mit 0 und „No damage dealt.“.
 
 Kind: decision
+Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
 Depends on: S-316
 
 ### S-318 Erhaltenen Schaden je Kampf speichern
@@ -59,21 +60,25 @@ Depends on: S-319
 ### S-321 Ansicht Schaden erhalten
 Nach der Wahl aus S-317: Angreifer und Zauber eines Kampfes.
 
+Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
 Depends on: S-317, S-318
 
 ### S-322 Ansicht Heilung
 Nach der Wahl aus S-317: drei Töpfe, Namen und Zauber, Selbstheilung erkennbar.
 
+Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
 Depends on: S-317, S-326
 
 ### S-323 Ansicht Übersicht
 Nach der Wahl aus S-317: rechts Zeitraum, eine Taste schaltet Summe / pro Sekunde, du selbst in den Namen hervorgehoben.
 
+Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
 Depends on: S-317, S-320
 
 ### S-324 Reise mit Erhaltenem und Heilung
 Nach der Wahl aus S-317.
 
+Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
 Depends on: S-317, S-319
 
 ### S-325 Tests im Spiel eintragen
