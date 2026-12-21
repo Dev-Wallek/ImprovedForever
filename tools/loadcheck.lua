@@ -1223,12 +1223,23 @@ local CHECKS = {
             for _, pad in ipairs({ true, false }) do
                 IF.Input.Pad = function() return pad end
                 legend:SetPress(function() end)
+                local first = #frames + 1
                 legend:Set(defs("Same" .. tostring(pad)))
                 local n = #frames
                 for _ = 1, 10 do legend:Set(defs("Same" .. tostring(pad))) end
                 check(#frames == n, "an equal defs table built frames (pad " .. tostring(pad) .. ")")
+                local function shownIn(a, b)
+                    local c = 0
+                    for i = a, b do if frames[i]:IsShown() then c = c + 1 end end
+                    return c
+                end
+                local before = shownIn(first, n)
                 legend:Set(defs("Other" .. tostring(pad)))
                 check(#frames > n, "other text built no prompts (pad " .. tostring(pad) .. ")")
+                -- (the stub's SetParent does nothing, so the prompts' own children are counted too)
+                check(before > 0, "the first content shows no prompt (pad " .. tostring(pad) .. ")")
+                check(shownIn(n + 1, #frames) > 0, "the new content shows no prompt (pad " .. tostring(pad) .. ")")
+                check(shownIn(first, n) < before, "the earlier content stays shown (pad " .. tostring(pad) .. ")")
             end
         end)
         IF.Input.Pad = padWas

@@ -300,10 +300,10 @@ function IF.InputLegend(parent)
         return table.concat(out, "\1")
     end
 
-    local function Build(defs, key)
-        if built[key] then return built[key] end
+    local function Build(defs, id)
+        if built[id] then return built[id] end
         local prompts = {}
-        built[key] = prompts
+        built[id] = prompts
         for i, def in ipairs(defs) do
             local pair = type(def[1]) == "table"
             local ok, p
@@ -393,8 +393,8 @@ function IF.InputLegend(parent)
 
     local SKIP = { PADDUP = true, PADDDOWN = true, PADDLEFT = true, PADDRIGHT = true,
         PADRSTICK = true }
-    local function MouseList(defs, key)
-        if mouseBuilt[key] then return mouseBuilt[key] end
+    local function MouseList(defs, id)
+        if mouseBuilt[id] then return mouseBuilt[id] end
         local list = {}
         for _, def in ipairs(defs) do
             local key = def[1]
@@ -402,7 +402,7 @@ function IF.InputLegend(parent)
                 list[#list + 1] = MouseButton(def)
             end
         end
-        mouseBuilt[key] = list
+        mouseBuilt[id] = list
         return list
     end
 
