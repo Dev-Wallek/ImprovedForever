@@ -85,11 +85,18 @@ local function Arm()
     end)
 end
 
+-- OnBook(fn): fn(src, amount, item) is told of every booking
+local listeners = {}
+function L.OnBook(fn)
+    listeners[#listeners + 1] = fn
+end
+
 function L.Book(src, amount, item, qty, house)
     local db = Store()
     local c, now = Me(), time()
     db.pend[c] = (db.pend[c] or 0) + amount
     Arm()
+    for _, fn in ipairs(listeners) do pcall(fn, src, amount, item) end
     if L.DAILY[src] then
         local today = date(DAY, now)
         for i = #db.e, 1, -1 do

@@ -200,7 +200,7 @@ ItemRefTooltip = Frame("ItemRefTooltip")
 function CreateFrame(_, name, parent) return Frame(name, parent) end
 function CreateFont(name) return Frame(name) end
 function GetTime() return 1000 end
-function time() return os.time() end
+function time(t) return os.time(t) end
 date = os.date
 function GetServerTime() return os.time() end
 function InCombatLockdown() return false end
@@ -7324,6 +7324,210 @@ CHECKS[#CHECKS + 1] = { name = "panel: Move swaps only within a side", fn = func
         assert(Keys("right") == "gear,money", "gear earlier: " .. Keys("right"))
         P.Move("weaponskill", -1)
         assert(Keys("left") == "questxp,xp,weaponskill,leveltime", "weaponskill earlier: " .. Keys("left"))
+    end)
+end }
+
+-- (S-308: the Loot module's counting, driven through its event handler with the game's calls stubbed)
+local function LootRig(body)
+    local IF = rawget(_G, "ImprovedForever")
+    if not (IF and IF.Loot) then return end
+    local names = { "GetRealZoneText", "GetSubZoneText", "IsFishingLoot", "GetLootSourceInfo", "IsResting", "GetTime",
+        "MailFrame", "UnitIsDead" }
+    local was = {}
+    for i, n in ipairs(names) do was[i] = rawget(_G, n) end
+    local wasInfo, wasDb, wasChar, wasLedger = C_Item.GetItemInfo, IF.db.loot, IF.charDB.loot, IF.db.ledger
+    local wasAuction = Up(IF.ItemValue.UseAuction, "auction", 0)
+    local f = { now = 1000, items = {}, zone = "Westfall" }
+    function f.Link(id) return ("|cnIQ1:|Hitem:%d::::::::|h[Item %d]|h|r"):format(id, id) end
+    function f.Loot(id, ...) IF.Loot.Handle("CHAT_MSG_LOOT", "You receive loot: " .. f.Link(id), ...) end
+    function f.Day(ago) return date("%Y-%m-%d", time({ year = tonumber(date("%Y")), month = tonumber(date("%m")),
+        day = tonumber(date("%d")) - ago, hour = 12 })) end
+    local ok, e = pcall(function()
+        IF.db.loot, IF.charDB.loot, IF.db.ledger = nil, nil, nil
+        rawset(_G, "GetRealZoneText", function() return f.zone end)
+        rawset(_G, "GetSubZoneText", function() return "Sentinel Hill" end)
+        rawset(_G, "IsFishingLoot", function() return false end)
+        rawset(_G, "GetLootSourceInfo", function() return "Creature-0-1" end)
+        rawset(_G, "IsResting", function() return false end)
+        rawset(_G, "GetTime", function() return f.now end)
+        rawset(_G, "MailFrame", { IsShown = function() return false end })
+        C_Item.GetItemInfo = function(id)
+            local i = f.items[id] or { sell = 10, q = 1, bind = 0 }
+            return "Item", nil, i.q, nil, nil, nil, nil, nil, nil, nil, i.sell, nil, nil, i.bind
+        end
+        IF.ItemValue.UseAuction(nil)
+        body(f, IF, IF.Loot)
+    end)
+    for i, n in ipairs(names) do rawset(_G, n, was[i]) end
+    C_Item.GetItemInfo, IF.db.loot, IF.charDB.loot, IF.db.ledger = wasInfo, wasDb, wasChar, wasLedger
+    IF.ItemValue.UseAuction(wasAuction)
+    if not ok then error(e, 0) end
+end
+
+CHECKS[#CHECKS + 1] = { name = "loot: a kill, a herb, a fish and a chest land under their origin; rewards, mail and others' don't", fn = function()
+    LootRig(function(f, IF, Lo)
+        local H = Lo.Handle
+        -- a kill
+        H("LOOT_OPENED", false); f.Loot(1); H("LOOT_CLOSED")
+        -- a herb: the gathering cast just before; the chest's GUID would say "other"
+        f.now = 100
+        rawset(_G, "GetLootSourceInfo", function() return "GameObject-0-1" end)
+        H("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2366)
+        H("LOOT_OPENED", false); f.Loot(2); H("LOOT_CLOSED")
+        -- a fish, though a creature's GUID is given
+        f.now = 200
+        rawset(_G, "IsFishingLoot", function() return true end)
+        rawset(_G, "GetLootSourceInfo", function() return "Creature-0-1" end)
+        H("LOOT_OPENED", false); f.Loot(3); H("LOOT_CLOSED")
+        rawset(_G, "IsFishingLoot", function() return false end)
+        -- a chest
+        f.now = 300
+        rawset(_G, "GetLootSourceInfo", function() return "GameObject-0-1" end)
+        H("LOOT_OPENED", false); f.Loot(4); H("LOOT_CLOSED")
+        -- (a line long after the window closed: other)
+        f.now = 400
+        f.Loot(7)
+        -- a quest reward or purchase, and another's loot: not counted
+        H("CHAT_MSG_LOOT", "You receive item: " .. f.Link(5))
+        H("CHAT_MSG_LOOT", "Bob receives loot: " .. f.Link(5))
+        -- a letter's item, mail open
+        rawset(_G, "MailFrame", { IsShown = function() return true end })
+        f.Loot(6)
+        local function Ids(origin)
+            local out = {}
+            for _, it in ipairs(Lo.Items(7, origin, false, "Westfall", "Sentinel Hill")) do out[#out + 1] = it.id end
+            table.sort(out)
+            return table.concat(out, ",")
+        end
+        assert(Ids("m") == "1", "enemies: " .. Ids("m"))
+        assert(Ids("g") == "2", "gathering: " .. Ids("g"))
+        assert(Ids("f") == "3", "fishing: " .. Ids("f"))
+        assert(Ids("o") == "4,7", "other: " .. Ids("o"))
+        assert(Ids("all") == "1,2,3,4,7", "all: " .. Ids("all"))
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot: time in a rest area doesn't count; gold per hour of a place is its worth over its time", fn = function()
+    LootRig(function(f, IF, Lo)
+        f.items[1] = { sell = 100, q = 1, bind = 0 }
+        Lo.Handle("LOOT_OPENED", false); f.Loot(1); Lo.Handle("LOOT_CLOSED")
+        for _ = 1, 6 do Lo.Tick() end
+        rawset(_G, "IsResting", function() return true end)
+        for _ = 1, 6 do Lo.Tick() end
+        local d = Lo.Data(7, "all", false)
+        local p = d.places[1]
+        assert(p.s == 60 and Lo.Run().s == 60, "seconds: " .. p.s)
+        assert(p.value == 100 and p.rate == math.floor(100 * 3600 / 60) and d.rate == p.rate, "rate: " .. tostring(p.rate))
+        assert(Lo.PerHour(100, 59) == nil, "under a minute has no rate")
+        -- (the places in order of their rate, one without a rate last)
+        f.zone = "Elwynn"
+        f.items[2] = { sell = 5, q = 1, bind = 0 }
+        Lo.Handle("LOOT_OPENED", false); f.Loot(2); Lo.Handle("LOOT_CLOSED")
+        rawset(_G, "IsResting", function() return false end)
+        for _ = 1, 6 do Lo.Tick() end
+        d = Lo.Data(7, "all", false)
+        assert(d.places[1].zone == "Westfall" and d.places[2].zone == "Elwynn", "order of places")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot: the auction price after the cut counts when higher, the vendor's pay as rough without; a past day stays", fn = function()
+    LootRig(function(f, IF, Lo)
+        local price
+        IF.ItemValue.UseAuction({ price = function(id) return price end, counts = function() return false end,
+            share = function() return 0 end, minGain = function() return 0 end })
+        local function Value(now)
+            local items = Lo.Items(7, "all", false, "Westfall", "Sentinel Hill", now)
+            return items[1] and items[1].value, items[1] and items[1].rough
+        end
+        price = 50.7
+        Lo.Handle("LOOT_OPENED", false); f.Loot(1); Lo.Handle("LOOT_CLOSED")
+        local v, rough = Value()
+        assert(v == 50 and rough == false, "auction price: " .. tostring(v))
+        -- (settled today: a new price doesn't move it)
+        price = 99
+        assert(Value() == 50, "kept once settled")
+        -- (an auction price lower than the vendor's: the vendor's)
+        f.items[2] = { sell = 80, q = 1, bind = 0 }
+        price = 20
+        Lo.Handle("LOOT_OPENED", false); f.Loot(2); Lo.Handle("LOOT_CLOSED")
+        local ids = Lo.Items(7, "all", false, "Westfall", "Sentinel Hill")
+        local two
+        for _, it in ipairs(ids) do if it.id == 2 then two = it end end
+        assert(two.value == 80 and two.rough == false, "vendor's pay when higher")
+        -- (no auction price: the vendor's, rough, until the day is over)
+        price = nil
+        f.items[3] = { sell = 10, q = 1, bind = 0 }
+        Lo.Handle("LOOT_OPENED", false); f.Loot(3); Lo.Handle("LOOT_CLOSED")
+        local three
+        for _, it in ipairs(Lo.Items(7, "all", false, "Westfall", "Sentinel Hill")) do if it.id == 3 then three = it end end
+        assert(three.value == 10 and three.rough == true, "vendor's pay, rough")
+        local later = time() + 2 * 86400
+        local function Three()
+            for _, it in ipairs(Lo.Items(7, "all", false, "Westfall", "Sentinel Hill", later)) do
+                if it.id == 3 then return it end
+            end
+        end
+        assert(Three().value == 10, "day over: kept")
+        price = 80
+        assert(Three().value == 10 and Three().rough == true, "a past day stays: " .. Three().value)
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot: a reload keeps the run, a new day at login starts it again, Restart clears it", fn = function()
+    LootRig(function(f, IF, Lo)
+        Lo.Handle("LOOT_OPENED", false); f.Loot(1); Lo.Handle("LOOT_CLOSED")
+        Lo.Tick()
+        local run = IF.charDB.loot.run
+        run.day = "2000-01-01"
+        Lo.Handle("PLAYER_ENTERING_WORLD", false, true)
+        assert(IF.charDB.loot.run == run and run.s == 10, "a reload keeps the run")
+        Lo.Handle("PLAYER_ENTERING_WORLD", true, false)
+        assert(IF.charDB.loot.run ~= run and IF.charDB.loot.run.day == f.Day(0) and IF.charDB.loot.run.s == 0, "a new day")
+        run = IF.charDB.loot.run
+        Lo.Handle("PLAYER_ENTERING_WORLD", true, false)
+        assert(IF.charDB.loot.run == run, "a second login the same day keeps it")
+        Lo.Handle("LOOT_OPENED", false); f.Loot(1); Lo.Handle("LOOT_CLOSED")
+        Lo.Tick()
+        Lo.Restart()
+        run = Lo.Run()
+        assert(run.s == 0 and run.value == 0 and run.coin == 0, "Restart: " .. run.value)
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot: days older than 90 are deleted, the 90th stays", fn = function()
+    LootRig(function(f, IF, Lo)
+        local day = function() return { u = {}, c = {} } end
+        IF.db.loot = { v = 1, r = { Realm = { [f.Day(89)] = day(), [f.Day(90)] = day(), [f.Day(91)] = day() },
+            Other = { [f.Day(120)] = day() } } }
+        Lo.Prune()
+        local r = IF.db.loot.r
+        assert(r.Realm[f.Day(89)] and r.Realm[f.Day(90)], "89 and 90 days stay")
+        assert(not r.Realm[f.Day(91)] and not r.Other[f.Day(120)], "older are gone")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot: all characters sum those of this realm only", fn = function()
+    LootRig(function(f, IF, Lo)
+        Lo.Handle("LOOT_OPENED", false); f.Loot(1); Lo.Handle("LOOT_CLOSED")
+        local today = f.Day(0)
+        local other = function() return { Westfall = { ["Sentinel Hill"] = { s = 60, c = 5, m = { [1] = 2 } } } } end
+        IF.db.loot.r.Realm[today].c.Bob = other()
+        IF.db.loot.r.Elsewhere = { [today] = { u = {}, c = { Carl = other() } } }
+        -- (Player: 10; Bob: 2 x 10 and 5 copper)
+        assert(Lo.Data(7, "all", false).value == 10, "this character")
+        local d = Lo.Data(7, "all", true)
+        assert(d.value == 10 + 20 + 5 and d.coin == 5 and d.s == 60, "this realm: " .. d.value)
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "loot: coins booked in the ledger count, other sources don't", fn = function()
+    LootRig(function(f, IF, Lo)
+        IF.Ledger.Book("coin", 120, 1)
+        IF.Ledger.Book("quest", 500)
+        IF.Ledger.Book("coin", -30, 1)
+        local d = Lo.Data(7, "all", false)
+        assert(d.coin == 120 and d.value == 120 and Lo.Run().coin == 120, "coins: " .. d.coin)
+        assert(Lo.Data(7, "m", false).value == 0, "not in an origin's worth")
     end)
 end }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Loot 0.1.0
+
+- New module: what your looting is worth: by place, source and hour, for this or all of your characters.
+
 ## Diary 0.1.0
 
 - New module: your days as a timeline: levels, quests, places, deaths and rare loot.

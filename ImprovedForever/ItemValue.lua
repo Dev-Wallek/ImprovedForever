@@ -93,6 +93,20 @@ local function AuctionNet(itemID, count, forced)
     return unit and math.floor(unit * count) or nil
 end
 
+-- What one of an item is worth, as vendor, best, final: the vendor's pay, the better of it and
+-- the usual auction price after the cut, and whether that is settled (false: no auction price
+-- known for an item that could be sold there). nil while the item's data isn't in.
+function IV.Worth(itemID)
+    local name, _, quality, _, _, _, _, _, _, _, sellPrice, _, _, bindType = ItemInfo(itemID)
+    if not name then return nil end
+    local vendor = sellPrice or 0
+    -- (grey, bound on pickup, quest items: not sold at the auction house)
+    if quality == 0 or bindType == 1 or bindType == 4 then return vendor, vendor, true end
+    local unit = auction and auction.price(itemID)
+    if not unit then return vendor, vendor, false end
+    return vendor, math.max(vendor, math.floor(unit)), true
+end
+
 ---------------------------------------------------------------------------
 -- The player's marks: by item id, the character's own
 ---------------------------------------------------------------------------

@@ -14,6 +14,14 @@ local _, IF = ...
 local GD = {}
 IF.GameData = GD
 
+-- Gathering casts (Herb Gathering, Mining, Skinning, every rank): their spell IDs, and the
+-- profession's skill line
+GD.GATHER_SPELLS = {
+    [2366] = 182, [2368] = 182, [3570] = 182, [11993] = 182,    -- Herb Gathering
+    [2575] = 186, [2576] = 186, [3564] = 186, [10248] = 186,    -- Mining
+    [8613] = 393, [8617] = 393, [8618] = 393, [10768] = 393,    -- Skinning
+}
+
 ---------------------------------------------------------------------------
 -- QuestieDB (LibQuestieDB) when installed (its data the newest), else our
 -- copy of it, read through the same Get / GetAll; looked for once needed
