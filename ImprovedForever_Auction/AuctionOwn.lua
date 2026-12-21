@@ -32,24 +32,26 @@ function A.Sales(days)
     local function New(itemID)
         return { itemID = itemID, sold = 0, copper = 0, expired = 0, cancelled = 0, deposit = 0, bought = 0, spent = 0 }
     end
-    local total = New()
+    -- (bookings with no item known (a letter or a buy matched to no auction): in the sums and days, not the list)
+    local total, loose = New(), New()
     for _, e in ipairs(Bookings(days and (Today() - days + 1) * DAY or 0)) do
-        local it = e.item and (byItem[e.item] or New(e.item))
-        if it then
+        local it = loose
+        if e.item then
+            it = byItem[e.item] or New(e.item)
             if not byItem[e.item] then byItem[e.item], items[#items + 1] = it, it end
-            local qty = e.qty or 0
-            if e.src == "ahsale" then
-                it.sold, it.copper = it.sold + qty, it.copper + e.amount
-                byDay[DayOf(e)] = (byDay[DayOf(e)] or 0) + e.amount
-            elseif e.src == "ahexpired" then it.expired = it.expired + qty
-            elseif e.src == "ahcancel" then it.cancelled = it.cancelled + qty
-            elseif e.src == "ahbuy" then
-                it.bought, it.spent = it.bought + qty, it.spent - e.amount
-                spentByDay[DayOf(e)] = (spentByDay[DayOf(e)] or 0) - e.amount
-            else
-                -- (deposits paid, and back with a sale: what is left is lost, unless the auction is still up)
-                it.deposit = it.deposit - e.amount
-            end
+        end
+        local qty = e.qty or 0
+        if e.src == "ahsale" then
+            it.sold, it.copper = it.sold + qty, it.copper + e.amount
+            byDay[DayOf(e)] = (byDay[DayOf(e)] or 0) + e.amount
+        elseif e.src == "ahexpired" then it.expired = it.expired + qty
+        elseif e.src == "ahcancel" then it.cancelled = it.cancelled + qty
+        elseif e.src == "ahbuy" then
+            it.bought, it.spent = it.bought + qty, it.spent - e.amount
+            spentByDay[DayOf(e)] = (spentByDay[DayOf(e)] or 0) - e.amount
+        else
+            -- (deposits paid, and back with a sale: what is left is lost, unless the auction is still up)
+            it.deposit = it.deposit - e.amount
         end
     end
     local up = {}
@@ -66,6 +68,9 @@ function A.Sales(days)
                 total[key] = total[key] + it[key]
             end
         end
+    end
+    for _, key in ipairs({ "sold", "copper", "expired", "cancelled", "bought", "spent" }) do
+        total[key] = total[key] + loose[key]
     end
     return items, total, byDay, spentByDay
 end

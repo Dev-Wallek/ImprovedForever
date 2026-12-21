@@ -2340,6 +2340,8 @@ local CHECKS = {
             Book(today - 30, "Anna", "ahsale", 999, 2, 9, "H")
             -- (offline: a letter's sale with no owned list at all)
             Book(today - 20, "Anna", "ahsale", 90, 7, 3, "A")
+            -- (a buy whose item the game did not say: in the sums and the day, in no item's row)
+            Book(today - 10, "Anna", "ahbuy", -25, nil, nil, "A")
             now = today
             -- (one auction of item 2 still up: 4 units, a deposit of 12)
             L.Auctions()[1] = "1;A;2;4;100;12;" .. (today + 1000)
@@ -2376,7 +2378,7 @@ local CHECKS = {
                     and total.bought == Of("ahbuy", "qty") and total.spent == -Of("ahbuy", "amount"),
                     "My trades against the ledger over " .. tostring(span) .. " days: " .. total.sold .. " sold, "
                     .. total.copper .. " copper, " .. total.bought .. " bought")
-                assert(byDay[dT] == 490 and spentByDay[dT] == 80, "the day's copper: " .. tostring(byDay[dT]) .. " / "
+                assert(byDay[dT] == 490 and spentByDay[dT] == 105, "the day's copper: " .. tostring(byDay[dT]) .. " / "
                     .. tostring(spentByDay[dT]) .. " over " .. tostring(span))
                 local two
                 for _, e in ipairs(items) do if e.itemID == 2 then two = e end end
