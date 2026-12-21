@@ -10,7 +10,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Bei mir, als Nächstes
 
-- Wichtig: Nur der letzte niedrigste Preis, Plan `lowest-price.md` (S-333 bis S-340).
+- Nur der letzte niedrigste Preis (`lowest-price.md`) gebaut; im Spiel prüfen: Tests 298, 172, 160, 187, 224, 228, 229, 270, 281.
 - Bug (21.12. gemeldet, hoch): im Immersion-Modus liest Spoken die Quest erst nach dem Dialog statt währenddessen; Verdacht: Spoken_Quests' 10-Hz-Watcher greift nicht mehr, die Seite wird erst beim Annehmen aus ihrem Schnappschuss gelesen. Nur bei Quests, Gespräche werden während des Dialogs gelesen (Nutzer, 21.12.): Gespräche liest Spoken direkt aus dem Ereignis, Quests über den Watcher. Nach Test 297 Ursache beheben.
 - Auktionshaus: S-332 Tests im Spiel für S-306 eintragen; S-307 wartet auf `collector.md` S-254 (`auction-rebuild.md`).
 - Flugkarte: S-315 „?“ an der echten Stelle, nach Test 296 (`flight.md`).
