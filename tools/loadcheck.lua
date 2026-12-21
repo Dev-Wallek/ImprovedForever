@@ -7719,7 +7719,9 @@ local function LootWindowRig(body)
     LootRig(function(f, IF, Lo)
         if not Lo.Window then return end
         local V = Lo.Window
-        local M = Lo.Money
+        local M = function(c, rough)
+            return c == 0 and "|cff9d917a-|r" or ((rough and "~" or "") .. IF.ItemValue.Money(c))
+        end
         local function Place(zone, items, s, c)
             local day = IF.db.loot.r[GetRealmName()][f.Day(0)] or { u = {}, c = {} }
             IF.db.loot.r[GetRealmName()][f.Day(0)] = day

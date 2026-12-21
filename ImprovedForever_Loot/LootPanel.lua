@@ -4,7 +4,10 @@ local IF = ImprovedForever
 if not IF.Panel then return end
 local Lo = IF.Loot
 
-local Money = Lo.Money
+-- Coins even for 0, unlike the window's dim "-"
+local function Money(copper, rough)
+    return (rough and "~" or "") .. IF.ItemValue.Money(copper)
+end
 
 local function Update() IF.Panel.Update("loot") end
 
