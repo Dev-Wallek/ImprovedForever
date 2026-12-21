@@ -136,14 +136,14 @@ local ITEMS = {
 ITEMS[#ITEMS + 1] = Item({
     key = "tooltip", group = "use", label = "Tooltips",
     tip = "Item tooltips show its auction prices; for a bag stack, the whole stack's, a single one's in brackets."
-        .. " Usually: its \"now\" over the chart's number of days with a price, the middle one, in each auction house (Alliance, Horde,"
-        .. " Neutral), the one open or open last first; days old after it. Lately: how its price moved and how many"
+        .. " Lowest: its lowest price last seen in each auction house (Alliance, Horde, Neutral), the one open or open last"
+        .. " first, with when: minutes under an hour, else date and time. Lately: how its price moved and how many"
         .. " sell a day there over how many hours the scans watched (from two full scans at most 8 hours apart: an auction gone before it could run out"
         .. " counts as bought, so cancels count too). None listed: no one offered it at the last look.",
 }, OnOff(function() return S().tooltip end, function(on) S().tooltip = on end, "Tooltips"))
 ITEMS[#ITEMS + 1] = Item({
     key = "tooltipDetails", group = "use", label = "Tooltip details",
-    tip = "Also each house's lowest price and how many sell a day there and over how many hours the scans watched, and your own auctions of the item"
+    tip = "Also how many sell a day in each house and over how many hours the scans watched, and your own auctions of the item"
         .. " in the house: how many sold, expired, cancelled. In the auction window R3 switches: no tooltip, short, details (with the"
         .. " mouse: the button at the bottom); in the bag window X.",
 }, OnOff(function() return S().tooltipDetails end, function(on) S().tooltipDetails = on end, "Tooltip details"))
