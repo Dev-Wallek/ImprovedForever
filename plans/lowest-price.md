@@ -33,6 +33,7 @@ Ein Schnäppchen ist ein Angebot mindestens 30 % unter dem nächstbilligeren des
 - [ ] Check: 30 % unter dem nächsten Angebot ist ein Schnäppchen, 29 % nicht
 - [ ] Check: ein Item mit nur einem Angebot ist kein Schnäppchen
 
+Question: schon in S-335 gebaut (297fb3b: Auction.lua Against/Bargain gegen das nächstteurere Angebot; Checks in tools/loadcheck.lua 30 %/29 %, ein Angebot allein). Als erledigt markieren?
 Depends on: S-335
 
 ### S-337 Auktionshaus-Fenster ohne „usual“ und „now“
@@ -52,6 +53,7 @@ Depends on: S-334, S-335
 `A.TrendText` rechnet nach S-333 mit den Tageswerten des niedrigsten Preises.
 - [ ] Check: steigende, fallende und gleiche Tageswerte des niedrigsten Preises geben „rising“, „falling“, „steady“
 
+Question: schon in S-335 gebaut (297fb3b: A.TrendText nutzt days[i].lowest; Check in tools/loadcheck.lua rising/falling/steady). Als erledigt markieren?
 Depends on: S-333, S-335
 
 ### S-340 Tests im Spiel eintragen
