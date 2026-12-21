@@ -2,11 +2,11 @@
 -- TaskCraft.lua) turned into what is still to buy: each reagent times
 -- the crafts left, less what the bags hold, from a vendor (an item seen at
 -- one, or a well-known one: thread, vials, flux...) or the auction house.
--- Kept per character (ImprovedForeverCharDB.tasks). Shown in the profession
--- window's task window (ProfessionTasks.lua). A craft of
--- the recipe counts down its task; done, it stays until removed. The auction house's
--- Tasks tab (AuctionTasksClassic.lua) and the vendor's (VendorTasks.lua) buy what
--- is missing.
+-- Kept per character (ImprovedForeverCharDB.tasks).
+-- Shown in the profession window's task window (ProfessionTasks.lua).
+-- A craft of the recipe counts down its task; done, it stays until removed.
+-- The auction house's Tasks tab (AuctionTasksClassic.lua) and the vendor's
+-- (VendorTasks.lua) buy what is missing.
 local IF = ImprovedForever
 
 local TK = {}

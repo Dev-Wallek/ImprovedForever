@@ -1,7 +1,7 @@
 -- Improved Forever: Auction. The auction house's prices kept over time
 -- (Auction.lua), our own auction window over the game's (AuctionBuyClassic.lua:
 -- Buy, Sell, Auctions, Tasks) and the tasks: what to buy, craft or sell
--- (Tasks.lua), tracked in the objective tracker, added from the profession
+-- (Tasks.lua), shown beside the profession window (ProfessionTasks.lua), added from the profession
 -- window (TaskCraft.lua), done at vendors (VendorTasks.lua) and the auction
 -- house (AuctionTasksClassic.lua). Set up in its tab (AuctionEditor.lua).
 local IF = ImprovedForever
@@ -13,8 +13,8 @@ IF.AddCommand("scan", function() IF.Auction.Scan() end, ": scan the auction hous
 -- /if upgrade: why the Buy tab's picked item is an upgrade or not
 IF.AddCommand("upgrade", function() IF.AuctionBuy.Explain() end, ": why the picked item is an upgrade")
 
--- /if tasks: the tasks, their recipes' tracking, the tracker's Professions section
-IF.AddCommand("tasks", function() IF.Tasks.Report() end, ": the tasks and their tracking")
+-- /if tasks: each task and what it still needs
+IF.AddCommand("tasks", function() IF.Tasks.Report() end, ": the tasks and what they still need")
 -- /if addprobe: why the profession window's "Add Task" shows or not
 IF.AddCommand("addprobe", function()
     -- (again 3 s and 6 s later: back on the recipe list by then, the chat

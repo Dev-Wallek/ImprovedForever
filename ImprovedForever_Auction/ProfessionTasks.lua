@@ -34,6 +34,13 @@ local function Api(name)
     if ok then return value end
 end
 
+local function AutoHide()
+    if not win:IsShown() then return end
+    auto = true
+    win:Hide()
+    auto = false
+end
+
 local function ProfessionID()
     local info = Api("GetBaseProfessionInfo")
     return info and info.professionID
@@ -103,8 +110,8 @@ end
 local function Render()
     if not win:IsShown() then return end
     list:Refresh()
-    local ok, info = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
-    win:SetTitle(((ok and info and info.professionName) or "Profession") .. " tasks")
+    local info = Api("GetBaseProfessionInfo")
+    win:SetTitle(((info and info.professionName) or "Profession") .. " tasks")
     -- (the box from its rows: 30 above, 4 + the rows' own 8 below; the window 30 and 14 around it)
     local box = 30 + math.min(#list.lines, ROWS) * ROW_H + 4
     list.frame:SetHeight(box)
@@ -136,10 +143,8 @@ function PT.Update()
     end
     if want and not win:IsShown() then
         win:Show()
-    elseif not want and win:IsShown() then
-        auto = true
-        win:Hide()
-        auto = false
+    elseif not want then
+        AutoHide()
     end
     Render()
 end
@@ -256,15 +261,9 @@ events:SetScript("OnEvent", function(_, event, addon)
         if win:IsShown() or IF.Recipes.WindowUp() then PT.Update() end
     elseif event == "TRADE_SKILL_CLOSE" then
         dismissed = false
-        if win:IsShown() then
-            auto = true
-            win:Hide()
-            auto = false
-        end
-    elseif win:IsShown() then
-        auto = true
-        win:Hide()
-        auto = false
+        AutoHide()
+    else
+        AutoHide()
     end
 end)
 PT.Hook()
