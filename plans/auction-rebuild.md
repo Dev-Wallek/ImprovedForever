@@ -86,7 +86,7 @@ Kind: spike
 
 ### S-297 Ausrüstung: Versionen eines Items getrennt
 Nur Items mit mehreren Versionen werden nach itemID:Suffix(:Stufe) getrennt, je nach Ergebnis von S-285; Speicherbedarf vorher messen.
-- [ ] Check: zwei Versionen eines Items mit verschiedenen Preisen ergeben je ein eigenes „now“, „üblich“ und „now von heute“
+- [ ] Check: zwei Versionen eines Items mit verschiedenen Preisen ergeben je einen eigenen niedrigsten Preis
 - [ ] Speicherbedarf bei einem vollen Haus steht hier
 - [ ] Die Preisstufen (`A.OfferSteps`, Balken in Kaufen und Verkaufen) je Version getrennt
 - [ ] `A.Sold` und `A.SaleText` zählen Verkäufe je Version wie `A.Listed`; dann zeigt das Tempo auch bei Ausrüstung wieder die Zeit („yours in“, „one at the lowest price“), die S-273 dort bis dahin weglässt

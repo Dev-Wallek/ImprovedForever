@@ -142,3 +142,4 @@
 | ImprovedForever/plans/tasks.md | S-328 | Tests im Spiel eintragen | ✅ | 2026-12-21 |
 | ImprovedForever/plans/auction-rebuild.md | S-306 | Eigene Auktionen aus dem Geldbuch | ✅ | 2026-12-21 |
 | ImprovedForever/plans/damage-taken-healing.md | S-318 | Erhaltenen Schaden je Kampf speichern | ✅ | 2026-12-21 |
+| ImprovedForever/plans/lowest-price.md | S-333 | Trend: woraus? | ✅ | 2026-12-21 |

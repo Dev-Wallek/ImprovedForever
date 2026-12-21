@@ -2,6 +2,10 @@
 
 Schritte, die hier fehlen, kommen danach. `controller-addons.md` ruht ohne Priorität.
 
+Nur der letzte niedrigste Preis (`lowest-price.md`)
+
+- S-333 to S-340
+
 Debug-Auslesen (`debug-live.md`)
 
 - S-190

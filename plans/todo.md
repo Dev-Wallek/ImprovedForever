@@ -10,7 +10,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Bei mir, als Nächstes
 
-- Wichtig (21.12., Nutzer): „usual“ fällt überall weg; überall nur noch der letzte niedrigste Preis, in Tooltips und außerhalb des Auktionshauses mit Datum und Uhrzeit, wenn er älter als eine Stunde ist. Betroffen: `A.MarketPrice`/`A.Price`/`A.UnitNet` (Tooltip, Verkaufen „Usual“, Schnäppchen, Merkliste, Graph, My trades „vs usual“, Wiki, Berufskarte, Tasks, Junk-Urteil), Einstellungstexte. Offene Fragen an den Nutzer (Schnäppchen, „now“, Trend), dann Plan.
+- Wichtig: Nur der letzte niedrigste Preis, Plan `lowest-price.md` (S-333 bis S-340).
 - Bug (21.12. gemeldet, hoch): im Immersion-Modus liest Spoken die Quest erst nach dem Dialog statt währenddessen; Verdacht: Spoken_Quests' 10-Hz-Watcher greift nicht mehr, die Seite wird erst beim Annehmen aus ihrem Schnappschuss gelesen. Nur bei Quests, Gespräche werden während des Dialogs gelesen (Nutzer, 21.12.): Gespräche liest Spoken direkt aus dem Ereignis, Quests über den Watcher. Nach Test 297 Ursache beheben.
 - Auktionshaus: S-332 Tests im Spiel für S-306 eintragen; S-307 wartet auf `collector.md` S-254 (`auction-rebuild.md`).
 - Flugkarte: S-315 „?“ an der echten Stelle, nach Test 296 (`flight.md`).
