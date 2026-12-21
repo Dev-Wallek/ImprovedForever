@@ -108,9 +108,6 @@ PT.Render = Render
 function PT.Update()
     -- (before login the character's tasks are not loaded yet)
     if not IF.charDB then return end
-    -- Same guard as Forever's ProfessionsMixin:OnEvent: the recipe list is mid-rebuild,
-    -- so keep the current state.
-    if C_TradeSkillUI.IsDataSourceChanging() then return end
     local want = IF.Recipes.WindowUp() and not dismissed and not IF.InCombat()
     if want then
         ReadIds()
@@ -231,6 +228,8 @@ events:SetScript("OnEvent", function(_, event, addon)
     if event == "ADDON_LOADED" then
         if addon == "Blizzard_Professions" then PT.Hook() end
     elseif event == "TRADE_SKILL_LIST_UPDATE" then
+        -- Same guard as Forever's ProfessionsMixin:OnEvent: the recipe list is mid-rebuild.
+        if C_TradeSkillUI.IsDataSourceChanging() then return end
         if win:IsShown() or IF.Recipes.WindowUp() then PT.Update() end
     elseif win:IsShown() then
         auto = true
