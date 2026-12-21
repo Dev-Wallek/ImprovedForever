@@ -18,6 +18,7 @@ Varianten im Artefakt nach dem Befund von S-316, gleich gebaut wie das Fenster S
 - [ ] Check: die Wahl steht als `Decided:` in S-321 bis S-324
 
 Wunsch (21.12., Nutzer): Gemacht, Erhalten und Heilung lassen sich gruppieren je Gegner, je Spielzeit und je Stufe, die wir hatten; die Varianten zeigen das mit.
+Decided (21.12., Nutzer): Spielzeit als Tage und Wochen (aus der Kampfzeit, keine Sitzungen); je Gegner nach Name, der Gegnertyp (normal, Elite, Boss) als Filter. Gruppen je Gegner und Zeit gibt es nur für die ungefalteten Kämpfe (30 Tage), solange die Verdichtung Name und Zeit nicht behält.
 Mitentscheiden (21.12.): wie Kämpfe ohne eigenen Schaden unter „Gemacht“ erscheinen (zeigen, ausblenden oder nur unter „Erhalten“); seit S-318 stehen sie in der Kampfliste als Zeile mit 0 und „No damage dealt.“.
 
 Kind: decision
