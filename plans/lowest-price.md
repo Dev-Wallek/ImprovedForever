@@ -39,10 +39,10 @@ Depends on: S-335
 ### S-337 Auktionshaus-Fenster ohne „usual“ und „now“
 Verkaufen bietet nur Undercut, Match und Own price; Detail und Graph zeigen nur die Linie des niedrigsten Preises; die Merkliste den niedrigsten Preis; My trades ohne Spalte und Summe „vs usual“; die Texte in den Einstellungen passen dazu. Dazu die Warnung beim Verkaufen in `A.Suggest` („Lowest is N% under its usual price“: fällt weg) und eine gespeicherte Einstellung `pricing = "market"` (wird zu „undercut“), sowie `Deal()` im Kaufen-Tab („against its usual price“).
 - [x] Check (`tools/loadcheck.lua`): eine gespeicherte Einstellung `pricing = "market"` wird zu „undercut“
-- [ ] Kein Text im Auktionsmodul nennt „usual“ oder „now“ als Preis
+- [x] Kein Text im Auktionsmodul nennt „usual“ oder „now“ als Preis
 - [ ] Ränder und Abstände der geänderten Zeilen geprüft (keine Lücke, keine Überlappung)
 
-Decided (21.12., Nutzer): ohne Varianten im Artefakt, da nur entfernt wird; was bleibt, rückt zusammen oder wird breiter, der Nutzer prüft im Spiel.
+Decided (21.12., Nutzer): ohne Varianten im Artefakt, da nur entfernt wird; was bleibt, rückt zusammen oder wird breiter, der Nutzer prüft im Spiel (der Kasten „Ränder und Abstände“ bleibt für diese Prüfung offen; S-340 nimmt ihn auf).
 Depends on: S-335, S-336
 
 ### S-338 Preis im Tooltip, Wiki, Berufskarte und Tasks

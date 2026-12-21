@@ -108,7 +108,7 @@ function AC.New(parent, label)
         Color(d, c)
     end
 
-    -- (a narrow chart, beside the offers: no key, a short "now" label)
+    -- (a narrow chart, beside the offers: no key, a short days label)
     function chart:SetNarrow(on) narrow = on or nil end
 
     function chart:Draw(S)
