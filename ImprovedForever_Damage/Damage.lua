@@ -4,10 +4,13 @@
 -- combat, so each is read once it is over. One meter session = one fight.
 -- Kept per character in IF.charDB.damage = { f = { fight, ... }, s = { ... } }:
 --   a fight is one string (a table per fight would cost far more space):
---     "time;level;seconds;creatureID;name;class;damage;spell=amount,spell=amount"
+--     "time;level;seconds;creatureID;name;class;damage;spell=amount,spell=amount;taken"
 --   the enemy that took most damage gives creatureID, name and class (its
 --   classification); each is empty where the game hides it. A spell is its
---   id, a pet's "id:name" (";", "," and "=" stripped from names).
+--   id, a pet's "id:name" (";", ",", "=" and "@" stripped from names).
+--   taken is the damage the player took, "spell@attacker=amount,..." (a
+--   companion's spell "id:name"); empty when none or hidden. Older fights
+--   have no taken field.
 --   Fights older than 30 days are folded (Compact) into
 --   s["level;class"] = { s (seconds), d (damage), n (fights), i = { [spell] =
 --   damage }, b (the best fight's string, by damage a second) }.
@@ -36,20 +39,23 @@ end
 ---------------------------------------------------------------------------
 local function Plain(v)
     if v == nil or Secret(v) then return "" end
-    return (tostring(v):gsub("[;,=]", ""))
+    return (tostring(v):gsub("[;,=@]", ""))
 end
 
 local function Line(f)
-    local spells = {}
+    local spells, taken = {}, {}
     for key, amount in pairs(f.i) do spells[#spells + 1] = key .. "=" .. amount end
+    for attacker, list in pairs(f.t) do
+        for key, amount in pairs(list) do taken[#taken + 1] = key .. "@" .. attacker .. "=" .. amount end
+    end
     return table.concat({ f.time, f.level, f.s, f.id or "", f.name or "", f.class or "", f.d,
-        table.concat(spells, ",") }, ";")
+        table.concat(spells, ","), table.concat(taken, ",") }, ";")
 end
 
 function D.Parse(line)
     local p, from = {}, 1
     while true do
-        local at = #p < 7 and line:find(";", from, true)
+        local at = #p < 8 and line:find(";", from, true)
         if not at then
             p[#p + 1] = line:sub(from)
             break
@@ -58,14 +64,21 @@ function D.Parse(line)
         from = at + 1
     end
     local f = { time = tonumber(p[1]), level = tonumber(p[2]), s = tonumber(p[3]), id = tonumber(p[4]),
-        name = p[5], class = p[6], d = tonumber(p[7]), i = {}, line = line }
+        name = p[5], class = p[6], d = tonumber(p[7]), i = {}, t = {}, dt = 0, line = line }
     for key, amount in p[8]:gmatch("([^,=]+)=([%d%.]+)") do f.i[key] = tonumber(amount) end
+    -- (f.t[attacker][spell] = amount, f.dt their sum)
+    for key, attacker, amount in (p[9] or ""):gmatch("([^,=@]+)@([^,=]*)=([%d%.]+)") do
+        f.t[attacker] = f.t[attacker] or {}
+        f.t[attacker][key] = tonumber(amount)
+        f.dt = f.dt + tonumber(amount)
+    end
     return f
 end
 
--- Damage a second, nil when fought too briefly
+-- Damage a second, nil when fought too briefly or nothing dealt (a fight that
+-- only took damage)
 function D.Rate(f)
-    if f.s < RATE_FROM then return nil end
+    if f.s < RATE_FROM or f.d == 0 then return nil end
     return f.d / f.s
 end
 
@@ -117,7 +130,10 @@ function D.Journey()
         t.s, t.d = t.s + s, t.d + d
         total[level] = t
     end
-    for _, f in ipairs(D.Fights()) do Add(f.level, f.s, f.d) end
+    -- (a fight that only took damage says nothing about the damage dealt)
+    for _, f in ipairs(D.Fights()) do
+        if f.d > 0 then Add(f.level, f.s, f.d) end
+    end
     for key, sum in pairs(Store().s) do Add(tonumber(key:match("^(%d+);")), sum.s, sum.d) end
     local out = {}
     for level, t in pairs(total) do
@@ -148,6 +164,8 @@ end
 -- Folding the old fights
 ---------------------------------------------------------------------------
 local function Fold(sums, f)
+    -- (the damage taken is not folded yet)
+    if f.d == 0 then return end
     local key = f.level .. ";" .. f.class
     local sum = sums[key]
     if not sum then
@@ -180,11 +198,33 @@ end
 -- false: not to be counted (from before this login)
 local counted = {}
 
+-- The damage the player took in a session { [attacker] = { [spell] = amount } }
+-- and its sum; nothing where any of it is hidden
+local function Taken(id)
+    local source = C_DamageMeter.GetCombatSessionSourceFromID(id, Enum.DamageMeterType.DamageTaken, UnitGUID("player"))
+    local taken, sum = {}, 0
+    for _, spell in ipairs(source and source.combatSpells or {}) do
+        local spellID, pet = spell.spellID, spell.creatureName
+        if Secret(spellID) or Secret(pet) then return {}, 0 end
+        local key = pet ~= "" and (spellID .. ":" .. Plain(pet)) or spellID
+        for _, hit in ipairs(spell.combatSpellDetails or {}) do
+            local attacker, amount = hit.unitName, hit.amount
+            if Secret(attacker) or Secret(amount) then return {}, 0 end
+            attacker = Plain(attacker)
+            taken[attacker] = taken[attacker] or {}
+            taken[attacker][key] = (taken[attacker][key] or 0) + amount
+            sum = sum + amount
+        end
+    end
+    return taken, sum
+end
+
 -- The player's part in a fight `s` seconds long, nil where it is hidden, and
 -- the enemy that took most damage
 local function Fight(id, s)
     local source = C_DamageMeter.GetCombatSessionSourceFromID(id, Enum.DamageMeterType.DamageDone, UnitGUID("player"))
     local fight = { s = s, d = 0, i = {} }
+    fight.t, fight.dt = Taken(id)
     for _, spell in ipairs(source.combatSpells) do
         local spellID, amount, pet = spell.spellID, spell.totalAmount, spell.creatureName
         if Secret(spellID) or Secret(amount) or Secret(pet) then return nil end
@@ -237,7 +277,7 @@ function D.Read()
         if before ~= false and s and not Secret(s) and s > (before and before.s or 0) then
             local fight = Fight(id, s)
             -- (only its time grew: the others fight on without the player)
-            if fight and fight.d > (before and before.d or 0) then now[id] = Save(fight, before) end
+            if fight and fight.d + fight.dt > (before and before.d + before.dt or 0) then now[id] = Save(fight, before) end
         end
     end
     counted = now

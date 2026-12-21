@@ -192,7 +192,7 @@ local function RenderFight(fights)
     sub:SetText(("%s  -  %.1f s  -  %s damage"):format(date("%d %b %H:%M", f.time), f.s, Num(f.d)))
     local best = D.Best(f.id)
     if not rate then
-        vs:SetText("Too short for a damage a second.")
+        vs:SetText(f.d == 0 and "No damage dealt." or "Too short for a damage a second.")
     elseif not f.id then
         vs:SetText("Enemy unknown: no best fight to compare.")
         SetBar(bars[1], rate, rate, 0.35, 0.6, 0.9, Num(rate) .. " /s")

@@ -4848,6 +4848,78 @@ local CHECKS = {
         IF.charDB.damage, C_DamageMeter = store, meter
         assert(ok, e)
     end },
+    { name = "damage: the damage taken lands per attacker and spell; a taken-only fight is stored and leaves the journey alone", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D, meter, store, types = IF.Damage, C_DamageMeter, IF.charDB.damage, rawget(Enum, "DamageMeterType")
+        IF.charDB.damage = nil
+        Enum.DamageMeterType = { DamageDone = 0, DamageTaken = 7, EnemyDamageTaken = 10 }
+        local seconds, own, taken = 10, { { spellID = 686, totalAmount = 100, creatureName = "" } }, nil
+        local function Hit(name, amount) return { unitName = name, amount = amount } end
+        taken = {
+            -- (Wolf twice for the same spell: added)
+            { spellID = 100, creatureName = "", combatSpellDetails = { Hit("Wolf", 30), Hit("Boar", 10), Hit("Wolf", 5) } },
+            -- (a companion's spell; names stripped of what the string uses)
+            { spellID = 200, creatureName = "Imp;,", combatSpellDetails = { Hit("Wolf", 7), Hit("Bo=ar@", 3) } },
+        }
+        C_DamageMeter = {
+            GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = seconds } } end,
+            GetCombatSessionSourceFromID = function(_, kind)
+                if kind == Enum.DamageMeterType.DamageTaken then return { combatSpells = taken } end
+                return { combatSpells = own }
+            end,
+            GetCombatSessionFromID = function()
+                return { combatSources = { { sourceCreatureID = 8, name = "Wolf", classification = "normal", totalAmount = 9 } } }
+            end,
+        }
+        local ok, e = pcall(function()
+            D.Read()
+            local f = D.Fights()[1]
+            assert(f.d == 100 and f.dt == 55, "the sum taken: " .. tostring(f.dt))
+            assert(f.t.Wolf and f.t.Wolf["100"] == 35 and f.t.Wolf["200:Imp"] == 7, "Wolf's spells")
+            local attackers = 0
+            for _ in pairs(f.t) do attackers = attackers + 1 end
+            assert(f.t.Boar and f.t.Boar["100"] == 10 and f.t.Boar["200:Imp"] == 3 and attackers == 2,
+                "Boar's spells, and no other attacker")
+            local journey, best = D.Journey(), D.Best(8)
+            assert(next(journey) and best and best.d == 100, "an own fight to compare against")
+            -- (a session with only damage taken: stored, the own figures unchanged)
+            own = {}
+            C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = 2, durationSeconds = 10 } } end
+            D.Read()
+            local fights = D.Fights()
+            assert(#fights == 2 and fights[1].d == 0 and fights[1].dt == 55, "a taken-only fight stored: " .. #fights)
+            local after = D.Journey()
+            for level, rate in pairs(journey) do assert(after[level] == rate, "the journey at level " .. level) end
+            assert(D.Best(8) == best or D.Best(8).line == best.line, "Best moved by a taken-only fight")
+            assert(D.Rate(fights[1]) == nil, "a rate for a fight that dealt nothing")
+            D.Compact(time() + 100 * 86400)
+            assert(next(IF.charDB.damage.s) and IF.charDB.damage.s[next(IF.charDB.damage.s)].n == 1,
+                "a taken-only fight folded as a fight")
+            -- (an older string without the field, and the new one, read back)
+            local old = D.Parse("100;5;10;1;Wolf;normal;500;11=500")
+            assert(old.d == 500 and old.i["11"] == 500 and next(old.t) == nil and old.dt == 0, "an old fight string")
+            local new = D.Parse("100;5;10;1;Wolf;normal;500;11=500;12@Wolf=30,13:Imp@Boar=5")
+            assert(new.i["11"] == 500 and new.i["12"] == nil and new.t.Wolf["12"] == 30 and new.t.Boar["13:Imp"] == 5
+                and new.dt == 35, "a new fight string")
+        end)
+        -- (a hidden amount in the taken part: the fight is kept with its own damage, without the part)
+        IF.charDB.damage = nil
+        own = { { spellID = 686, totalAmount = 100, creatureName = "" } }
+        taken = { { spellID = 100, creatureName = "", combatSpellDetails = { Hit("Wolf", 31) } } }
+        C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = 3, durationSeconds = 10 } } end
+        local secret = rawget(_G, "issecretvalue")
+        _G.issecretvalue = function(v) return v == 31 end
+        local read = pcall(D.Read)
+        _G.issecretvalue = secret
+        local kept = read and D.Fights()[1]
+        C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
+        D.Read()
+        IF.charDB.damage, C_DamageMeter, Enum.DamageMeterType = store, meter, types
+        assert(ok, e)
+        assert(kept and kept.d == 100 and kept.dt == 0 and next(kept.t) == nil and kept.line:sub(-1) == ";",
+            "a hidden taken amount dropped the fight or kept the part")
+    end },
     { name = "damage: old fights fold into their level and enemy class, the best stays, the journey and Best hold", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage) then return end
