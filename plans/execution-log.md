@@ -138,3 +138,5 @@
 | ImprovedForever/plans/tasks.md | S-329 | Task-Fenster nach dem Kampf und Schließen beim Berufswechsel | ⏭️ | 2026-12-21 |
 | ImprovedForever/plans/core-cleanup.md | S-330 | `IF.BagSlot` im Kern | ✅ | 2026-12-21 |
 | ImprovedForever/plans/core-cleanup.md | S-331 | `IF.InputLegend` merkt sich Hinweise nach Inhalt | ✅ | 2026-12-21 |
+| ImprovedForever/plans/loot.md | S-327 | Tests im Spiel eintragen | ✅ | 2026-12-21 |
+| ImprovedForever/plans/tasks.md | S-328 | Tests im Spiel eintragen | ✅ | 2026-12-21 |

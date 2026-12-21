@@ -9,7 +9,6 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Bei mir, als Nächstes
 
-- Tests im Spiel eintragen: Loot (`loot.md` S-327), Tasks (`tasks.md` S-328).
 - Auktionshaus: S-306 eigene Auktionen aus dem Geldbuch, S-307 lokal nur die Scans von heute (`auction-rebuild.md`).
 - Flugkarte: S-315 „?“ an der echten Stelle (`flight.md`).
 - Schaden erhalten und Heilung: Befund der Sonde S-316, dann Varianten S-317 (`damage-taken-healing.md`).
