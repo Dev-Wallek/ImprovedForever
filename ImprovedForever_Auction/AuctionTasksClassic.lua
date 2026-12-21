@@ -34,13 +34,15 @@ local Glyph = function(key, size) return BY.Glyph(key, size) end
 ---------------------------------------------------------------------------
 -- The tasks' column (here and at a vendor): a panel, its title, a row a
 -- task ("All tasks" first, the ready ones under their header). list =
--- IF.TaskList(parent, width, rows, onClick): list.frame (to place),
+-- IF.TaskList(parent, width, rows, onClick, opts): list.frame (to place),
 -- list:Render(focused, extra) (extra: "All tasks"' second line),
 -- list:Picked() (the task; nil: all), list:Step(dir), list:Pick(index);
 -- the task's keys (the caller passes each press and release): list:Press(name)
 -- (true: taken: X held removes the picked task, Y or a right-click opens its
 -- menu, Tasks.lua; with the menu open every press is its), list:Release(name),
--- list:Hints(Glyph) (their legend)
+-- list:Hints(Glyph) (their legend). opts (optional, the profession window's list,
+-- ProfessionTasks.lua): lines() the lines as TK.TaskLines gives them, text(task)
+-- the row's name and line, activate(task) a left click on a task row
 ---------------------------------------------------------------------------
 local function Header(parent, width)
     local header = K.NewFrame("Frame", nil, parent)
@@ -57,7 +59,8 @@ local function Header(parent, width)
     return header
 end
 
-function IF.TaskList(parent, width, rowsFit, onClick)
+function IF.TaskList(parent, width, rowsFit, onClick, opts)
+    opts = opts or {}
     local list = { sel = 1, top = 1, lines = {} }
     local box = BY.Panel(parent, 0.4)
     box:SetWidth(width)
@@ -77,6 +80,7 @@ function IF.TaskList(parent, width, rowsFit, onClick)
                 if onClick then onClick() end
                 local task = list:Picked()
                 if button == "RightButton" and task then TK.OpenMenu(task, self, "right") end
+                if button == "LeftButton" and task and opts.activate then opts.activate(task) end
             end
         end)
         -- (Square / X held on a task: a bar filling behind it)
@@ -120,14 +124,14 @@ function IF.TaskList(parent, width, rowsFit, onClick)
     -- sections)
     function list:Refresh()
         local picked = self:Picked()
-        self.lines = TK.TaskLines()
+        self.lines = (opts.lines or TK.TaskLines)()
         if picked then
             for i, line in ipairs(self.lines) do
                 if line.task == picked then self.sel = i end
             end
         end
         self.sel = math.max(1, math.min(self.sel, #self.lines))
-        if self.lines[self.sel].header then self.sel = self.sel + 1 end
+        if self.lines[self.sel] and self.lines[self.sel].header then self.sel = self.sel + 1 end
     end
 
     function list:Render(focused, allLine)
@@ -138,6 +142,12 @@ function IF.TaskList(parent, width, rowsFit, onClick)
         if self.sel > self.top + shown - 1 then self.top = self.sel - shown + 1 end
         self.top = math.max(1, math.min(self.top, math.max(1, n - shown + 1)))
         local count = #TK.Tasks()
+        if opts.lines then
+            count = 0
+            for _, line in ipairs(lines) do
+                if line.task then count = count + 1 end
+            end
+        end
         title:SetText((focused and not BY.Mouse() and Glyph(self.glyph or "LS", 18) .. " " or "") .. count
             .. (count == 1 and " task" or " tasks"))
         local fr, fg, fb = BY.FocusColor()
@@ -155,9 +165,14 @@ function IF.TaskList(parent, width, rowsFit, onClick)
                     row:Fill({ icon = ALL_ICON, quality = 1, name = "All tasks", line = allLine or "" })
                 else
                     local t = line.task
-                    local left = math.max(0, t.count - (t.made or 0))
-                    row:Fill({ icon = t.icon, quality = 1, name = t.name .. " × " .. left,
-                        line = TK.Ready(t) and "|cff5fd35fready to craft|r" or "reagents to get" })
+                    local name, text
+                    if opts.text then
+                        name, text = opts.text(t)
+                    else
+                        name = t.name .. " × " .. math.max(0, t.count - (t.made or 0))
+                        text = TK.Ready(t) and "|cff5fd35fready to craft|r" or "reagents to get"
+                    end
+                    row:Fill({ icon = t.icon, quality = 1, name = name, line = text })
                 end
                 -- (the list with the pad: its pick in the focus colour; else dimmed)
                 row.focus:SetShown(index == self.sel)

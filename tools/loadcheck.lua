@@ -7474,6 +7474,118 @@ CHECKS[#CHECKS + 1] = { name = "tasks: the vendor's Y buys all in its items colu
     end)
 end }
 
+-- (S-312: the profession window's task window; a stand-in ProfessionsFrame the window hooks, the profession's
+-- recipes 1 and 2, tasks for recipes 1, 2 and 9, Show and Hide running the scripts as the game's do; all put back)
+local function ProfRig(body)
+    local IF = rawget(_G, "ImprovedForever")
+    local PT, TK = IF and IF.ProfessionTasks, IF and IF.Tasks
+    if not (PT and TK) then return end
+    local win = PT.win
+    local was = { frame = rawget(_G, "ProfessionsFrame"), api = rawget(_G, "C_TradeSkillUI"), tasks = IF.charDB.tasks,
+        act = TK.Act, show = rawget(win, "Show"), hide = rawget(win, "Hide") }
+    local function Run(f, name) local fn = f.__scripts[name] if fn then fn(f) end end
+    local function Script(f)
+        rawset(f, "Show", function(self) self.__shown = true Run(self, "OnShow") end)
+        rawset(f, "Hide", function(self)
+            local shown = self.__shown
+            self.__shown = false
+            if shown then Run(self, "OnHide") end
+        end)
+    end
+    local ok, e = pcall(function()
+        local frame = CreateFrame("Frame")
+        Script(frame)
+        Script(win)
+        frame.__shown = true
+        rawset(_G, "ProfessionsFrame", frame)
+        rawset(_G, "C_TradeSkillUI", { GetAllRecipeIDs = function() return { 1, 2 } end,
+            GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end })
+        local function Task(id, made)
+            return { recipeID = id, name = "T" .. id, icon = 1, count = 5, made = made or 1, reagents = { { itemID = 2589, per = 2 } } }
+        end
+        IF.charDB.tasks = { Task(1), Task(2, 5), Task(9) }
+        win.__shown = false
+        PT.Hook()
+        body(IF, TK, PT, frame, Task)
+    end)
+    TK.CloseMenu()
+    win.__shown = false
+    IF.charDB.tasks, TK.Act = was.tasks, was.act
+    rawset(_G, "ProfessionsFrame", was.frame)
+    rawset(_G, "C_TradeSkillUI", was.api)
+    rawset(win, "Show", was.show)
+    rawset(win, "Hide", was.hide)
+    PT.switch.focus = "ours"
+    if not ok then error(e, 0) end
+end
+
+local function ProfCatcher()
+    for _, f in ipairs(frames) do
+        local fn = f.__scripts and f.__scripts.OnGamePadButtonDown
+        if fn and debug.getinfo(fn).source:find("ProfessionTasks") then return f end
+    end
+end
+
+CHECKS[#CHECKS + 1] = { name = "profession tasks: only the open profession's, the last removed closes it", fn = function()
+    ProfRig(function(IF, TK, PT)
+        PT.Update()
+        assert(PT.win:IsShown(), "the window did not open")
+        local list = PT.list
+        assert(#list.lines == 2 and list.lines[1].task.recipeID == 1 and list.lines[2].task.recipeID == 2,
+            "lines " .. #list.lines)
+        -- (a finished task stays in, as done)
+        local _, line = PT.Text(list.lines[2].task)
+        assert(line:find("done"), "the finished task reads " .. line)
+        TK.Remove(TK.Tasks()[1])
+        TK.Remove(TK.Tasks()[1])
+        assert(not PT.win:IsShown(), "the last task removed did not close it")
+        PT.Update()
+        assert(not PT.win:IsShown(), "opened with no task of the profession")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "profession tasks: A crafts the picked task, B closes until the window opens again", fn = function()
+    ProfRig(function(IF, TK, PT, frame)
+        local acted = {}
+        TK.Act = function(t) acted[#acted + 1] = t.recipeID end
+        PT.Update()
+        local catcher = ProfCatcher()
+        assert(catcher, "no catcher")
+        local function Press(key)
+            PT.switch.focus = "ours"
+            catcher.__scripts.OnGamePadButtonDown(catcher, key)
+            catcher.__scripts.OnGamePadButtonUp(catcher, key)
+        end
+        Press("PAD1")
+        assert(acted[1] == 1, "A acted on " .. tostring(acted[1]))
+        Press("PADDDOWN")
+        Press("PAD1")
+        assert(acted[2] == 2, "after Down A acted on " .. tostring(acted[2]))
+        Press("PAD2")
+        assert(not PT.win:IsShown(), "B did not close it")
+        PT.Update()
+        assert(not PT.win:IsShown(), "it opened again after B")
+        frame:Hide()
+        frame:Show()
+        assert(PT.win:IsShown(), "it did not open with the profession window again")
+    end)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "profession tasks: height from the list", fn = function()
+    ProfRig(function(IF, TK, PT, _, Task)
+        IF.charDB.tasks = { Task(1) }
+        PT.Update()
+        local h1 = PT.win:GetHeight()
+        IF.charDB.tasks = {}
+        for i = 1, 9 do IF.charDB.tasks[i] = Task(i % 2 + 1) end
+        PT.Update()
+        assert(PT.win:GetHeight() - h1 == 6 * 48, "heights " .. h1 .. " / " .. PT.win:GetHeight())
+        for _ = 1, 8 do PT.list:Step(1) end
+        PT.Render()
+        assert(PT.list.top > 1, "the list did not scroll")
+    end)
+end }
+
 -- (S-310: the loot field, found among the Panel's blocks)
 local function LootField()
     local IF = rawget(_G, "ImprovedForever")

@@ -33,6 +33,7 @@
 ## Auction 0.10.3
 
 - Task lists at the auction house and a vendor: hold {X} removes a task, {Y} opens its menu (quantity, remove), a right-click too.
+- New: a profession's tasks in a window beside the profession window: progress and what is missing; {A} crafts, hold {X} removes, {Y} opens its menu, L2/R2 switch windows.
 - Fixed: the controller stopped working in the world after closing the auction house (the game blamed another addon). The Buy window no longer changes the game's own auction window and cursor directly.
 
 ## Wiki 0.10.0
