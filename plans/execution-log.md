@@ -148,3 +148,4 @@
 | ImprovedForever/plans/lowest-price.md | S-339 | Trend aus dem niedrigsten Preis | ✅ | 2026-12-21 |
 | ImprovedForever/plans/lowest-price.md | S-337 | Auktionshaus-Fenster ohne „usual“ und „now“ | ✅ | 2026-12-21 |
 | ImprovedForever/plans/lowest-price.md | S-334 | Varianten: Preis im Tooltip und außerhalb des Auktionshauses | ✅ | 2026-12-21 |
+| ImprovedForever/plans/lowest-price.md | S-338 | Preis im Tooltip, Wiki, Berufskarte und Tasks | ✅ | 2026-12-21 |
