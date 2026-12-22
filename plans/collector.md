@@ -8,7 +8,7 @@ Ziel: ein kleiner Dienst holt stündlich die Auktionsdaten über die Blizzard-AP
 - Regelwerk Normal, drei Häuser (Allianz, Horde, Blackwater).
 - Marktdaten höchstens 30 Tage, danach gelöscht, auch berechnete Werte. Keine Monatswerte darüber hinaus, weil das nicht zweifelsfrei erlaubt ist.
 - Zugangsdaten nur in einer `.env`, die der Nutzer ausfüllt; nie in Git, nie im Chat.
-- **Verkauf, sicher:** die Menge einer laufenden Auktion sinkt. **Wahrscheinlich:** verschwunden mit noch deutlicher Restzeit, Preis im Bereich der billigsten 5 %, und kein neues Angebot gleicher Menge, egal zu welchem Preis; jedes neue Angebot hebt höchstens einen Verkauf auf. Alles andere zählt nicht. Beide Zahlen stehen getrennt.
+- **Verkauf, sicher:** die Menge einer laufenden Auktion sinkt. **Wahrscheinlich:** verschwunden, bevor sie ablaufen konnte (Rechnung in S-247), Preis im Bereich der billigsten 5 %, und kein neues Angebot gleicher Menge, egal zu welchem Preis; jedes neue Angebot hebt höchstens einen Verkauf auf. Alles andere zählt nicht. Beide Zahlen stehen getrennt.
 - Drei Graphen je Item: Preis (gefordert und verkauft), neu eingestellt, verkauft (sicher und wahrscheinlich).
 - Signale: günstig, knapp, Überangebot, Herstellung lohnt, Hausunterschied. Jedes mit Begründung und erwartetem Gewinn nach Gebühr; Items mit wenig Absatz lösen nie eines aus. Später mit Trefferquote.
 - Eigene Geschäfte aller Charaktere aus den SavedVariables, nur lesend.
@@ -56,6 +56,7 @@ Eine Variante ist die Item-Nummer mit ihren `bonus_lists`. Die Byte je Zeile sin
 - [ ] Größe jedes Teils nach 24 Stunden, hochgerechnet auf 30 Tage, zusammen höchstens 1 GB
 - [ ] Dauer der Abfrage für eine Item-Seite und die Übersicht
 - [ ] Beeinflussen `context` und `modifiers` den Preis? Wenn nicht, werden sie nicht gespeichert
+- [ ] Stimmen die Laufzeiten aus S-247? Bei stündlichen Ständen steht eine Auktion, die mit `MEDIUM` auftaucht, in höchstens 2 Ständen, mit `LONG` in höchstens 8, mit `VERY_LONG` in höchstens 24
 
 Depends on: S-244
 Kind: spike
@@ -73,7 +74,14 @@ Depends on: S-245
 ### S-247 Verkäufe erkennen
 Die Regel von oben, mit Tests für jede Ausnahme: abgelaufen, neu eingestellt, Teilkauf, Lücke im Abruf.
 
-Question: Welche Restzeit gilt als „noch deutlich“? Empfehlung: nur `LONG` und `VERY_LONG` im letzten Stand. Bei `MEDIUM` kann die Auktion bis zum nächsten Stand abgelaufen sein; in der gemessenen Stunde fielen damit 58.300 von 155.500 verschwundenen Auktionen in die engere Wahl.
+Decided (22.12., Nutzer): Ob eine verschwundene Auktion abgelaufen sein kann, folgt aus ihrer Laufzeit, nicht aus einer festen Restzeit.
+- Laufzeit aus der Restzeit im ersten Stand: `SHORT` oder `MEDIUM` heißt 2 Stunden, `LONG` 8, `VERY_LONG` 24.
+- Eingestellt wurde sie zwischen dem Stand davor und dem ersten Stand mit ihr; beide Zeiten plus Laufzeit ergeben das Fenster, in dem sie abläuft.
+- Verschwunden heißt: im letzten Stand noch da, im nächsten nicht mehr. Liegt der nächste Stand vor dem Beginn des Fensters, war es kein Ablauf, und Preis und neue Angebote entscheiden; sonst zählt sie nicht.
+- Fehlt ein Abruf, wird das Fenster von selbst breiter. Fehlen Stände über 6 Stunden, ist die Laufzeit unbekannt.
+- Bei unbekannter Laufzeit, auch bei allen Auktionen des allerersten Stands, gilt das Ende der letzten Restzeit: frühester Ablauf ist der letzte Stand plus 2 Stunden bei `LONG`, plus 12 bei `VERY_LONG`; `SHORT` und `MEDIUM` zählen nicht.
+- [ ] Check je Laufzeit: verschwunden im letzten Stand vor dem Fenster zählt, im Fenster nicht
+- [ ] Check: Lücke im Abruf und Auktion aus dem allerersten Stand
 
 Depends on: S-246
 
