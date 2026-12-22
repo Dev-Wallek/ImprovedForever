@@ -5239,21 +5239,24 @@ local CHECKS = {
         for n = 1, 12 do taken[#taken + 1] = ("12@Atk%02d=%d"):format(n, n) end
         IF.charDB.damage = { f = {
             ("%d;5;10;1;Wolf;normal;100;11=100;%s;20=40,21=5;Hero=60,Pet=40"):format(NOW - 40 * DAY, table.concat(taken, ",")),
+            ("%d;5;30;1;Wolf;normal;0;;;20=50;"):format(NOW - 40 * DAY),
         }, s = {} }
         local ok, e = pcall(function()
             D.Compact(NOW)
             local sum = IF.charDB.damage.s["5;normal"]
-            assert(#IF.charDB.damage.f == 0 and sum, "the fight folded")
-            assert(sum.d == 100 and sum.dt == 78 and sum.ht == 45, "the sums keep their full amounts")
+            assert(#IF.charDB.damage.f == 0 and sum, "the fights folded")
+            assert(sum.d == 100 and sum.dt == 78 and sum.ht == 95 and sum.s == 40 and sum.sd == 10,
+                "the sums keep their full amounts, the seconds of the fights that dealt damage apart")
             local names = 0
             for _ in pairs(sum.a) do names = names + 1 end
             assert(names == 10 and not sum.a.Atk01 and not sum.a.Atk02, "only the 10 attackers with most damage kept")
             assert(sum.a.Atk12.d == 12 and sum.a.Atk03.s == 10 and sum.a.Atk03.n == 1, "an attacker's damage, seconds and fights")
             assert(sum.t["12"].d == 78 and sum.t["12"].n == 1, "damage taken per spell")
-            assert(sum.h["20"].d == 40 and sum.h["21"].d == 5, "healing per spell")
+            assert(sum.h["20"].d == 90 and sum.h["20"].n == 2 and sum.h["21"].d == 5, "healing per spell")
             assert(sum.e.Hero.d == 60 and sum.e.Pet.d == 40, "damage per enemy name")
             local rates = D.Journey()[5]
-            assert(rates.d == 10 and rates.t == 7.8 and rates.h == 4.5, "the journey reads the level's taken and healing")
+            assert(rates.d == 10 and rates.t == 78 / 40 and rates.h == 95 / 40,
+                "the journey: damage over the seconds that dealt, taken and healing over all")
         end)
         IF.charDB.damage = store
         D.Fights()

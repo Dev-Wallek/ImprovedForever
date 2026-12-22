@@ -15,7 +15,8 @@
 --   damage per enemy name, "name=amount,...". Both empty when none or hidden.
 --   Older fights have no taken field (8 fields), or no healing and targets (9).
 --   Fights older than 30 days are folded (Compact) into
---   s["level;class"] = { s (seconds), d (damage), n (fights), dt (damage taken),
+--   s["level;class"] = { s (seconds), sd (seconds of the fights that dealt damage),
+--   d (damage), n (fights), dt (damage taken),
 --   ht (healing), b (the best fight's string, by damage a second), and the
 --   tables i (damage per spell), h (healing per spell), t (damage taken per
 --   spell), e (damage per enemy name), a (damage taken per attacker name) of
@@ -139,17 +140,18 @@ end
 -- h (healing) } }, each nil where it has no seconds
 function D.Journey()
     local total = {}
-    local function Add(level, s, d, dt, ht, dealt)
+    -- (ds: the seconds of the fights that dealt damage; a fight that only took damage
+    -- or healed says nothing about the damage dealt)
+    local function Add(level, s, d, dt, ht, ds)
         if not level then return end
         local t = total[level] or { s = 0, d = 0, all = 0, dt = 0, ht = 0 }
-        -- (a fight that only took damage says nothing about the damage dealt)
-        if dealt then t.s, t.d = t.s + s, t.d + d end
+        t.s, t.d = t.s + ds, t.d + d
         t.all, t.dt, t.ht = t.all + s, t.dt + dt, t.ht + ht
         total[level] = t
     end
-    for _, f in ipairs(D.Fights()) do Add(f.level, f.s, f.d, f.dt, f.ht, f.d > 0) end
+    for _, f in ipairs(D.Fights()) do Add(f.level, f.s, f.d, f.dt, f.ht, f.d > 0 and f.s or 0) end
     for key, sum in pairs(Store().s) do
-        Add(tonumber(key:match("^(%d+);")), sum.s, sum.d, sum.dt or 0, sum.ht or 0, true)
+        Add(tonumber(key:match("^(%d+);")), sum.s, sum.d, sum.dt or 0, sum.ht or 0, sum.sd or sum.s)
     end
     local out = {}
     for level, t in pairs(total) do
@@ -211,6 +213,7 @@ local function Fold(sums, f)
     end
     sum.h, sum.t, sum.a, sum.e = sum.h or {}, sum.t or {}, sum.a or {}, sum.e or {}
     sum.dt, sum.ht = (sum.dt or 0) + f.dt, (sum.ht or 0) + f.ht
+    sum.sd = (sum.sd or sum.s) + (f.d > 0 and f.s or 0)
     sum.s, sum.d, sum.n = sum.s + f.s, sum.d + f.d, sum.n + 1
     for spell, amount in pairs(f.i) do Credit(sum.i, spell, amount, f.s) end
     for spell, amount in pairs(f.h) do Credit(sum.h, spell, amount, f.s) end
