@@ -207,14 +207,12 @@ local function Taken(id)
         local spellID, pet = spell.spellID, spell.creatureName
         if Secret(spellID) or Secret(pet) then return {}, 0 end
         local key = pet ~= "" and (spellID .. ":" .. Plain(pet)) or spellID
-        for _, hit in ipairs(spell.combatSpellDetails or {}) do
-            local attacker, amount = hit.unitName, hit.amount
-            if Secret(attacker) or Secret(amount) then return {}, 0 end
-            attacker = Plain(attacker)
-            taken[attacker] = taken[attacker] or {}
-            taken[attacker][key] = (taken[attacker][key] or 0) + amount
-            sum = sum + amount
-        end
+        local attacker, amount = spell.combatSpellDetails.unitName, spell.totalAmount
+        if Secret(attacker) or Secret(amount) then return {}, 0 end
+        attacker = Plain(attacker)
+        taken[attacker] = taken[attacker] or {}
+        taken[attacker][key] = (taken[attacker][key] or 0) + amount
+        sum = sum + amount
     end
     return taken, sum
 end

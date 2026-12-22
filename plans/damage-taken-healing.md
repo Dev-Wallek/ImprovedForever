@@ -47,9 +47,9 @@ Depends on: none
 ### S-342 Erhaltener Schaden kommt im Spiel an
 `Taken` in `Damage.lua` liest `combatSpellDetails` als Liste; Forever liefert eine einzelne Struktur je Zauber (S-316), der erhaltene Schaden bleibt darum immer leer. Angreifer ist `combatSpellDetails.unitName`, die Summe `totalAmount` des Zaubers (nicht `amount` der Details). Die Attrappe in `tools/loadcheck.lua` bekommt die echte Form.
 Decided: Each combatSpells entry counts its totalAmount under the attacker combatSpellDetails.unitName; entries with the same spell and attacker are added up.
-- [ ] Check in `tools/loadcheck.lua`: mit einer Struktur statt einer Liste landen zwei Angreifer mit je zwei Zaubern richtig, Summen stimmen; der Test schlägt mit dem Code davor fehl
-- [ ] Check: ein Zauber mit `totalAmount` 295 und `amount` 148 zählt 295
-- [ ] Check: ein geheimer Name oder Betrag lässt nur den erhaltenen Teil weg, der Kampf bleibt
+- [x] Check in `tools/loadcheck.lua`: mit einer Struktur statt einer Liste landen zwei Angreifer mit je zwei Zaubern richtig, Summen stimmen; der Test schlägt mit dem Code davor fehl
+- [x] Check: ein Zauber mit `totalAmount` 295 und `amount` 148 zählt 295
+- [x] Check: ein geheimer Name oder Betrag lässt nur den erhaltenen Teil weg, der Kampf bleibt
 
 Depends on: S-316
 

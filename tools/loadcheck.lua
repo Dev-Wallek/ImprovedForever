@@ -4991,7 +4991,8 @@ local CHECKS = {
         C_DamageMeter = {
             GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = seconds } } end,
             GetCombatSessionSourceFromID = function()
-                return { combatSpells = { { spellID = 686, totalAmount = damage, creatureName = "" } } }
+                return { combatSpells = { { spellID = 686, totalAmount = damage, creatureName = "",
+                    combatSpellDetails = { unitName = "Wolf", amount = damage } } } }
             end,
             GetCombatSessionFromID = function() return { combatSources = enemy } end,
         }
@@ -5032,9 +5033,14 @@ local CHECKS = {
         local function Hit(name, amount) return { unitName = name, amount = amount } end
         taken = {
             -- (Wolf twice for the same spell: added)
-            { spellID = 100, creatureName = "", combatSpellDetails = { Hit("Wolf", 30), Hit("Boar", 10), Hit("Wolf", 5) } },
+            { spellID = 100, creatureName = "", totalAmount = 30, combatSpellDetails = Hit("Wolf", 30) },
+            { spellID = 100, creatureName = "", totalAmount = 10, combatSpellDetails = Hit("Boar", 10) },
+            { spellID = 100, creatureName = "", totalAmount = 5, combatSpellDetails = Hit("Wolf", 5) },
             -- (a companion's spell; names stripped of what the string uses)
-            { spellID = 200, creatureName = "Imp;,", combatSpellDetails = { Hit("Wolf", 7), Hit("Bo=ar@", 3) } },
+            { spellID = 200, creatureName = "Imp;,", totalAmount = 7, combatSpellDetails = Hit("Wolf", 7) },
+            { spellID = 200, creatureName = "Imp;,", totalAmount = 3, combatSpellDetails = Hit("Bo=ar@", 3) },
+            -- (the total counts, not the detail's amount)
+            { spellID = 300, creatureName = "", totalAmount = 295, combatSpellDetails = Hit("Wolf", 148) },
         }
         C_DamageMeter = {
             GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = seconds } } end,
@@ -5049,8 +5055,8 @@ local CHECKS = {
         local ok, e = pcall(function()
             D.Read()
             local f = D.Fights()[1]
-            assert(f.d == 100 and f.dt == 55, "the sum taken: " .. tostring(f.dt))
-            assert(f.t.Wolf and f.t.Wolf["100"] == 35 and f.t.Wolf["200:Imp"] == 7, "Wolf's spells")
+            assert(f.d == 100 and f.dt == 350, "the sum taken: " .. tostring(f.dt))
+            assert(f.t.Wolf and f.t.Wolf["100"] == 35 and f.t.Wolf["200:Imp"] == 7 and f.t.Wolf["300"] == 295, "Wolf's spells")
             local attackers = 0
             for _ in pairs(f.t) do attackers = attackers + 1 end
             assert(f.t.Boar and f.t.Boar["100"] == 10 and f.t.Boar["200:Imp"] == 3 and attackers == 2,
@@ -5062,7 +5068,7 @@ local CHECKS = {
             C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = 2, durationSeconds = 10 } } end
             D.Read()
             local fights = D.Fights()
-            assert(#fights == 2 and fights[1].d == 0 and fights[1].dt == 55, "a taken-only fight stored: " .. #fights)
+            assert(#fights == 2 and fights[1].d == 0 and fights[1].dt == 350, "a taken-only fight stored: " .. #fights)
             local after = D.Journey()
             for level, rate in pairs(journey) do assert(after[level] == rate, "the journey at level " .. level) end
             assert(D.Best(8) == best or D.Best(8).line == best.line, "Best moved by a taken-only fight")
@@ -5081,19 +5087,24 @@ local CHECKS = {
         -- (a hidden amount in the taken part: the fight is kept with its own damage, without the part)
         IF.charDB.damage = nil
         own = { { spellID = 686, totalAmount = 100, creatureName = "" } }
-        taken = { { spellID = 100, creatureName = "", combatSpellDetails = { Hit("Wolf", 31) } } }
-        C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = 3, durationSeconds = 10 } } end
         local secret = rawget(_G, "issecretvalue")
-        _G.issecretvalue = function(v) return v == 31 end
-        local read = pcall(D.Read)
-        _G.issecretvalue = secret
-        local kept = read and D.Fights()[1]
+        local kept = {}
+        for _, case in ipairs({ { id = 3, name = "Wolf", amount = 31 }, { id = 4, name = "Hidden", amount = 4 } }) do
+            taken = { { spellID = 100, creatureName = "", totalAmount = case.amount, combatSpellDetails = Hit(case.name, case.amount) } }
+            C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = case.id, durationSeconds = 10 } } end
+            _G.issecretvalue = function(v) return v == 31 or v == "Hidden" end
+            local read = pcall(D.Read)
+            _G.issecretvalue = secret
+            kept[#kept + 1] = read and D.Fights()[1]
+        end
         C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
         D.Read()
         IF.charDB.damage, C_DamageMeter, Enum.DamageMeterType = store, meter, types
         assert(ok, e)
-        assert(kept and kept.d == 100 and kept.dt == 0 and next(kept.t) == nil and kept.line:sub(-1) == ";",
-            "a hidden taken amount dropped the fight or kept the part")
+        for _, f in ipairs(kept) do
+            assert(f and f.d == 100 and f.dt == 0 and next(f.t) == nil and f.line:sub(-1) == ";",
+                "a hidden taken amount or name dropped the fight or kept the part")
+        end
     end },
     { name = "damage: old fights fold into their level and enemy class, the best stays, the journey and Best hold", fn = function()
         local IF = rawget(_G, "ImprovedForever")
