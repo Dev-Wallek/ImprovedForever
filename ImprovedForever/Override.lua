@@ -335,6 +335,22 @@ function O.Set(button, action)
     O.Apply()
 end
 
+-- A binding that went away (id) leaves its presses to an action: its pad press (spec) and its
+-- keyboard key (IF.db.keyBinds[id]) go on as the action where the press is free for one (none
+-- yet; a press the core takes, B.KeyOf; a key, not a click). The caller clears spec; the key is
+-- cleared here. Applied now: the login may have run the bindings already.
+function O.Adopt(id, spec, action)
+    local B, keys = IF.Binds, IF.db.keyBinds
+    local key = keys and keys[id]
+    if spec and B.KeyOf(spec) and O.Settings()[spec] == nil then O.Settings()[spec] = action end
+    if type(key) == "string" and not B.IsClick(key) and O.KeySettings()[key] == nil then
+        O.KeySettings()[key] = action
+    end
+    if keys then keys[id] = nil end
+    O.Apply()
+    O.ApplyKeys()
+end
+
 ---------------------------------------------------------------------------
 -- Double presses whose single press stays the game's (L3's Auto Run, a
 -- crossbar slot...): the game's binding can't be shared, so the button is

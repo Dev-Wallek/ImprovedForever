@@ -684,7 +684,8 @@ local B = IF.Binds
 B.Add({
     id = "touch", label = "Touchpad corners", group = "Other", tab = "bindings",
     icon = "gamepad-ps-touchpad-normal", context = "world", order = 32,
-    tip = "Clicking the touchpad runs what its corner holds (set on its corners here). PlayStation controllers only.",
+    tip = "Clicking the touchpad runs what its corner holds (set on its corners here). PlayStation controllers only:"
+        .. " the touchpad's corners are not a button, so no other press can take one.",
     accepts = function(spec) return spec == "PADBACK" and IF.PadStyle() == "Shapes" end,
     specs = function()
         local on = IF.Touch.GetSettings().enabled ~= false and IF.PadStyle() == "Shapes"

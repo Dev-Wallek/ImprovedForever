@@ -783,15 +783,8 @@ end
 -- Saved presses of the peek map's own binding (IF.db.peekMapKey, its key
 -- in IF.db.keyBinds) go on as its action, on the same press
 local function Migrate()
-    local db, B, O = IF.db, IF.Binds, IF.Override
-    local spec = db.peekMapKey
-    if spec and B.KeyOf(spec) and O.Settings()[spec] == nil then O.Settings()[spec] = "peekmap" end
-    db.peekMapKey = nil
-    local key = db.keyBinds and db.keyBinds.peekmap
-    if type(key) == "string" and not B.IsClick(key) and O.KeySettings()[key] == nil then
-        O.KeySettings()[key] = "peekmap"
-    end
-    if db.keyBinds then db.keyBinds.peekmap = nil end
+    IF.Override.Adopt("peekmap", IF.db.peekMapKey, "peekmap")
+    IF.db.peekMapKey = nil
 end
 
 IF.OnLogin(function()

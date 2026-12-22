@@ -552,27 +552,9 @@ IF.Actions.PressButton("ImprovedForeverFishCollectionToggle", function() B.Toggl
 -- (the collection grew while it's open)
 F.OnCatch(function() if win:IsShown() then view:Render() end end)
 
----------------------------------------------------------------------------
--- Its hotkey (the Bindings tab, Misc): a button, or one held + one pressed
--- ("PADLSHOULDER+PADDUP"), watched, not taken over: the buttons keep their
--- own actions too. And a keyboard key (Binds.lua).
----------------------------------------------------------------------------
-function B.Key()
-    return IF.db and F.Settings().collectionKey or nil
-end
-
-IF.Binds.Watch({ name = "fish collection", key = B.Key, when = IF.Binds.WorldWatch, run = function() B.Toggle() end })
-
-local Binds = IF.Binds
-Binds.Add({
-    id = "fishcollection", label = "Fish Collection", group = "Other", tab = "fishing",
-    icon = IF.TEX .. "ic_mod_fishing", context = "world", order = 36,
-    desc = "Opens / closes the Fish Collection",
-    tip = "Opens / closes the Fish Collection: every fish and item caught. Watched only: the buttons"
-        .. " keep their own actions too.",
-    accepts = Binds.NotDouble,
-    specs = function() return Binds.One(B.Key()) end,
-    set = function(spec) F.Settings().collectionKey = spec or false end,
-    reset = function() F.Settings().collectionKey = nil end,
-    run = function(down) if down then B.Toggle() end end,
-})
+-- The hotkey it had goes on as its action at login (Override.lua)
+IF.OnLogin(function()
+    local s = F.Settings()
+    IF.Override.Adopt("fishcollection", s.collectionKey, "fishcollection")
+    s.collectionKey = nil
+end)

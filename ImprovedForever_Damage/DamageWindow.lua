@@ -351,26 +351,8 @@ end
 -- (its button: a wheel's slot, a press, a corner opens it: Actions.lua)
 IF.Actions.PressButton("ImprovedForeverDamageToggle", function() D.Toggle() end)
 
----------------------------------------------------------------------------
--- Its hotkey: a button, or one held + one pressed, watched, not taken over.
--- And a keyboard key (Binds.lua).
----------------------------------------------------------------------------
-function D.Key()
-    return IF.db and IF.db.damageKey or nil
-end
-
-IF.Binds.Watch({ name = "damage window", key = D.Key, when = IF.Binds.WorldWatch, run = D.Toggle })
-
-local Binds = IF.Binds
-Binds.Add({
-    id = "damage", label = "Damage", group = "Other",
-    icon = IF.TEX .. "ic_mod_threat", context = "world", order = 37,
-    desc = "Opens / closes the Damage window",
-    tip = "Opens / closes the Damage window: your fights and your damage a second by level. Watched only: the buttons"
-        .. " keep their own actions too.",
-    accepts = Binds.NotDouble,
-    specs = function() return Binds.One(D.Key()) end,
-    set = function(spec) IF.db.damageKey = spec or false end,
-    reset = function() IF.db.damageKey = nil end,
-    run = function(down) if down then D.Toggle() end end,
-})
+-- The hotkey it had goes on as its action at login (Override.lua)
+IF.OnLogin(function()
+    IF.Override.Adopt("damage", IF.db.damageKey, "damage")
+    IF.db.damageKey = nil
+end)

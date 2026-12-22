@@ -5920,6 +5920,28 @@ local CHECKS = {
         db.journal, char.journal, db.ledger, char.diary, char.damage, db.panelSlots, db.diary, db.touch = unpack(saved, 1, 8)
         if not ok then error(e, 0) end
     end },
+    -- (S-106: a removed binding's old presses go on as its action at login, where the press is free)
+    { name = "binds: a removed binding's presses become its action at login", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.db and IF.Override and IF.Finances and IF.Loot and IF.Damage) then return end
+        local db, O = IF.db, IF.Override
+        local saved = { db.keyBinds, db.financesKey, db.lootKey, db.damageKey, db.overrides, db.keyActions }
+        local ok, e = pcall(function()
+            db.keyBinds = { loot = "F9", finances = "F8" }
+            db.financesKey, db.lootKey, db.damageKey = "PADDLEFT", "PADRSTICK", "PADDUP"
+            db.overrides, db.keyActions = { PADDUP = "wiki" }, { F8 = "wiki" }
+            fire("PLAYER_LOGIN")
+            assert(O.Settings().PADDLEFT == "finances", "the pad press: " .. tostring(O.Settings().PADDLEFT))
+            assert(O.KeySettings().F9 == "loot", "the key: " .. tostring(O.KeySettings().F9))
+            assert(O.Settings().PADRSTICK == nil, "a press the core refuses took an action")
+            assert(O.Settings().PADDUP == "wiki", "a pad press that has an action lost it")
+            assert(O.KeySettings().F8 == "wiki", "a key that has an action lost it")
+            assert(db.financesKey == nil and db.lootKey == nil and db.damageKey == nil, "the old pad values are still there")
+            assert(db.keyBinds.loot == nil and db.keyBinds.finances == nil, "the old keyboard values are still there")
+        end)
+        db.keyBinds, db.financesKey, db.lootKey, db.damageKey, db.overrides, db.keyActions = unpack(saved, 1, 6)
+        if not ok then error(e, 0) end
+    end },
     -- (S-229: the purse against the booked; a difference is booked as unknown)
     { name = "ledger: balance", fn = function()
         local IF = rawget(_G, "ImprovedForever")

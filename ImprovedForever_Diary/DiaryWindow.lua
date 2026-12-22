@@ -258,26 +258,8 @@ end
 -- (its button: a wheel's slot, a press, a corner opens it: Actions.lua)
 IF.Actions.PressButton("ImprovedForeverDiaryToggle", function() Dy.Toggle() end)
 
----------------------------------------------------------------------------
--- Its hotkey: a button, or one held + one pressed, watched, not taken over.
--- And a keyboard key (Binds.lua).
----------------------------------------------------------------------------
-function Dy.Key()
-    return IF.db and IF.db.diaryKey or nil
-end
-
-IF.Binds.Watch({ name = "diary window", key = Dy.Key, when = IF.Binds.WorldWatch, run = Dy.Toggle })
-
-local Binds = IF.Binds
-Binds.Add({
-    id = "diary", label = "Diary", group = "Other",
-    icon = IF.TEX .. "ic_mod_diary", context = "world", order = 39,
-    desc = "Opens / closes the Diary window",
-    tip = "Opens / closes the Diary window: your days with their levels, quests, places, deaths and rare loot."
-        .. " Watched only: the buttons keep their own actions too.",
-    accepts = Binds.NotDouble,
-    specs = function() return Binds.One(Dy.Key()) end,
-    set = function(spec) IF.db.diaryKey = spec or false end,
-    reset = function() IF.db.diaryKey = nil end,
-    run = function(down) if down then Dy.Toggle() end end,
-})
+-- The hotkey it had goes on as its action at login (Override.lua)
+IF.OnLogin(function()
+    IF.Override.Adopt("diary", IF.db.diaryKey, "diary")
+    IF.db.diaryKey = nil
+end)

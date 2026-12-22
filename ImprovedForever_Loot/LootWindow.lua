@@ -460,26 +460,8 @@ end
 -- (its button: a wheel's slot, a press, a corner opens it: Actions.lua)
 IF.Actions.PressButton("ImprovedForeverLootToggle", function() Lo.Toggle() end)
 
----------------------------------------------------------------------------
--- Its hotkey: a button, or one held + one pressed, watched, not taken over.
--- And a keyboard key (Binds.lua).
----------------------------------------------------------------------------
-function Lo.Key()
-    return IF.db and IF.db.lootKey or nil
-end
-
-IF.Binds.Watch({ name = "loot window", key = Lo.Key, when = IF.Binds.WorldWatch, run = Lo.Toggle })
-
-local Binds = IF.Binds
-Binds.Add({
-    id = "loot", label = "Loot", group = "Other",
-    icon = IF.TEX .. "ic_mod_gather", context = "world", order = 43,
-    desc = "Opens / closes the Loot window",
-    tip = "Opens / closes the Loot window: what your looting is worth, by place, source and hour. Watched only: the buttons"
-        .. " keep their own actions too.",
-    accepts = Binds.NotDouble,
-    specs = function() return Binds.One(Lo.Key()) end,
-    set = function(spec) IF.db.lootKey = spec or false end,
-    reset = function() IF.db.lootKey = nil end,
-    run = function(down) if down then Lo.Toggle() end end,
-})
+-- The hotkey it had goes on as its action at login (Override.lua)
+IF.OnLogin(function()
+    IF.Override.Adopt("loot", IF.db.lootKey, "loot")
+    IF.db.lootKey = nil
+end)

@@ -364,26 +364,8 @@ end
 -- (its button: a wheel's slot, a press, a corner opens it: Actions.lua)
 IF.Actions.PressButton("ImprovedForeverFinancesToggle", function() F.Toggle() end)
 
----------------------------------------------------------------------------
--- Its hotkey: a button, or one held + one pressed, watched, not taken over.
--- And a keyboard key (Binds.lua).
----------------------------------------------------------------------------
-function F.Key()
-    return IF.db and IF.db.financesKey or nil
-end
-
-IF.Binds.Watch({ name = "finances window", key = F.Key, when = IF.Binds.WorldWatch, run = F.Toggle })
-
-local Binds = IF.Binds
-Binds.Add({
-    id = "finances", label = "Finances", group = "Other",
-    icon = IF.TEX .. "ic_mod_auction", context = "world", order = 41,
-    desc = "Opens / closes the Finances window",
-    tip = "Opens / closes the Finances window: your money in and out, by day and by source. Watched only: the buttons"
-        .. " keep their own actions too.",
-    accepts = Binds.NotDouble,
-    specs = function() return Binds.One(F.Key()) end,
-    set = function(spec) IF.db.financesKey = spec or false end,
-    reset = function() IF.db.financesKey = nil end,
-    run = function(down) if down then F.Toggle() end end,
-})
+-- The hotkey it had goes on as its action at login (Override.lua)
+IF.OnLogin(function()
+    IF.Override.Adopt("finances", IF.db.financesKey, "finances")
+    IF.db.financesKey = nil
+end)

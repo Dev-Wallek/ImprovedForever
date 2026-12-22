@@ -150,3 +150,4 @@
 | ImprovedForever/plans/lowest-price.md | S-334 | Varianten: Preis im Tooltip und außerhalb des Auktionshauses | ✅ | 2026-12-21 |
 | ImprovedForever/plans/lowest-price.md | S-338 | Preis im Tooltip, Wiki, Berufskarte und Tasks | ✅ | 2026-12-21 |
 | ImprovedForever/plans/lowest-price.md | S-340 | Tests im Spiel eintragen | ✅ | 2026-12-21 |
+| ImprovedForever/plans/bindings-overhaul.md | S-106 | Eigene Belegungen auf die Regel der Aktionen bringen | ✅ | 2026-12-22 |

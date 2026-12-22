@@ -34,10 +34,10 @@ Depends on: S-115
 Die eigenen Belegungen (`B.Add`: `menu`, `touch`, `focuspanels`, `chatkeyboard`, `destroy`, `junkmark`, `selljunk`, `wiki`, `fishcollection`, `finances`, `damage`, `diary`, `loot`) gegen die Regeln der Aktionen (`Binds.lua` `KeyOf`, `ActionFits`) halten.
 Decided: `fishcollection`, `finances`, `damage`, `diary` und `loot` tun dasselbe wie ihre gleichnamige Aktion in `Actions.lua` und fallen als Belegung weg, samt `IF.Binds.Watch`, `Key()` und allem, was dadurch verwaist. Die Aktion übernimmt die Taste ganz. Die übrigen acht bleiben mit ihrem Verhalten; wo eine von den Regeln der Aktionen abweicht (nur beobachtet, nur bestimmte Tasten, nur bei offener Tasche, am Item unter dem Cursor), nennt ihr `tip` den Grund, wo er fehlt.
 Decided: Alte Tasten ziehen beim Login um, über einen gemeinsamen Helfer im Kern, den auch `Migrate` in `PeekMap.lua` nutzt: die Pad-Taste (`collectionKey` in den Fishing-Einstellungen, `IF.db.financesKey`, `damageKey`, `diaryKey`, `lootKey`) nach `O.Settings()`, die Tastatur-Taste (`IF.db.keyBinds[<id>]`) nach `O.KeySettings()`, danach sind die alten Werte gelöscht. Trägt die Taste schon eine Aktion oder nimmt sie keine an (`B.KeyOf` nil), verfällt die alte Belegung. Umgezogene Tasten müssen gleich in derselben Sitzung gebunden sein, auch wenn `B.ApplyKeys` und `O.Apply` beim Login schon liefen.
-- [ ] die fünf Belegungen sind weg, ihre Aktionen unverändert
+- [x] die fünf Belegungen sind weg, ihre Aktionen unverändert
 - [ ] jede der acht übrigen folgt den Regeln der Aktionen oder nennt den Grund in `tip`
-- [ ] eine alte Taste (Pad und Tastatur) einer weggefallenen Belegung steht nach dem Login als Aktion auf derselben Taste; eine schon belegte oder gesperrte bleibt unberührt; Prüfung in `tools/loadcheck.lua`
-- [ ] loadcheck grün
+- [x] eine alte Taste (Pad und Tastatur) einer weggefallenen Belegung steht nach dem Login als Aktion auf derselben Taste; eine schon belegte oder gesperrte bleibt unberührt; Prüfung in `tools/loadcheck.lua`
+- [x] loadcheck grün
 Depends on: S-105
 
 ### S-107 Gesperrte Tasten mit Grund im Editor

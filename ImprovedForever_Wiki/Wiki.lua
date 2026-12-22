@@ -1123,7 +1123,8 @@ B.Add({
     desc = "Held on an item: everything about it",
     tip = "Held on an item in the bags, the loot window or another window with the controller: its"
         .. " Wiki page. With the mouse: the middle button held on an item (the Wiki tab), a click on one"
-        .. " (Alt + left click), or a key on the item under the mouse. Watched, not taken: the button keeps"
+        .. " (Alt + left click), or a key on the item under the mouse. One button alone, since it is held down"
+        .. " on the item. Watched, not taken: the button keeps"
         .. " its own action.",
     accepts = B.Single,
     specs = function() return B.One(LB.Key()) end,
