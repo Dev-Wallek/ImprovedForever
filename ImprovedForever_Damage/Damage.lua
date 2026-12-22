@@ -184,6 +184,126 @@ function D.Top(items, max)
     return list
 end
 
+-- A fight's (or a group's) attackers and the damage each did, the most first:
+-- { { name, list ({ [spell] = amount }), d } }
+function D.Attackers(f)
+    local out = {}
+    for name, list in pairs(f.t) do
+        local sum = 0
+        for _, amount in pairs(list) do sum = sum + amount end
+        out[#out + 1] = { name = name ~= "" and name or "Unknown", list = list, d = sum }
+    end
+    table.sort(out, function(a, b)
+        if a.d ~= b.d then return a.d > b.d end
+        return a.name < b.name
+    end)
+    return out
+end
+
+-- The enemy a fight is named after: the one that took most damage, else (none
+-- dealt) the one that did most
+function D.EnemyName(f)
+    if f.name ~= "" then return f.name end
+    local first = D.Attackers(f)[1]
+    return first and first.name or "Unknown"
+end
+
+---------------------------------------------------------------------------
+-- The fights in groups
+---------------------------------------------------------------------------
+-- An enemy's type by its classification, nil where the game hid it
+local function EnemyType(class)
+    if class == "" then return nil end
+    if class == "worldboss" then return "boss" end
+    return (class == "elite" or class == "rareelite") and "elite" or "normal"
+end
+
+-- [grouping] = a fight's group: its key and its label
+local GROUPINGS = {
+    enemy = function(f)
+        local name = D.EnemyName(f)
+        return name, name
+    end,
+    day = function(f) return date("%Y-%m-%d", f.time), date("%d %b", f.time) end,
+    week = function(f)
+        -- (from noon: a clock change in the week doesn't move its Monday)
+        local t = date("*t", f.time)
+        local monday = f.time + (12 - t.hour) * 3600 - (t.wday + 5) % 7 * 86400
+        return date("%Y-%m-%d", monday), "Week of " .. date("%d %b", monday)
+    end,
+    level = function(f) return f.level or 0, "Level " .. (f.level or 0) end,
+    fight = function() return "all", "" end,
+}
+
+local function Merge(into, amounts)
+    for key, amount in pairs(amounts) do into[key] = (into[key] or 0) + amount end
+end
+
+-- The fights of a kind ("done": that dealt damage, "taken": that took some)
+-- against a type of enemy ("normal", "elite", "boss"; nil: all), in groups by
+-- "enemy", "day", "week" (the newest first), "level" (the highest first) or
+-- "fight" (all in one group). A group reads like a fight, its values the sums:
+-- { key, label, n (fights), s, d, dt, i, t, best (its best fight by damage a
+-- second, or nil), fights (the single ones, the newest first) }.
+-- The folded sums have no name and no day, so only the levels take them in
+-- (all their fights and, for "taken", seconds, whatever the kind), their
+-- damage taken under the attacker "Older fights".
+function D.Groups(by, kind, enemyType)
+    local all = D.Fights()
+    -- (kept with the parsed fights, dropped with them)
+    all.groups = all.groups or {}
+    local id = by .. ";" .. kind .. ";" .. (enemyType or "")
+    if all.groups[id] then return all.groups[id] end
+    local list, at = {}, {}
+    all.groups[id] = list
+    local function Group(key, label)
+        local g = at[key]
+        if not g then
+            g = { key = key, label = label, n = 0, s = 0, d = 0, dt = 0, i = {}, t = {}, fights = {} }
+            at[key], list[#list + 1] = g, g
+        end
+        return g
+    end
+    local function Add(g, n, s, d, dt, best)
+        g.n, g.s, g.d, g.dt = g.n + n, g.s + s, g.d + d, g.dt + dt
+        if best and D.Rate(best) and (not g.best or D.Rate(best) > D.Rate(g.best)) then g.best = best end
+    end
+    local function Taken(g, attacker, amounts)
+        g.t[attacker] = g.t[attacker] or {}
+        Merge(g.t[attacker], amounts)
+    end
+    local function Wanted(d, dt, class)
+        return (kind == "taken" and dt or d) > 0 and (not enemyType or EnemyType(class) == enemyType)
+    end
+    for _, f in ipairs(all) do
+        if Wanted(f.d, f.dt, f.class) then
+            local g = Group(GROUPINGS[by](f))
+            Add(g, 1, f.s, f.d, f.dt, f)
+            g.fights[#g.fights + 1] = f
+            Merge(g.i, f.i)
+            for attacker, amounts in pairs(f.t) do Taken(g, attacker, amounts) end
+        end
+    end
+    if by == "level" then
+        for key, sum in pairs(Store().s) do
+            local level, class = key:match("^(%d+);(.*)$")
+            if level and Wanted(sum.d, sum.dt or 0, class) then
+                local g = Group(tonumber(level), "Level " .. level)
+                Add(g, sum.n, kind == "done" and sum.sd or sum.s, sum.d, sum.dt or 0, sum.b and D.Parse(sum.b))
+                local function Amounts(packed)
+                    local out = {}
+                    for spell, e in pairs(D.Unpack(packed)) do out[tostring(spell)] = e.d end
+                    return out
+                end
+                Merge(g.i, Amounts(sum.i))
+                if (sum.dt or 0) > 0 then Taken(g, "Older fights", Amounts(sum.t)) end
+            end
+        end
+        table.sort(list, function(a, b) return a.key > b.key end)
+    end
+    return list
+end
+
 ---------------------------------------------------------------------------
 -- Folding the old fights
 ---------------------------------------------------------------------------
