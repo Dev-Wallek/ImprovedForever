@@ -1085,4 +1085,44 @@ if IF.Upgrades then
     end)
 end
 
+-- Probe for the empty Sell tab: an error in the page, or a list without a line and what the
+-- bags held then, into IF.db.sellLog (the last 40, one like the last left out)
+local lastLog
+local function Log(text)
+    if not IF.db or text == lastLog then return end
+    lastLog = text
+    IF.db.sellLog = IF.db.sellLog or {}
+    local log = IF.db.sellLog
+    log[#log + 1] = date("%d.%m. %H:%M:%S ") .. text
+    if #log > 40 then table.remove(log, 1) end
+end
+for _, name in ipairs({ "Build", "Refresh", "Render" }) do
+    local run = ST[name]
+    ST[name] = function(...)
+        local ok, result = xpcall(run, function(err)
+            Log(name .. ": " .. tostring(err) .. "\n" .. tostring(debugstack and debugstack(2)))
+            return err
+        end, ...)
+        if not ok then error(result, 0) end
+        if name == "Refresh" and #lines == 0 then
+            local slots, items, valid, unnamed = 0, 0, 0, 0
+            for bag = 0, NUM_BAG_SLOTS or 4 do
+                for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                    slots = slots + 1
+                    local info = C_Container.GetContainerItemInfo(bag, slot)
+                    if info and info.itemID then
+                        items = items + 1
+                        local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+                        if loc:IsValid() and AH.IsSellItemValid(loc, false) then valid = valid + 1 end
+                        if not ItemInfo(info.itemID) then unnamed = unnamed + 1 end
+                    end
+                end
+            end
+            Log(("empty: slots %d, items %d, valid %d, no data %d, search '%s'"):format(slots, items, valid, unnamed,
+                tostring(ST.search)))
+        end
+        return result
+    end
+end
+
 BY.AddPage(ST)
