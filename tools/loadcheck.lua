@@ -5070,13 +5070,16 @@ local CHECKS = {
             local fights = D.Fights()
             assert(#fights == 2 and fights[1].d == 0 and fights[1].dt == 350, "a taken-only fight stored: " .. #fights)
             local after = D.Journey()
-            for level, rate in pairs(journey) do assert(after[level] == rate, "the journey at level " .. level) end
+            for level, rates in pairs(journey) do assert(after[level].d == rates.d, "the journey at level " .. level) end
             assert(D.Best(8) == best or D.Best(8).line == best.line, "Best moved by a taken-only fight")
             assert(D.Rate(fights[1]) == nil, "a rate for a fight that dealt nothing")
-            -- (past 30 days both stay whole: the sums have no place for the damage taken yet)
+            -- (past 30 days both fold: their damage taken stays in the sums)
+            local taken = 0
+            for _, f in ipairs(D.Fights()) do taken = taken + f.dt end
             D.Compact(time() + 100 * 86400)
-            assert(next(IF.charDB.damage.s) == nil and #D.Fights() == 2 and D.Fights()[1].t.Wolf,
-                "a fight with damage taken folded, its damage taken lost")
+            local folded = 0
+            for _, sum in pairs(IF.charDB.damage.s) do folded = folded + sum.dt end
+            assert(#D.Fights() == 0 and taken > 0 and folded == taken, "the damage taken folded: " .. folded)
             -- (an older string without the field, and the new one, read back)
             local old = D.Parse("100;5;10;1;Wolf;normal;500;11=500")
             assert(old.d == 500 and old.i["11"] == 500 and next(old.t) == nil and old.dt == 0, "an old fight string")
@@ -5170,9 +5173,11 @@ local CHECKS = {
             fights = D.Fights()
             assert(#fights == 3 and fights[1].d == 100 and fights[1].ht == 0 and next(fights[1].h) == nil,
                 "the fight kept without its healing")
-            -- (past 30 days the fights with healing stay whole; the damage-only one folds)
+            -- (past 30 days the fights fold with their healing)
             D.Compact(time() + 100 * 86400)
-            assert(#IF.charDB.damage.f == 2 and next(IF.charDB.damage.s) ~= nil, "a fight with healing folded")
+            local healed = 0
+            for _, sum in pairs(IF.charDB.damage.s) do healed = healed + sum.ht end
+            assert(#IF.charDB.damage.f == 0 and healed == 135, "the healing folded: " .. healed)
             -- (fight strings: 8 and 9 fields as before, 11 with the healing and the targets)
             local old = D.Parse("100;5;10;1;Wolf;normal;500;11=500")
             assert(old.d == 500 and old.ht == 0 and next(old.e) == nil, "an 8-field fight string")
@@ -5209,10 +5214,10 @@ local CHECKS = {
             local sum = db.s["5;normal"]
             assert(#db.f == 2, "recent fights kept: " .. #db.f)
             assert(sum and sum.s == 24 and sum.d == 550 and sum.n == 3, "the sum: " .. tostring(sum and sum.d))
-            assert(sum.i["11"] == 500 and sum.i["12"] == 50, "its spells")
+            assert(sum.i["11"].d == 500 and sum.i["12"].d == 50 and sum.i["12"].n == 1, "its spells")
             assert(sum.b == Fight(40, 5, 10, 100, 1, 11), "the best stayed: " .. tostring(sum.b))
             local after = D.Journey()
-            for level, rate in pairs(before) do assert(after[level] == rate, "the journey at level " .. level) end
+            for level, rates in pairs(before) do assert(after[level].d == rates.d, "the journey at level " .. level) end
             assert(after[5] and after[6] and not after[7], "a value for each level with fights")
             -- (a folded fight better than b replaces it)
             D.Compact(NOW + 100 * DAY)
@@ -5220,6 +5225,35 @@ local CHECKS = {
             local best = D.Best(1)
             assert(best and best.d == 200, "Best among folded bests")
             assert(D.Best(2).d == 90 and not D.Best(3), "Best of each enemy")
+        end)
+        IF.charDB.damage = store
+        D.Fights()
+        assert(ok, e)
+    end },
+    { name = "damage: a folded fight keeps its damage taken and healing in full, and the 10 attackers with most damage", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D, store = IF.Damage, IF.charDB.damage
+        local DAY, NOW = 86400, 100 * 86400
+        local taken = {}
+        for n = 1, 12 do taken[#taken + 1] = ("12@Atk%02d=%d"):format(n, n) end
+        IF.charDB.damage = { f = {
+            ("%d;5;10;1;Wolf;normal;100;11=100;%s;20=40,21=5;Hero=60,Pet=40"):format(NOW - 40 * DAY, table.concat(taken, ",")),
+        }, s = {} }
+        local ok, e = pcall(function()
+            D.Compact(NOW)
+            local sum = IF.charDB.damage.s["5;normal"]
+            assert(#IF.charDB.damage.f == 0 and sum, "the fight folded")
+            assert(sum.d == 100 and sum.dt == 78 and sum.ht == 45, "the sums keep their full amounts")
+            local names = 0
+            for _ in pairs(sum.a) do names = names + 1 end
+            assert(names == 10 and not sum.a.Atk01 and not sum.a.Atk02, "only the 10 attackers with most damage kept")
+            assert(sum.a.Atk12.d == 12 and sum.a.Atk03.s == 10 and sum.a.Atk03.n == 1, "an attacker's damage, seconds and fights")
+            assert(sum.t["12"].d == 78 and sum.t["12"].n == 1, "damage taken per spell")
+            assert(sum.h["20"].d == 40 and sum.h["21"].d == 5, "healing per spell")
+            assert(sum.e.Hero.d == 60 and sum.e.Pet.d == 40, "damage per enemy name")
+            local rates = D.Journey()[5]
+            assert(rates.d == 10 and rates.t == 7.8 and rates.h == 4.5, "the journey reads the level's taken and healing")
         end)
         IF.charDB.damage = store
         D.Fights()

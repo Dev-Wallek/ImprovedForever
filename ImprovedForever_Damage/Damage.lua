@@ -15,8 +15,11 @@
 --   damage per enemy name, "name=amount,...". Both empty when none or hidden.
 --   Older fights have no taken field (8 fields), or no healing and targets (9).
 --   Fights older than 30 days are folded (Compact) into
---   s["level;class"] = { s (seconds), d (damage), n (fights), i = { [spell] =
---   damage }, b (the best fight's string, by damage a second) }.
+--   s["level;class"] = { s (seconds), d (damage), n (fights), dt (damage taken),
+--   ht (healing), b (the best fight's string, by damage a second), and the
+--   tables i (damage per spell), h (healing per spell), t (damage taken per
+--   spell), e (damage per enemy name), a (damage taken per attacker name) of
+--   { d, s (seconds), n (fights) } each; e and a keep the 10 most }.
 --   Sums with class "" and no b can exist in older data.
 local IF = ImprovedForever
 local Secret = IF.Secret
@@ -131,24 +134,30 @@ function D.Best(creatureID)
     return creatureID and Bests()[creatureID] or nil
 end
 
--- Damage a second at each level that has fights { [level] = dps }, the
--- single fights and the folded sums together
+-- The rates a second at each level that has fights, the single fights and the
+-- folded sums together: { [level] = { d (damage dealt), t (damage taken),
+-- h (healing) } }, each nil where it has no seconds
 function D.Journey()
     local total = {}
-    local function Add(level, s, d)
+    local function Add(level, s, d, dt, ht, dealt)
         if not level then return end
-        local t = total[level] or { s = 0, d = 0 }
-        t.s, t.d = t.s + s, t.d + d
+        local t = total[level] or { s = 0, d = 0, all = 0, dt = 0, ht = 0 }
+        -- (a fight that only took damage says nothing about the damage dealt)
+        if dealt then t.s, t.d = t.s + s, t.d + d end
+        t.all, t.dt, t.ht = t.all + s, t.dt + dt, t.ht + ht
         total[level] = t
     end
-    -- (a fight that only took damage says nothing about the damage dealt)
-    for _, f in ipairs(D.Fights()) do
-        if f.d > 0 then Add(f.level, f.s, f.d) end
+    for _, f in ipairs(D.Fights()) do Add(f.level, f.s, f.d, f.dt, f.ht, f.d > 0) end
+    for key, sum in pairs(Store().s) do
+        Add(tonumber(key:match("^(%d+);")), sum.s, sum.d, sum.dt or 0, sum.ht or 0, true)
     end
-    for key, sum in pairs(Store().s) do Add(tonumber(key:match("^(%d+);")), sum.s, sum.d) end
     local out = {}
     for level, t in pairs(total) do
-        if t.s > 0 then out[level] = t.d / Round(t.s) end
+        out[level] = {
+            d = t.s > 0 and t.d / Round(t.s) or nil,
+            t = t.all > 0 and t.dt / Round(t.all) or nil,
+            h = t.all > 0 and t.ht / Round(t.all) or nil,
+        }
     end
     return out
 end
@@ -174,27 +183,60 @@ end
 ---------------------------------------------------------------------------
 -- Folding the old fights
 ---------------------------------------------------------------------------
+-- Adds a fight's amount under `key` of a list of { d, s (seconds), n (fights) }
+local function Credit(list, key, amount, s)
+    local e = list[key] or { d = 0, s = 0, n = 0 }
+    list[key] = e
+    e.d, e.s, e.n = e.d + amount, e.s + s, e.n + 1
+end
+
+-- Keeps the `max` names with the most damage (ties alphabetical), drops the rest
+local function Keep(list, max)
+    local names = {}
+    for name in pairs(list) do names[#names + 1] = name end
+    table.sort(names, function(a, b)
+        if list[a].d ~= list[b].d then return list[a].d > list[b].d end
+        return a < b
+    end)
+    for i = max + 1, #names do list[names[i]] = nil end
+end
+
 local function Fold(sums, f)
     local key = f.level .. ";" .. f.class
-    local sum = sums[key]
-    if not sum then
-        sum = { s = 0, d = 0, n = 0, i = {} }
-        sums[key] = sum
+    local sum = sums[key] or { s = 0, d = 0, n = 0, i = {} }
+    sums[key] = sum
+    -- (a sum from before S-319: its damage per spell is a plain number, no seconds or fights)
+    for spell, v in pairs(sum.i) do
+        if type(v) == "number" then sum.i[spell] = { d = v, s = 0, n = 0 } end
     end
+    sum.h, sum.t, sum.a, sum.e = sum.h or {}, sum.t or {}, sum.a or {}, sum.e or {}
+    sum.dt, sum.ht = (sum.dt or 0) + f.dt, (sum.ht or 0) + f.ht
     sum.s, sum.d, sum.n = sum.s + f.s, sum.d + f.d, sum.n + 1
-    for spell, amount in pairs(f.i) do sum.i[spell] = (sum.i[spell] or 0) + amount end
+    for spell, amount in pairs(f.i) do Credit(sum.i, spell, amount, f.s) end
+    for spell, amount in pairs(f.h) do Credit(sum.h, spell, amount, f.s) end
+    for name, amount in pairs(f.e) do Credit(sum.e, name, amount, f.s) end
+    -- (the taken damage per spell and per attacker name, each once in this fight)
+    local spells, attackers = {}, {}
+    for attacker, list in pairs(f.t) do
+        for spell, amount in pairs(list) do
+            spells[spell] = (spells[spell] or 0) + amount
+            attackers[attacker] = (attackers[attacker] or 0) + amount
+        end
+    end
+    for spell, amount in pairs(spells) do Credit(sum.t, spell, amount, f.s) end
+    for attacker, amount in pairs(attackers) do Credit(sum.a, attacker, amount, f.s) end
+    Keep(sum.e, 10)
+    Keep(sum.a, 10)
     local rate = D.Rate(f)
     if rate and (not sum.b or rate > D.Rate(D.Parse(sum.b))) then sum.b = f.line end
 end
 
--- Fights older than 30 days (at `now`) into the sums of their level and enemy class;
--- a fight with damage taken or healing stays whole, as the sums have no place for it yet
--- (ponytail: such fights pile up past 30 days until the sums take them, S-319)
+-- Fights older than 30 days (at `now`) into the sums of their level and enemy class
 function D.Compact(now)
     local store, keep = Store(), {}
     for _, line in ipairs(store.f) do
         local f = D.Parse(line)
-        if now - f.time > KEEP and f.dt == 0 and f.ht == 0 then Fold(store.s, f) else keep[#keep + 1] = line end
+        if now - f.time > KEEP then Fold(store.s, f) else keep[#keep + 1] = line end
     end
     if #keep ~= #store.f then
         store.f = keep

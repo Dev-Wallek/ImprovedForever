@@ -72,9 +72,9 @@ Depends on: S-316, S-318, S-342
 Decided: The top 10 names per level and enemy class are chosen by summed amount: targets by damage dealt, attackers by damage taken, ties alphabetical; the sums keep the full amount.
 Decided: The folded sums hold damage taken per spell and per attacker name separately, not per spell and attacker pair.
 Decided: For every folded spell and name the seconds and the number of the fights it occurred in are kept, so S-320 can give a rate and a fight count.
-- [ ] Check in `tools/loadcheck.lua`: ein verdichteter Kampf behält die Summen von Erhaltenem und Heilung und seine Namen unter den Top 10
+- [x] Check in `tools/loadcheck.lua`: ein verdichteter Kampf behält die Summen von Erhaltenem und Heilung und seine Namen unter den Top 10
 - [ ] Check: Speicher eines Charakters 1–60 mit Testdaten gemessen, Zuwachs genannt (Schätzung 30–50 KB)
-- [ ] Check: `D.Compact` faltet wieder auch Kämpfe mit erhaltenem Schaden; bis dahin bleiben sie ganz (seit 21.12., `da84682`)
+- [x] Check: `D.Compact` faltet wieder auch Kämpfe mit erhaltenem Schaden; bis dahin bleiben sie ganz (seit 21.12., `da84682`)
 
 Depends on: S-326
 

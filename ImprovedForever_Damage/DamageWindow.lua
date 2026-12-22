@@ -226,13 +226,15 @@ end
 
 local function RenderJourney()
     local journey, top, n = D.Journey(), 0, 0
-    for _, rate in pairs(journey) do
-        top = math.max(top, rate)
-        n = n + 1
+    for _, rates in pairs(journey) do
+        if rates.d then
+            top = math.max(top, rates.d)
+            n = n + 1
+        end
     end
     chartTitle:SetText(n > 0 and ("Damage a second by level (best %s)"):format(Num(top)) or "No fights yet")
     for level, c in ipairs(cols) do
-        local rate = journey[level]
+        local rate = journey[level] and journey[level].d
         c.rate = rate
         c.bar:SetHeight(rate and math.max(2, BAR_AREA * rate / top) or 1)
         if rate then c.bar:SetColorTexture(0.35, 0.6, 0.9, 1) else c.bar:SetColorTexture(1, 1, 1, 0.2) end
