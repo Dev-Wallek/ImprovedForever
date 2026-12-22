@@ -97,8 +97,9 @@ Decided: LB/RB switches between Done and Taken, a mouse click on the tab does to
 Decided: The right stick scrolls the spell list, the mouse wheel still does.
 Decided: A fight without own damage is listed under Taken only, a fight without damage taken under Done only.
 Decided: The tabs and rows keep the panel's padding and overlap nothing, also with long enemy and spell names.
-- [x] Check in `tools/loadcheck.lua`: „Done“ listet keinen Kampf ohne eigenen Schaden, „Taken“ keinen ohne erhaltenen
-- [x] Check in `tools/loadcheck.lua`: LB/RB wechselt die Ansicht, die Zeilen unter „Taken“ nennen Angreifer, Zauber und Summe
+Decided (22.12., Nutzer): alles in einer Ansicht, das ersetzt „Done“ und „Taken“ als Ansichten (auch in S-343): rechts scrollen die Abschnitte „Done“ (blau), „Taken“ (rot), „Healing“ (grün) und „Fights“ untereinander, leere fehlen, LB/RB springt zwischen ihnen. Die Liste links zeigt jeden Kampf, je Zeile die drei Werte pro Sekunde und einen Balken für den eigenen Schaden. Der Vergleich mit dem besten Kampf steht golden in der Summenzeile von „Done“.
+- [x] Check in `tools/loadcheck.lua`: jeder Kampf ist gelistet, ein leerer Abschnitt fehlt, die Zeilen nennen Angreifer, Zauber und Summe
+- [x] Check in `tools/loadcheck.lua`: LB/RB springt zwischen den Abschnitten
 - [ ] Ränder und Abstände im Spiel geprüft, mit langen Namen
 
 Depends on: S-317, S-318, S-342
@@ -118,6 +119,10 @@ Depends on: S-317, S-320, S-321, S-326
 
 ### S-322 Ansicht Heilung
 Nach der Wahl aus S-317: ein Topf, die eigene Heilung je Zauber, ohne Namen.
+
+Decided (22.12., Nutzer): keine eigene Ansicht, sondern der grüne Abschnitt „Healing“ in der gemeinsamen Ansicht (siehe S-321).
+- [x] Check in `tools/loadcheck.lua`: Heilung je Zauber für einen Kampf, in den Gruppen auch die verdichtete
+- [ ] Ränder und Abstände im Spiel geprüft
 
 Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
 Depends on: S-317, S-326
