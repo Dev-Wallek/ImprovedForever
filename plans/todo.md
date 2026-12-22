@@ -24,7 +24,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Als Nächstes (Belegung und Verkauf)
 
-- Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3, wartet auf deine Sonde (Test 117, jetzt auf der neuen Aktion; Verdacht: Autorun auf L3 läuft bei Kombis mit); S-105 gebaut bis auf die L3-Ursache; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 entschieden (doppelte Belegungen ziehen auf ihre Aktionen um), danach S-107.
+- Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3, wartet auf deine Sonde (Test 117, jetzt auf der neuen Aktion; Verdacht: Autorun auf L3 läuft bei Kombis mit); S-105 gebaut bis auf die L3-Ursache; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 gebaut (doppelte Belegungen ziehen auf ihre Aktionen um), im Spiel zu prüfen; als Nächstes S-107.
 - Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. Sonde S-117 wartet auf Test 125, dann S-118. S-121: Generator gebaut, die Daten erzeugst du (wago.tools ist aus der Sandbox gesperrt), dann committe und merge ich; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
 ## Zurückgestellt ohne Priorität (Addons-Modul, `controller-addons.md`, seit 21.12.)
 
