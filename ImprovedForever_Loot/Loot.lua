@@ -205,7 +205,8 @@ IF.OnLogin(function()
         if event ~= "UNIT_SPELLCAST_SUCCEEDED" then events:RegisterEvent(event) end
     end
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-    C_Timer.NewTicker(TICK, Lo.Tick)
+    -- (wrapped: the game's ticker refuses a hooked function, and LootPanel.lua hooks Tick)
+    C_Timer.NewTicker(TICK, function() Lo.Tick() end)
 end)
 
 ---------------------------------------------------------------------------

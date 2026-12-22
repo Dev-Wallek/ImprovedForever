@@ -39,7 +39,7 @@ IF.Panel.Add({
 })
 
 -- Set again as the run changes: a loot, the window closing, a new place (Handle), the
--- ten-second tick (its ticker takes Lo.Tick at login, after this hook), a restart and coins
+-- ten-second tick, a restart and coins
 -- (Loot's own OnBook listener comes first in the ledger's list)
 hooksecurefunc(Lo, "Handle", Update)
 hooksecurefunc(Lo, "Tick", Update)

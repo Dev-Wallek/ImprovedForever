@@ -245,6 +245,7 @@ function PlaySound() end
 -- (hooks on a table's function kept, for the checks to call them as the game would, and run
 -- after a function the table has itself; a hook on a global function runs after it)
 local tableHooks = {}
+local hookedFns = {}
 function hooksecurefunc(t, name, fn)
     local target, key, hook = _G, t, name
     if type(t) == "table" and fn then
@@ -255,11 +256,13 @@ function hooksecurefunc(t, name, fn)
         return
     end
     local orig = target[key]
-    rawset(target, key, function(...)
+    local hooked = function(...)
         local r = { orig(...) }
         hook(...)
         return unpack(r)
-    end)
+    end
+    hookedFns[hooked] = true
+    rawset(target, key, hooked)
 end
 -- (UISpecialFrames: a game window, one of another addon's, one of ours; an
 -- entry an addon put there is tainted by it)
@@ -292,7 +295,11 @@ local tooltipPostCalls = {}
 TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) tooltipPostCalls[#tooltipPostCalls + 1] = fn end }
 Enum = Stub()
 Settings = Stub()
-C_Timer = { After = function() end, NewTicker = function() return Stub() end, NewTimer = function() return Stub() end }
+-- (the game's ticker refuses a hooked function as its callback)
+C_Timer = { After = function() end, NewTimer = function() return Stub() end, NewTicker = function(_, fn)
+    if hookedFns[fn] then error("C_Timer.NewTicker: a hooked function as the callback", 2) end
+    return Stub()
+end }
 C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerItemID = function() return nil end,
     GetContainerItemInfo = function() return nil end, UseContainerItem = function() end, GetContainerNumFreeSlots = function() return 0, 0 end }
 function GetContainerNumSlots() return 0 end
