@@ -96,8 +96,8 @@ Decided: LB/RB switches between Done and Taken, a mouse click on the tab does to
 Decided: The right stick scrolls the spell list, the mouse wheel still does.
 Decided: A fight without own damage is listed under Taken only, a fight without damage taken under Done only.
 Decided: The tabs and rows keep the panel's padding and overlap nothing, also with long enemy and spell names.
-- [ ] Check in `tools/loadcheck.lua`: „Done“ listet keinen Kampf ohne eigenen Schaden, „Taken“ keinen ohne erhaltenen
-- [ ] Check in `tools/loadcheck.lua`: LB/RB wechselt die Ansicht, die Zeilen unter „Taken“ nennen Angreifer, Zauber und Summe
+- [x] Check in `tools/loadcheck.lua`: „Done“ listet keinen Kampf ohne eigenen Schaden, „Taken“ keinen ohne erhaltenen
+- [x] Check in `tools/loadcheck.lua`: LB/RB wechselt die Ansicht, die Zeilen unter „Taken“ nennen Angreifer, Zauber und Summe
 - [ ] Ränder und Abstände im Spiel geprüft, mit langen Namen
 
 Depends on: S-317, S-318, S-342

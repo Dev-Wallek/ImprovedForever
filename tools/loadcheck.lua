@@ -5023,6 +5023,37 @@ local CHECKS = {
         IF.charDB.damage, C_DamageMeter = store, meter
         assert(ok, e)
     end },
+    { name = "damage window: Done lists the fights that dealt damage, Taken those that took it; LB and RB switch them", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage and IF.Damage.Window and IF.Damage.Open) then return end
+        local store = IF.charDB.damage
+        local ok, e = pcall(function()
+            local view, win = IF.Damage.Window, rawget(_G, "ImprovedForeverDamage")
+            assert(win, "the damage window is not a global frame")
+            assert(view and view.Render, "the damage window's view is missing")
+            IF.charDB.damage = { f = {
+                "100;5;10;1;Wolf;normal;500;11=500;12@Wolf=30;;",
+                "101;5;10;2;Boar;normal;0;;12@Boar=40;;",
+                "102;5;10;3;Imp;normal;200;11=200;;;",
+                "104;5;10;5;Owl;normal;0;;12@Owl=5;;",
+            }, s = {} }
+            view.journey, view.tab = false, "done"
+            IF.Damage.Open()
+            win.__shown = true
+            view:Render()
+            assert(view.count == 2, "Done lists the two fights that dealt damage: " .. tostring(view.count))
+            local pad = Up(IF.Damage.Open, "pad", 2)
+            assert(pad and pad.catcher, "the window's pad")
+            local catcher = pad.catcher
+            catcher.__scripts.OnGamePadButtonDown(catcher, "PADRSHOULDER")
+            assert(view.tab == "taken" and view.count == 3, "RB shows Taken, with the three fights that took damage: " .. tostring(view.count))
+            catcher.__scripts.OnGamePadButtonDown(catcher, "PADLSHOULDER")
+            assert(view.tab == "done" and view.count == 2, "LB shows Done again")
+            win.__shown = false
+        end)
+        IF.charDB.damage = store
+        assert(ok, "damage window check failed: " .. (tostring(e):gsub("loadcheck%.lua", "check file")))
+    end },
     { name = "damage: the damage taken lands per attacker and spell; a taken-only fight is stored and leaves the journey alone", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage) then return end

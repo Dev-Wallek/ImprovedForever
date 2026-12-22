@@ -14,11 +14,12 @@ local H = TOP + LIST_H + MARGIN
 local RIGHT_W = W - 2 * MARGIN - SIDE_W - GAP
 local BAR_W = RIGHT_W - 2 * PAD - 90
 local SPELL_ROWS, SPELL_H, SPELL_Y = 10, 24, 134
+local TAB_W, TAB_GAP = 62, 4
 local LEVELS, COL, COL_GAP = 60, 11, 1
 local GOLD = "|cffffd100"
 local MAX_LEVEL_LABELS = { [1] = true, [10] = true, [20] = true, [30] = true, [40] = true, [50] = true, [60] = true }
 
-local view = { journey = false, sel = 1, top = 1, focus = "ours" }
+local view = { journey = false, sel = 1, top = 1, focus = "ours", tab = "done" }
 D.Window = view
 
 local function Num(n)
@@ -57,7 +58,7 @@ local function Text(parent, font, x, y)
 end
 
 local head = Text(right, "GameFontNormalLarge", PAD, -12)
-head:SetWidth(RIGHT_W - 2 * PAD)
+head:SetWidth(RIGHT_W - 2 * PAD - 2 * TAB_W - TAB_GAP - 8)
 local sub = Text(right, "GameFontHighlight", PAD, -36)
 sub:SetWidth(RIGHT_W - 2 * PAD)
 local vs = Text(right, "GameFontNormal", PAD, -62)
@@ -80,6 +81,23 @@ mark:SetColorTexture(1, 0.82, 0, 1)
 local spellsTitle = Text(right, "GameFontNormal", PAD, -116)
 spellsTitle:SetWidth(RIGHT_W - 2 * PAD)
 
+-- The views' tabs, top right of the panel: LB / RB (or a click) switch them
+local function SetTab(key)
+    view.tab, view.sel, view.top = key, 1, 1
+    view:Render()
+end
+local tabs = {}
+for i, key in ipairs({ "done", "taken" }) do
+    local tab = CreateFrame("Button", nil, right)
+    tab:SetSize(TAB_W, 20)
+    tab:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD - (2 - i) * (TAB_W + TAB_GAP), -10)
+    tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    tab.text:SetPoint("CENTER")
+    tab.text:SetText(key == "done" and "Done" or "Taken")
+    tab:SetScript("OnClick", function() SetTab(key) end)
+    tabs[key] = tab
+end
+
 local function SpellName(e)
     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(e.spell)
     if not name and GetSpellInfo then name = GetSpellInfo(e.spell) end
@@ -94,12 +112,12 @@ for i = 1, SPELL_ROWS do
     r:EnableMouse(true)
     r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.name:SetPoint("LEFT")
-    r.name:SetWidth(170)
+    r.name:SetWidth(200)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r.bar = r:CreateTexture(nil, "ARTWORK")
     r.bar:SetHeight(8)
-    r.bar:SetPoint("LEFT", 176, 0)
+    r.bar:SetPoint("LEFT", 206, 0)
     r.bar:SetColorTexture(0.35, 0.6, 0.9, 1)
     r.value = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.value:SetPoint("RIGHT")
@@ -165,6 +183,62 @@ local function SetBar(b, rate, scale, r, g, bl, label)
     b.value:Show()
 end
 
+-- The damage taken per attacker and spell, the biggest first
+local function TakenRows(f)
+    local out = {}
+    for attacker, list in pairs(f.t) do
+        for key, amount in pairs(list) do
+            local id, pet = key:match("^(%d*):?(.*)$")
+            out[#out + 1] = { attacker = attacker, spell = tonumber(id) or 0, pet = pet ~= "" and pet or nil,
+                d = amount, share = amount / f.dt }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.d ~= b.d then return a.d > b.d end
+        if a.attacker ~= b.attacker then return a.attacker < b.attacker end
+        return a.spell < b.spell
+    end)
+    return out
+end
+
+local function ShowSpells(spells, what)
+    view.top = math.max(1, math.min(view.top, #spells - SPELL_ROWS + 1))
+    spellsTitle:SetText(#spells > SPELL_ROWS and ("%s %d-%d of %d"):format(what, view.top,
+        math.min(#spells, view.top + SPELL_ROWS - 1), #spells) or what)
+    for i, r in ipairs(rows) do
+        local e = spells[view.top + i - 1]
+        r:SetShown(e ~= nil)
+        if e then
+            r.spell = e.spell
+            local name = SpellName(e)
+            if e.attacker then name = e.attacker:sub(1, 10) .. ": " .. name:sub(1, 14) else name = name:sub(1, 26) end
+            r.name:SetText(name)
+            r.bar:SetWidth(math.max(1, 120 * e.share))
+            r.value:SetText(("%s (%d%%)"):format(Num(e.d), math.floor(e.share * 100 + 0.5)))
+        end
+    end
+end
+
+local function ShowTaken(f)
+    local attackers = 0
+    for _ in pairs(f.t) do attackers = attackers + 1 end
+    vs:SetText(("Taken in total: %s from %d attacker%s"):format(Num(f.dt), attackers, attackers == 1 and "" or "s"))
+    ShowSpells(TakenRows(f), "Taken")
+end
+
+-- The fights a view lists: Done those that dealt damage, Taken those that took some
+local function Visible(fights)
+    local list = {}
+    for _, f in ipairs(fights) do
+        if view.tab == "taken" then
+            if f.dt > 0 then list[#list + 1] = f end
+        elseif f.d > 0 then
+            list[#list + 1] = f
+        end
+    end
+    return list
+end
+
 local function RenderFight(fights)
     local f = fights[view.sel]
     local entries = {}
@@ -187,7 +261,11 @@ local function RenderFight(fights)
         spellsTitle:SetText("")
         return
     end
-    head:SetText(("%s  (level %d)"):format(f.name ~= "" and f.name or "Unknown enemy", f.level or 0))
+    head:SetText(("%s  (level %d)"):format(f.name ~= "" and f.name:sub(1, 18) or "Unknown enemy", f.level or 0))
+    if view.tab == "taken" then
+        sub:SetText(("%s  -  %.1f s  -  %s taken"):format(date("%d %b %H:%M", f.time), f.s, Num(f.dt)))
+        return ShowTaken(f)
+    end
     local rate = D.Rate(f)
     sub:SetText(("%s  -  %.1f s  -  %s damage"):format(date("%d %b %H:%M", f.time), f.s, Num(f.d)))
     local best = D.Best(f.id)
@@ -208,20 +286,7 @@ local function RenderFight(fights)
         mark:SetPoint("TOPLEFT", right, "TOPLEFT", PAD + BAR_W * bestRate / top, -62 - 8 - 18 + 2)
         mark:Show()
     end
-    local spells = D.Top(f.i, math.huge)
-    view.top = math.max(1, math.min(view.top, #spells - SPELL_ROWS + 1))
-    spellsTitle:SetText(#spells > SPELL_ROWS and ("Spells %d-%d of %d"):format(view.top,
-        math.min(#spells, view.top + SPELL_ROWS - 1), #spells) or "Spells")
-    for i, r in ipairs(rows) do
-        local e = spells[view.top + i - 1]
-        r:SetShown(e ~= nil)
-        if e then
-            r.spell = e.spell
-            r.name:SetText(SpellName(e))
-            r.bar:SetWidth(math.max(1, 150 * e.share))
-            r.value:SetText(("%s (%d%%)"):format(Num(e.d), math.floor(e.share * 100 + 0.5)))
-        end
-    end
+    ShowSpells(D.Top(f.i, math.huge), "Spells")
 end
 
 local function RenderJourney()
@@ -249,7 +314,11 @@ function view:Render()
     list:SetShown(not self.journey)
     right:SetShown(not self.journey)
     chart:SetShown(self.journey)
-    local fights = D.Fights()
+    for key, tab in pairs(tabs) do
+        local on = self.tab == key
+        tab.text:SetTextColor(on and 1 or 0.6, on and 0.82 or 0.6, on and 0 or 0.6)
+    end
+    local fights = Visible(D.Fights())
     self.count = #fights
     self.sel = math.max(1, math.min(self.sel, #fights))
     if self.journey then RenderJourney() else RenderFight(fights) end
@@ -257,7 +326,8 @@ function view:Render()
         local defs = {}
         if not self.journey then
             defs[#defs + 1] = { glyph = "DPAD_UD", text = "Choose" }
-            defs[#defs + 1] = { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "Spells" }
+            defs[#defs + 1] = { "PADRSTICK", "RS", "Scroll" }
+            defs[#defs + 1] = { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "View" }
         end
         defs[#defs + 1] = { "PAD4", "Y", self.journey and "Fights" or "Journey" }
         local hint = switch and switch:Hint()
@@ -303,8 +373,7 @@ local function Press(name, down)
     elseif view.journey then return
     elseif name == "UP" then Move(-1)
     elseif name == "DOWN" then Move(1)
-    elseif name == "LB" then Scroll(-SPELL_ROWS)
-    elseif name == "RB" then Scroll(SPELL_ROWS)
+    elseif name == "LB" or name == "RB" then SetTab(view.tab == "done" and "taken" or "done")
     end
 end
 
@@ -316,11 +385,24 @@ legend.row:SetPoint("TOPRIGHT", win, "BOTTOMRIGHT", 0, -4)
 IF.Focus.EscapeClose(win)
 IF.Focus.Dock(win)
 
+-- The pad's enable: its buttons and the right stick (which scrolls the spells)
+local function Pads(on)
+    pad:Set(on)
+    if pad.catcher.EnableGamePadStick then pad.catcher:EnableGamePadStick(on and true or false) end
+end
+pad.catcher:SetScript("OnGamePadStick", function(_, stick, _, y)
+    if (stick ~= "Right" and stick ~= "Camera") or view.journey or not y or math.abs(y) < 0.5 then return end
+    local now = GetTime()
+    if now - (view.stickAt or 0) < 0.2 then return end
+    view.stickAt = now
+    Scroll(y > 0 and -1 or 1)
+end)
+
 switch = IF.Focus.Switch(win, {
     onChange = function(focus)
         local ours = focus == "ours"
         view.focus = ours and "ours" or "window"
-        pad:Set(ours)
+        Pads(ours)
         view:Render()
     end,
 })
@@ -330,7 +412,7 @@ IF.Input.OnChange(function() view:Render() end)
 win:SetScript("OnHide", function()
     view.focus = "ours"
     switch.focus = "ours"
-    pad:Set(false)
+    Pads(false)
     PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_CLOSE or 840)
 end)
 win:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -342,7 +424,7 @@ function D.Open()
     switch:Take()
     if not win:IsShown() then PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_OPEN or 839) end
     win:Show()
-    pad:Set(true)
+    Pads(true)
     view:Render()
 end
 
