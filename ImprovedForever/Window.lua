@@ -383,8 +383,9 @@ end
 ---------------------------------------------------------------------------
 -- A list down a page's left, in a dark panel: its title (the glyph that
 -- moves it), its rows, the picked one lit. list:Render(title, entries,
--- selected, focused): entries = { { label } or { header = text } };
--- onClick(index) as a row is clicked.
+-- selected, focused): entries = { { label, right } or { header = text } }
+-- (right: a short text kept whole at the row's right end, the label ends
+-- before it); onClick(index) as a row is clicked.
 ---------------------------------------------------------------------------
 function UI.SideList(parent, width, rowCount, onClick)
     local list = UI.Panel(parent, 0.4)
@@ -402,6 +403,8 @@ function UI.SideList(parent, width, rowCount, onClick)
         r.text:SetPoint("RIGHT", -6, 0)
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
+        r.right = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        r.right:SetPoint("RIGHT", -6, 0)
         r:SetScript("OnClick", function(self)
             if self.index then onClick(self.index) end
         end)
@@ -418,6 +421,8 @@ function UI.SideList(parent, width, rowCount, onClick)
             r:SetShown(e ~= nil)
             if e then
                 r.index = not e.header and index or nil
+                r.right:SetText(e.right or "")
+                r.text:SetPoint("RIGHT", e.right and -(6 + r.right:GetStringWidth() + 8) or -6, 0)
                 if e.header then
                     r.text:SetText(e.header:upper())
                     r.text:SetTextColor(unpack(KC.dimGold))
@@ -426,6 +431,7 @@ function UI.SideList(parent, width, rowCount, onClick)
                     local on = index == selected
                     r.text:SetText(e.label)
                     r.text:SetTextColor(on and 1 or 0.8, on and 0.95 or 0.74, on and 0.8 or 0.6)
+                    r.right:SetTextColor(on and 1 or 0.8, on and 0.95 or 0.74, on and 0.8 or 0.6)
                     r.focus:Light(on, not focused)
                 end
             end

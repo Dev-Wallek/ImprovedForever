@@ -5058,20 +5058,36 @@ local CHECKS = {
             assert(view.tab == "taken" and view.count == 3, "RB shows Taken, with the three fights that took damage: " .. tostring(view.count))
             assert(head:GetText():sub(1, 3) == "Owl" and vs:GetText() == "Taken in total: 5 from 1 attacker",
                 "Taken shows the sum and the attackers: " .. vs:GetText())
-            local prefix = "Graufellwö: "
-            assert(rows[1]:IsShown() and rows[1].name:GetText():sub(1, #prefix) == prefix,
-                "the attacker cut between characters: " .. tostring(rows[1].name:GetText()))
-            assert(rows[1].value:GetText() == "5 (100%)", "the row's sum: " .. tostring(rows[1].value:GetText()))
-            assert(not rows[2]:IsShown(), "one attacker and spell is one row")
-            assert(sticks == false, "a Taken fight of one row leaves the sticks free")
+            assert(rows[1]:IsShown() and rows[1].name:GetText():find("Graufellwölfe", 1, true) and not rows[1].bar:IsShown()
+                and rawget(rows[1], "spell") == nil, "the attacker's heading, its name whole: " .. tostring(rows[1].name:GetText()))
+            assert(rows[2]:IsShown() and rows[2].spell == 12 and rows[2].bar:IsShown() and rows[2].value:GetText() == "5 (100%)",
+                "its spell below it: " .. tostring(rows[2].value:GetText()))
+            assert(not rows[3]:IsShown(), "one attacker with one spell is two rows")
+            assert(sticks == false, "a Taken fight of two rows leaves the sticks free")
             Press("PADLSHOULDER")
             assert(view.tab == "done" and view.count == 3, "LB shows Done again")
             view.sel = 3
             Press("PADRSHOULDER")
             assert(view.tab == "taken" and view.sel == 3 and head:GetText():sub(1, 5) == "Wolf ",
                 "the picked fight stays picked across the views: " .. head:GetText())
-            assert(vs:GetText() == "Taken in total: 30 from 1 attacker" and rows[1].value:GetText() == "30 (100%)"
-                and rows[1].name:GetText():sub(1, 6) == "Wolf: ", "Wolf's taken row: " .. rows[1].name:GetText())
+            assert(vs:GetText() == "Taken in total: 30 from 1 attacker" and rows[2].value:GetText() == "30 (100%)"
+                and rows[1].name:GetText():find("Wolf", 1, true), "Wolf's taken rows: " .. rows[1].name:GetText())
+            -- (two attackers: the one that did most first, each one's spells below it; the fight, without an
+            -- enemy of its own, named after the first)
+            local list = Up(view.Render, "RenderFight", 3)
+            list = Up(list, "list", 3)
+            local fights = IF.charDB.damage.f
+            IF.charDB.damage.f = { "106;5;10;;;;0;;12@Boar=40,12@Wolf=30,13@Wolf=20;;" }
+            view:Render()
+            local keys = {}
+            for i = 1, 5 do keys[i] = rawget(rows[i], "spell") or rows[i].name:GetText():match("%a+|r$") end
+            assert(table.concat(keys, " ") == "Wolf|r 12 13 Boar|r 12" and not rows[6]:IsShown(),
+                "the attackers and their spells: " .. table.concat(keys, " "))
+            assert(rows[2].value:GetText() == "30 (33%)", "a spell's share of all taken: " .. rows[2].value:GetText())
+            assert(list.rows[1].text:GetText() == "Wolf" and list.rows[1].right:GetText() == "L5   9",
+                "the fight in the list, its damage taken a second: " .. list.rows[1].right:GetText())
+            IF.charDB.damage.f, view.sel = fights, 3
+            view:Render()
             Press("PADLSHOULDER")
             assert(view.tab == "done" and view.sel == 3 and head:GetText():sub(1, 5) == "Wolf ", "Done keeps the picked fight")
             view.sel = 1

@@ -1,7 +1,8 @@
--- The Damage window: your fights down the left (the enemy, its level, your
+-- The Damage window: your fights down the left (the enemy, your level, the
 -- damage a second; a gold star on the best fight against that enemy), the
--- picked fight's spells on the right with its damage a second against your
--- best against the same enemy. Y turns it to the journey: damage a second at
+-- picked fight on the right, in two views: Done, your spells and your damage a
+-- second against your best against the same enemy; Taken, the attackers, each
+-- with its spells below it. Y turns it to the journey: damage a second at
 -- each level from 1 to 60.
 local IF = ImprovedForever
 local D = IF.Damage
@@ -25,11 +26,6 @@ D.Window = view
 local function Num(n)
     n = math.floor(n + 0.5)
     return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
-end
-
--- The first n characters of a UTF-8 string (a byte cut could split one)
-local function Clip(s, n)
-    return s:match("^" .. ("[%z\1-\127\194-\244][\128-\191]*"):rep(n)) or s
 end
 
 local win = UI.Window("ImprovedForeverDamage", W, H, true)
@@ -206,22 +202,40 @@ local function SetBar(b, rate, scale, r, g, bl, label)
     b.value:Show()
 end
 
--- The damage taken per attacker and spell, the biggest first
-local function TakenRows(f)
+-- The fight's attackers and the damage each did, the most first: { { name, d } }
+local function Attackers(f)
     local out = {}
-    for attacker, list in pairs(f.t) do
-        for key, amount in pairs(list) do
-            local id, pet = key:match("^(%d*):?(.*)$")
-            out[#out + 1] = { attacker = attacker, spell = tonumber(id) or 0, pet = pet ~= "" and pet or nil,
-                d = amount, share = amount / f.dt }
-        end
+    for name, list in pairs(f.t) do
+        local sum = 0
+        for _, amount in pairs(list) do sum = sum + amount end
+        out[#out + 1] = { name = name ~= "" and name or "Unknown", list = list, d = sum }
     end
     table.sort(out, function(a, b)
         if a.d ~= b.d then return a.d > b.d end
-        if a.attacker ~= b.attacker then return a.attacker < b.attacker end
-        return a.spell < b.spell
+        return a.name < b.name
     end)
     return out
+end
+
+-- The damage taken: a heading per attacker { attacker, d }, its spells below it
+local function TakenRows(attackers, total)
+    local out = {}
+    for _, a in ipairs(attackers) do
+        out[#out + 1] = { attacker = a.name, d = a.d }
+        for _, e in ipairs(D.Top(a.list, math.huge)) do
+            e.share, e.indent = e.d / total, 14
+            out[#out + 1] = e
+        end
+    end
+    return out
+end
+
+-- The enemy a fight is named after: the one that took most damage, else (none
+-- dealt) the one that did most
+local function EnemyName(f)
+    if f.name ~= "" then return f.name end
+    local first = Attackers(f)[1]
+    return first and first.name or "Unknown"
 end
 
 local function ShowSpells(spells, what)
@@ -233,32 +247,39 @@ local function ShowSpells(spells, what)
         local e = spells[view.top + i - 1]
         r:SetShown(e ~= nil)
         if e then
+            -- (an attacker's heading: no bar, its name has the bar's room too)
+            local indent = e.indent or 0
             r.spell = e.spell
-            local name = SpellName(e)
-            if e.attacker then name = Clip(e.attacker, 10) .. ": " .. Clip(name, 14) else name = Clip(name, 26) end
-            r.name:SetText(name)
-            r.bar:SetWidth(math.max(1, 120 * e.share))
-            r.value:SetText(("%s (%d%%)"):format(Num(e.d), math.floor(e.share * 100 + 0.5)))
+            r.name:SetPoint("LEFT", indent, 0)
+            r.name:SetWidth(e.attacker and 320 or 200 - indent)
+            r.bar:SetShown(not e.attacker)
+            if e.attacker then
+                r.name:SetText(GOLD .. e.attacker .. "|r")
+                r.value:SetText(GOLD .. Num(e.d) .. "|r")
+            else
+                r.name:SetText(SpellName(e))
+                r.bar:SetWidth(math.max(1, 120 * e.share))
+                r.value:SetText(("%s (%d%%)"):format(Num(e.d), math.floor(e.share * 100 + 0.5)))
+            end
         end
     end
 end
 
 local function ShowTaken(f)
-    local attackers = 0
-    for _ in pairs(f.t) do attackers = attackers + 1 end
-    vs:SetText(("Taken in total: %s from %d attacker%s"):format(Num(f.dt), attackers, attackers == 1 and "" or "s"))
-    ShowSpells(TakenRows(f), "Taken")
+    local attackers = Attackers(f)
+    vs:SetText(("Taken in total: %s from %d attacker%s"):format(Num(f.dt), #attackers, #attackers == 1 and "" or "s"))
+    ShowSpells(TakenRows(attackers, f.dt), "Taken")
 end
 
 local function RenderFight(fights)
     local f = fights[view.sel]
     local entries = {}
+    local taken = view.tab == "taken"
     for i, fight in ipairs(fights) do
-        local rate = D.Rate(fight)
-        local best = D.Best(fight.id)
-        local name = fight.name ~= "" and fight.name or "Unknown"
-        entries[i] = { label = ("%s%s  L%d  %s"):format(best and best.line == fight.line and (GOLD .. "*|r ") or "",
-            name:sub(1, 16), fight.level or 0, rate and Num(rate) or "-") }
+        local rate, best = D.Rate(fight), D.Best(fight.id)
+        if taken then rate = fight.s > 0 and fight.dt / fight.s or nil end
+        entries[i] = { label = (not taken and best and best.line == fight.line and (GOLD .. "*|r ") or "") .. EnemyName(fight),
+            right = ("L%d   %s"):format(fight.level or 0, rate and Num(rate) or "-") }
     end
     if #entries == 0 then entries[1] = { header = "No fights yet" } end
     list:Render("FIGHTS", entries, view.sel, view.focus ~= "window")
@@ -272,8 +293,8 @@ local function RenderFight(fights)
         spellsTitle:SetText("")
         return
     end
-    head:SetText(("%s  (level %d)"):format(f.name ~= "" and Clip(f.name, 18) or "Unknown enemy", f.level or 0))
-    if view.tab == "taken" then
+    head:SetText(("%s  (level %d)"):format(EnemyName(f), f.level or 0))
+    if taken then
         sub:SetText(("%s  -  %.1f s  -  %s taken"):format(date("%d %b %H:%M", f.time), f.s, Num(f.dt)))
         return ShowTaken(f)
     end
