@@ -359,12 +359,18 @@ Hook(AH, "CancelAuction", function(id)
     end
 end)
 
+-- The game fires this for a sale too: only after the player's own CancelAuction is it a cancel, else its letter books the sale.
 -- The outcome of a free cancel is a booking over 0 copper
 On("AUCTION_CANCELED", function(id)
     local e = Get(id)
-    local cost = cancelCost[id] or 0
-    cancelCost[id] = nil
     if not (e and e.c == L.Me()) then return end
+    local cost = cancelCost[id]
+    if not cost then
+        e.state = 1
+        Put(id, e)
+        return
+    end
+    cancelCost[id] = nil
     L.Auctions()[id] = nil
     if cost == 0 then L.Book("ahcancel", 0, e.item, e.qty, e.house) end
 end)

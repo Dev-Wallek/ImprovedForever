@@ -4729,6 +4729,11 @@ local CHECKS = {
             OW.AskCancel()
             IF.AuctionConfirm.Accept()
             assert(#gone == 1 and gone[1] == 72, "Cancel it didn't")
+            -- (the game's event for a sale is not our cancel)
+            fire("AUCTION_CANCELED", 71)
+            assert(not (OW.message or ""):find("Cancelled", 1, true), "a sale shown as cancelled")
+            fire("AUCTION_CANCELED", 72)
+            assert((OW.message or ""):find("Cancelled", 1, true), "our cancel not shown")
             BY.armed = true
             OW.Press("A")
             assert(#gone == 2, "R2 + Cross didn't cancel")
@@ -6421,6 +6426,11 @@ local CHECKS = {
             r.Hook("CancelAuction", 1); Money(-5); r.Fire("AUCTION_CANCELED", 1)
             Want(DEP .. " ahcancel;-5;77;20;A"); assert(not Open_())
             r.cancelCost = 0
+            -- (canceled without the player's call: a sale, its letter books it)
+            Case(); Post(1, 20, 50, 20); r.Fire("AUCTION_CANCELED", 1)
+            Want(DEP); assert(L.OpenAuctions()[1].state == 1, "marked as sold")
+            Letter(20, 1000, 20, 50, true)
+            Want(DEP .. SALE); assert(not Open_())
             -- (partial sales: 5 of 20, then the other 15)
             Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12, true)
             Want(DEP .. " ahsale;250;77;5;A ahcut;-12;77;5;A")

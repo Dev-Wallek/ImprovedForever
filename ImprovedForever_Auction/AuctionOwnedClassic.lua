@@ -29,6 +29,7 @@ local TOP = -64                    -- the views, under their buttons
 local f, page, rows, summary, message
 local view = "list"                -- or "sales"
 local auctions = {}
+local cancelling = {}              -- the auction IDs cancelled here, until the game confirms
 local sel, top = 1, 1
 local loading = false
 local freeTop = false              -- the wheel scrolled the list (the pick out of view, kept)
@@ -319,6 +320,7 @@ end
 local function Cancel(a)
     if IF.InCombat() then return end
     OW.message = "Cancelling..."
+    cancelling[a.auctionID] = true
     AH.CancelAuction(a.auctionID)
 end
 
@@ -392,16 +394,20 @@ for _, event in ipairs({ "OWNED_AUCTIONS_UPDATED", "AUCTION_CANCELED", "AUCTION_
     "ITEM_KEY_ITEM_INFO_RECEIVED", "AUCTION_HOUSE_CLOSED" }) do
     pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, id)
     if event == "AUCTION_HOUSE_CLOSED" then
-        auctions, OW.message = {}, nil
+        auctions, cancelling, OW.message = {}, {}, nil
         return
     end
     if not (page and page:IsShown()) then return end
     if event == "OWNED_AUCTIONS_UPDATED" then
         Loaded()
     elseif event == "AUCTION_CANCELED" then
-        OW.message = "|cff5fd35fCancelled|r"
+        -- (fired for a sale too)
+        if id and cancelling[id] then
+            cancelling[id] = nil
+            OW.message = "|cff5fd35fCancelled|r"
+        end
         OW.Query()
     elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
         OW.Query()
