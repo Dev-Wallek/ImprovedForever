@@ -91,6 +91,7 @@ Depends on: S-319
 Das Fenster Schaden bekommt rechts oben die Ansichten „Done“ und „Taken“, je Kampf: „Taken“ zeigt Summe, Angreifer und Zauber des erhaltenen Schadens. Die Gruppenliste kommt mit S-343, „Healing“ mit S-322.
 
 Decided (22.12., Nutzer): LB/RB (Maus: Klick) wechselt zwischen „Done“ und „Taken“; die Zauberliste scrollt mit dem rechten Stick, das Mausrad bleibt; LT/RT bleibt der Fensterwechsel, Y die Reise. Ein Kampf ohne eigenen Schaden steht nur unter „Taken“, einer ohne erhaltenen nur unter „Done“.
+Decided (22.12., Nutzer): unter „Taken“ steht jeder Angreifer als Überschrift mit seiner Summe, seine Zauber eingerückt darunter; Namen werden nicht nach Zeichenzahl gekürzt.
 Decided: Only the views Done and Taken for a single fight are built; no group list (S-343) and no Healing tab (S-322).
 Decided: LB/RB switches between Done and Taken, a mouse click on the tab does too; LT/RT stays the window switch, Y the journey.
 Decided: The right stick scrolls the spell list, the mouse wheel still does.
