@@ -5026,8 +5026,11 @@ local CHECKS = {
     { name = "damage window: Done lists the fights that dealt damage, Taken those that took it; LB and RB switch them", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage and IF.Damage.Window and IF.Damage.Open) then return end
-        local store = IF.charDB.damage
+        local store, mode, dim = IF.charDB.damage, IF.db.inputMode, IF.Focus.DimNative
         local ok, e = pcall(function()
+            IF.db.inputMode = "pad"
+            -- (the stub's FrameGlow has no alpha to read: the dimming is not what this checks)
+            IF.Focus.DimNative = function() end
             local view, win = IF.Damage.Window, rawget(_G, "ImprovedForeverDamage")
             assert(win, "the damage window is not a global frame")
             assert(view and view.Render, "the damage window's view is missing")
@@ -5035,23 +5038,52 @@ local CHECKS = {
                 "100;5;10;1;Wolf;normal;500;11=500;12@Wolf=30;;",
                 "101;5;10;2;Boar;normal;0;;12@Boar=40;;",
                 "102;5;10;3;Imp;normal;200;11=200;;;",
-                "104;5;10;5;Owl;normal;0;;12@Owl=5;;",
+                "104;5;10;5;Owl;normal;0;;12@Graufellwölfe=5;;",
+                "105;5;10;6;Rat;normal;11;1=1,2=1,3=1,4=1,5=1,6=1,7=1,8=1,9=1,10=1,11=1;;;",
             }, s = {} }
+            local pad = Up(IF.Damage.Open, "pad", 2)
+            assert(pad and pad.catcher, "the window's pad")
+            local catcher, sticks = pad.catcher, nil
+            catcher.EnableGamePadStick = function(_, on) sticks = on end
+            local head, vs, rows = Up(view.Render, "head", 3), Up(view.Render, "vs", 3), Up(view.Render, "rows", 3)
+            assert(head and vs and rows, "the window's labels are not reachable")
+            local function Press(key) catcher.__scripts.OnGamePadButtonDown(catcher, key) end
             view.journey, view.tab = false, "done"
             IF.Damage.Open()
             win.__shown = true
             view:Render()
-            assert(view.count == 2, "Done lists the two fights that dealt damage: " .. tostring(view.count))
-            local pad = Up(IF.Damage.Open, "pad", 2)
-            assert(pad and pad.catcher, "the window's pad")
-            local catcher = pad.catcher
-            catcher.__scripts.OnGamePadButtonDown(catcher, "PADRSHOULDER")
+            assert(view.count == 3, "Done lists the three fights that dealt damage: " .. tostring(view.count))
+            assert(head:GetText():sub(1, 3) == "Rat" and sticks == true, "Done shows the newest fight, its spells scroll with the stick")
+            Press("PADRSHOULDER")
             assert(view.tab == "taken" and view.count == 3, "RB shows Taken, with the three fights that took damage: " .. tostring(view.count))
-            catcher.__scripts.OnGamePadButtonDown(catcher, "PADLSHOULDER")
-            assert(view.tab == "done" and view.count == 2, "LB shows Done again")
+            assert(head:GetText():sub(1, 3) == "Owl" and vs:GetText() == "Taken in total: 5 from 1 attacker",
+                "Taken shows the sum and the attackers: " .. vs:GetText())
+            local prefix = "Graufellwö: "
+            assert(rows[1]:IsShown() and rows[1].name:GetText():sub(1, #prefix) == prefix,
+                "the attacker cut between characters: " .. tostring(rows[1].name:GetText()))
+            assert(rows[1].value:GetText() == "5 (100%)", "the row's sum: " .. tostring(rows[1].value:GetText()))
+            assert(not rows[2]:IsShown(), "one attacker and spell is one row")
+            assert(sticks == false, "a Taken fight of one row leaves the sticks free")
+            Press("PADLSHOULDER")
+            assert(view.tab == "done" and view.count == 3, "LB shows Done again")
+            view.sel = 3
+            Press("PADRSHOULDER")
+            assert(view.tab == "taken" and view.sel == 3 and head:GetText():sub(1, 5) == "Wolf ",
+                "the picked fight stays picked across the views: " .. head:GetText())
+            assert(vs:GetText() == "Taken in total: 30 from 1 attacker" and rows[1].value:GetText() == "30 (100%)"
+                and rows[1].name:GetText():sub(1, 6) == "Wolf: ", "Wolf's taken row: " .. rows[1].name:GetText())
+            Press("PADLSHOULDER")
+            assert(view.tab == "done" and view.sel == 3 and head:GetText():sub(1, 5) == "Wolf ", "Done keeps the picked fight")
+            view.sel = 1
+            view:Render()
+            assert(sticks == true, "the newest fight's spells scroll with the stick")
+            Press("PAD4")
+            assert(view.journey and sticks == false, "the journey takes no sticks")
+            Press("PAD4")
+            assert(not view.journey and sticks == true, "back from the journey, the sticks scroll again")
             win.__shown = false
         end)
-        IF.charDB.damage = store
+        IF.charDB.damage, IF.db.inputMode, IF.Focus.DimNative = store, mode, dim
         assert(ok, "damage window check failed: " .. (tostring(e):gsub("loadcheck%.lua", "check file")))
     end },
     { name = "damage: the damage taken lands per attacker and spell; a taken-only fight is stored and leaves the journey alone", fn = function()

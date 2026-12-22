@@ -27,6 +27,11 @@ local function Num(n)
     return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
 end
 
+-- The first n characters of a UTF-8 string (a byte cut could split one)
+local function Clip(s, n)
+    return s:match("^" .. ("[%z\1-\127\194-\244][\128-\191]*"):rep(n)) or s
+end
+
 local win = UI.Window("ImprovedForeverDamage", W, H, true)
 win:SetTitle("Damage")
 
@@ -81,9 +86,27 @@ mark:SetColorTexture(1, 0.82, 0, 1)
 local spellsTitle = Text(right, "GameFontNormal", PAD, -116)
 spellsTitle:SetWidth(RIGHT_W - 2 * PAD)
 
--- The views' tabs, top right of the panel: LB / RB (or a click) switch them
+-- The fights a view lists: Done those that dealt damage, Taken those that took some
+local function Visible(fights)
+    local list = {}
+    for _, f in ipairs(fights) do
+        if view.tab == "taken" then
+            if f.dt > 0 then list[#list + 1] = f end
+        elseif f.d > 0 then
+            list[#list + 1] = f
+        end
+    end
+    return list
+end
+
+-- The views' tabs, top right of the panel: LB / RB (or a click) switch them;
+-- the picked fight stays picked when it is in the other view too
 local function SetTab(key)
-    view.tab, view.sel, view.top = key, 1, 1
+    local picked = Visible(D.Fights())[view.sel]
+    view.tab, view.top, view.sel = key, 1, 1
+    for i, f in ipairs(Visible(D.Fights())) do
+        if picked and f.line == picked.line then view.sel = i end
+    end
     view:Render()
 end
 local tabs = {}
@@ -202,6 +225,7 @@ local function TakenRows(f)
 end
 
 local function ShowSpells(spells, what)
+    view.scrolls = #spells > SPELL_ROWS
     view.top = math.max(1, math.min(view.top, #spells - SPELL_ROWS + 1))
     spellsTitle:SetText(#spells > SPELL_ROWS and ("%s %d-%d of %d"):format(what, view.top,
         math.min(#spells, view.top + SPELL_ROWS - 1), #spells) or what)
@@ -211,7 +235,7 @@ local function ShowSpells(spells, what)
         if e then
             r.spell = e.spell
             local name = SpellName(e)
-            if e.attacker then name = e.attacker:sub(1, 10) .. ": " .. name:sub(1, 14) else name = name:sub(1, 26) end
+            if e.attacker then name = Clip(e.attacker, 10) .. ": " .. Clip(name, 14) else name = Clip(name, 26) end
             r.name:SetText(name)
             r.bar:SetWidth(math.max(1, 120 * e.share))
             r.value:SetText(("%s (%d%%)"):format(Num(e.d), math.floor(e.share * 100 + 0.5)))
@@ -224,19 +248,6 @@ local function ShowTaken(f)
     for _ in pairs(f.t) do attackers = attackers + 1 end
     vs:SetText(("Taken in total: %s from %d attacker%s"):format(Num(f.dt), attackers, attackers == 1 and "" or "s"))
     ShowSpells(TakenRows(f), "Taken")
-end
-
--- The fights a view lists: Done those that dealt damage, Taken those that took some
-local function Visible(fights)
-    local list = {}
-    for _, f in ipairs(fights) do
-        if view.tab == "taken" then
-            if f.dt > 0 then list[#list + 1] = f end
-        elseif f.d > 0 then
-            list[#list + 1] = f
-        end
-    end
-    return list
 end
 
 local function RenderFight(fights)
@@ -261,7 +272,7 @@ local function RenderFight(fights)
         spellsTitle:SetText("")
         return
     end
-    head:SetText(("%s  (level %d)"):format(f.name ~= "" and f.name:sub(1, 18) or "Unknown enemy", f.level or 0))
+    head:SetText(("%s  (level %d)"):format(f.name ~= "" and Clip(f.name, 18) or "Unknown enemy", f.level or 0))
     if view.tab == "taken" then
         sub:SetText(("%s  -  %.1f s  -  %s taken"):format(date("%d %b %H:%M", f.time), f.s, Num(f.dt)))
         return ShowTaken(f)
@@ -321,7 +332,9 @@ function view:Render()
     local fights = Visible(D.Fights())
     self.count = #fights
     self.sel = math.max(1, math.min(self.sel, #fights))
+    self.scrolls = false
     if self.journey then RenderJourney() else RenderFight(fights) end
+    self.Sticks(focused and pad and not self.journey and self.scrolls)
     if focused and pad then
         local defs = {}
         if not self.journey then
@@ -385,10 +398,16 @@ legend.row:SetPoint("TOPRIGHT", win, "BOTTOMRIGHT", 0, -4)
 IF.Focus.EscapeClose(win)
 IF.Focus.Dock(win)
 
--- The pad's enable: its buttons and the right stick (which scrolls the spells)
+-- The sticks are taken only while the window has the pad and has spells to scroll
+-- (Render sets them): the right one scrolls, the character and camera stay still
+view.Sticks = function(on)
+    if pad.catcher.EnableGamePadStick then pad.catcher:EnableGamePadStick(on and true or false) end
+end
+
+-- The pad's enable: its buttons (the sticks go off with it; Render turns them on)
 local function Pads(on)
     pad:Set(on)
-    if pad.catcher.EnableGamePadStick then pad.catcher:EnableGamePadStick(on and true or false) end
+    if not on then view.Sticks(false) end
 end
 pad.catcher:SetScript("OnGamePadStick", function(_, stick, _, y)
     if (stick ~= "Right" and stick ~= "Camera") or view.journey or not y or math.abs(y) < 0.5 then return end
