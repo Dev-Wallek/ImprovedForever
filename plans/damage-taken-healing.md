@@ -90,7 +90,7 @@ Depends on: S-317, S-318, S-342
 Statt einer langen Liste einzelner Kämpfe zeigt die Liste links Gruppen: je Gegner, Tag, Woche oder Stufe, oder die einzelnen Kämpfe; rechts Summe, Zauber und Kämpfe der Gruppe, A öffnet die Kämpfe der Gruppe, X filtert den Gegnertyp (normal, Elite, Boss). Gilt für jede Ansicht (Gemacht, Erhalten, Heilung).
 
 Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
-Question: Variante A legt die Wahl der Gruppe auf LT/RT, die `CLAUDE.md` dem Fensterwechsel vorbehält. Empfehlung: Steuerkreuz links/rechts wählt die Gruppe, LT/RT bleibt der Fensterwechsel.
+Decided (22.12., Nutzer): Steuerkreuz links/rechts wählt die Gruppe, nicht LT/RT; LT/RT bleibt der Fensterwechsel.
 Depends on: S-317, S-320, S-321, S-326
 
 ### S-322 Ansicht Heilung
