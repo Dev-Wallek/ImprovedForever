@@ -152,3 +152,5 @@
 | ImprovedForever/plans/lowest-price.md | S-340 | Tests im Spiel eintragen | ✅ | 2026-12-21 |
 | ImprovedForever/plans/bindings-overhaul.md | S-106 | Eigene Belegungen auf die Regel der Aktionen bringen | ✅ | 2026-12-22 |
 | ImprovedForever/plans/todo.md | S-341 | Kaufen-Tab: ausgeblendete Treffer einer Namenssuche zeigen | ✅ | 2026-12-22 |
+| ImprovedForever/plans/damage-taken-healing.md | S-316 | Was der Schadensmesser für Erhaltenes, Heilung und Ziele liefert | ✅ | 2026-12-22 |
+| ImprovedForever/plans/damage-taken-healing.md | S-317 | Ansichten wählen | ✅ | 2026-12-22 |
