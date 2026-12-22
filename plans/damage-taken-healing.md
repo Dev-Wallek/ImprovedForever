@@ -2,7 +2,7 @@
 
 Ziel: das Modul Schaden zeigt neben dem eigenen Schaden auch den erhaltenen (je Angreifer und Zauber) und die eigene Heilung je Zauber, dazu eine Übersicht über alle Kämpfe je Zauber und je Spieler/Monster, nach Stärke sortiert.
 
-Entschieden 21.12. (Nutzer): Modul Schaden erweitern, keine neuen Module. Schaden erhalten je Angreifer und Zauber. Heilung als ein Topf, alles, was der Spieler heilt, je Zauber und ohne Namen (22.12.: der Schadensmesser nennt kein Ziel, S-316); Schilde (Absorbs) zählen mit. Speicher wie Schaden: einzelne Kämpfe 30 Tage, danach je Stufe und Gegnertyp verdichtet, die Reise 1–60 auch für die neuen Werte. Übersicht: Zeitraum 7 / 30 Tage und „Gesamt“ (die Verdichtung behält dafür die Top 10 Namen), sortierbar nach Summe oder pro Sekunde. Quelle: Forevers Schadensmesser (`C_DamageMeter`: DamageDone, DamageTaken, HealingDone, Absorbs, EnemyDamageTaken). Neue Felder ohne Übernahme alter Kämpfe.
+Entschieden 21.12. (Nutzer): Modul Schaden erweitern, keine neuen Module. Schaden erhalten je Angreifer und Zauber. Heilung als ein Topf, alles, was der Spieler heilt, je Zauber und ohne Namen (22.12.: der Schadensmesser nennt kein Ziel, S-316); Schilde (Absorbs) zählen mit. Speicher wie Schaden: einzelne Kämpfe 30 Tage, danach je Stufe und Gegnertyp verdichtet, die Reise 1–60 auch für die neuen Werte. Übersicht: Zeitraum 7 / 30 Tage und „Gesamt“ (die Verdichtung behält dafür alle Namen), sortierbar nach Summe oder pro Sekunde. Quelle: Forevers Schadensmesser (`C_DamageMeter`: DamageDone, DamageTaken, HealingDone, Absorbs, EnemyDamageTaken). Neue Felder ohne Übernahme alter Kämpfe.
 
 ### S-316 Was der Schadensmesser für Erhaltenes, Heilung und Ziele liefert
 Sonde im Testpad, Log in die SavedVariables: nach je einem Kampf solo, einem in der Gruppe mit Heiler und einem mit Selbstheilung, Schild und Heiltrank alles aus DamageDone, DamageTaken, HealingDone, Absorbs und EnemyDamageTaken für den Spieler und die anderen Quellen, mit `combatSpells` und `combatSpellDetails`. Zu klären: Angreifer je Treffer (`creatureName` oder `unitName`), Ziel je Heilzauber, ob fremde Heiler den Spieler als Ziel zeigen, Überheilung, eigener Schaden je Ziel (in der Gruppe nur der eigene), ob Zeit je Zauber oder Name ablesbar ist (für pro Sekunde), welche Werte nach dem Kampf noch geheim sind, ob ein Kampf ohne eigenen Schaden eine Sitzung ist.
@@ -68,12 +68,12 @@ Decided: A hidden value in the healing or target part leaves only that part out,
 Depends on: S-316, S-318, S-342
 
 ### S-319 Neue Werte verdichten
-`D.Compact` verdichtet nach 30 Tagen auch Erhaltenes und Heilung je Stufe und Gegnertyp (Summen, Anteile je Zauber) und behält je Stufe und Gegnertyp die Top 10 Namen der Ziele und der Angreifer. Die Reise liest die neuen Werte je Stufe.
-Decided: The top 10 names per level and enemy class are chosen by summed amount: targets by damage dealt, attackers by damage taken, ties alphabetical; the sums keep the full amount.
+`D.Compact` verdichtet nach 30 Tagen auch Erhaltenes und Heilung je Stufe und Gegnertyp (Summen, Anteile je Zauber) und behält je Stufe und Gegnertyp alle Namen der Ziele und der Angreifer. Die Reise liest die neuen Werte je Stufe.
+Decided (22.12., Nutzer): alle Namen statt der Top 10 (ein gestrichener Name verlor seine Summe), jede Liste als ein Text gepackt.
 Decided: The folded sums hold damage taken per spell and per attacker name separately, not per spell and attacker pair.
 Decided: For every folded spell and name the seconds and the number of the fights it occurred in are kept, so S-320 can give a rate and a fight count.
-- [x] Check in `tools/loadcheck.lua`: ein verdichteter Kampf behält die Summen von Erhaltenem und Heilung und seine Namen unter den Top 10
-- [ ] Check: Speicher eines Charakters 1–60 mit Testdaten gemessen, Zuwachs genannt (Schätzung 30–50 KB)
+- [x] Check in `tools/loadcheck.lua`: ein verdichteter Kampf behält die Summen von Erhaltenem und Heilung und alle Namen
+- [x] Check: Speicher eines Charakters 1–60 mit Testdaten gemessen, Zuwachs genannt: 9000 Kämpfe, 25 Gegnernamen je Stufe: 272 KB, davon rund 200 KB Zuwachs (12 Namen: 130 KB, 40 Namen: 270 KB)
 - [x] Check: `D.Compact` faltet wieder auch Kämpfe mit erhaltenem Schaden; bis dahin bleiben sie ganz (seit 21.12., `da84682`)
 
 Depends on: S-326
