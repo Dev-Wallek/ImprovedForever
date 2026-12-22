@@ -4,9 +4,9 @@
 -- opens a window instead of its own game action. Each is an override
 -- binding to a secure button running a macro, so it works in combat (it can
 -- only change out of it). Set in the Bindings tab (BindEditor.lua);
--- IF.db.overrides = { [spec] = action }, actions as the touchpad's
--- (Touchpad.lua). Not on R3 (the wheels') nor a PlayStation touchpad (its
--- corners').
+-- IF.charDB.overrides = { [spec] = action }, the character's own, actions as
+-- the touchpad's (Touchpad.lua). Not on R3 (the wheels') nor a PlayStation
+-- touchpad (its corners').
 local _, IF = ...
 
 local O = {}
@@ -15,14 +15,41 @@ IF.Override = O
 function O.Settings()
     -- (the bind probe's log, the probe gone)
     IF.db.bindLog = nil
-    IF.db.overrides = IF.db.overrides or {}
+    local char = IF.charDB
+    char.overrides = char.overrides or {}
     -- A press the game keeps (Binds.GameOwns; set before it was refused):
     -- never runs, let go
-    for spec in pairs(IF.db.overrides) do
+    for spec in pairs(char.overrides) do
         local _, _, double = IF.Binds.Parse(spec)
-        if not double and IF.Binds.GameOwns(spec) then IF.db.overrides[spec] = nil end
+        if not double and IF.Binds.GameOwns(spec) then char.overrides[spec] = nil end
     end
-    return IF.db.overrides
+    return char.overrides
+end
+
+-- Presses and keys saved for the whole account (IF.db) go to one character:
+-- a spell to the first one logging in that has it in the spellbook (by name:
+-- any rank), everything else to the first one logging in. A press the
+-- character has set itself stays.
+function O.TakeShared()
+    local db, char = IF.db, IF.charDB
+    char.keyBinds = char.keyBinds or db.keyBinds
+    db.keyBinds = nil
+    if not (db.overrides or db.keyActions) then return end
+    local known = {}
+    for _, spell in ipairs(IF.GetSpellbookSpells()) do known[spell.name] = true end
+    for _, name in ipairs({ "overrides", "keyActions" }) do
+        local shared = db[name] or {}
+        local own = char[name] or {}
+        char[name] = own
+        for press, action in pairs(shared) do
+            local id = tonumber(action:match("^spell:(%d+)"))
+            if not id or known[IF.SpellInfo(id) or ""] then
+                if own[press] == nil then own[press] = action end
+                shared[press] = nil
+            end
+        end
+        if not next(shared) then db[name] = nil end
+    end
 end
 
 function O.Get(button)
@@ -278,18 +305,18 @@ function O.Apply()
 end
 
 -- Actions on keyboard keys (the Bindings tab's keyboard / mouse press of
--- a spell, item...): IF.db.keyActions = { [key] = action }, "ALT-F". Each
+-- a spell, item...): IF.charDB.keyActions = { [key] = action }, "ALT-F". Each
 -- an override binding to the same kind of secure button, whatever has the
 -- focus, out of combat (kept through it).
 local keyOwner = CreateFrame("Frame", "ImprovedForeverKeyActions")
 
 function O.KeySettings()
-    IF.db.keyActions = IF.db.keyActions or {}
-    return IF.db.keyActions
+    IF.charDB.keyActions = IF.charDB.keyActions or {}
+    return IF.charDB.keyActions
 end
 
 function O.KeyAction(key)
-    return IF.db and O.KeySettings()[key] or nil
+    return IF.charDB and O.KeySettings()[key] or nil
 end
 
 function O.ApplyKeys()
@@ -336,11 +363,11 @@ function O.Set(button, action)
 end
 
 -- A binding that went away (id) leaves its presses to an action: its pad press (spec) and its
--- keyboard key (IF.db.keyBinds[id]) go on as the action where the press is free for one (none
+-- keyboard key (IF.charDB.keyBinds[id]) go on as the action where the press is free for one (none
 -- yet; a press the core takes, B.KeyOf; a key, not a click). The caller clears spec; the key is
 -- cleared here. Applied now: the login may have run the bindings already.
 function O.Adopt(id, spec, action)
-    local B, keys = IF.Binds, IF.db.keyBinds
+    local B, keys = IF.Binds, IF.charDB.keyBinds
     local key = keys and keys[id]
     if spec and B.KeyOf(spec) and O.Settings()[spec] == nil then O.Settings()[spec] = action end
     if type(key) == "string" and not B.IsClick(key) and O.KeySettings()[key] == nil then

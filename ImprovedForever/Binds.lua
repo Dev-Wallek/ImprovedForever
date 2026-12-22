@@ -593,8 +593,9 @@ end
 -- a button the key clicks: a secure one, the peek map's); def.click(item)
 -- takes a click on an item, and a key acts on the item under the mouse
 -- (IF.Input.Hovered). def.defaultKey: its key until one is set.
--- IF.db.keyBinds = { [id] = spec, or false: none }. Keys are override
--- bindings (out of combat; kept through it), on whatever has the focus.
+-- IF.charDB.keyBinds = { [id] = spec, or false: none }, the character's own.
+-- Keys are override bindings (out of combat; kept through it), on whatever
+-- has the focus.
 ---------------------------------------------------------------------------
 local CLICK_NAMES = { BUTTON1 = "Left Click", BUTTON2 = "Right Click", BUTTON3 = "Middle Click" }
 local MOUSE_KEY = { LeftButton = "BUTTON1", RightButton = "BUTTON2", MiddleButton = "BUTTON3" }
@@ -639,13 +640,13 @@ function B.KeyFits(def, spec)
 end
 
 local function KeyDB()
-    IF.db.keyBinds = IF.db.keyBinds or {}
-    return IF.db.keyBinds
+    IF.charDB.keyBinds = IF.charDB.keyBinds or {}
+    return IF.charDB.keyBinds
 end
 
 -- def's keyboard / mouse press, or nil
 function B.KeyBind(def)
-    if not (def and B.TakesKey(def) and IF.db) then return nil end
+    if not (def and B.TakesKey(def) and IF.charDB) then return nil end
     local spec = KeyDB()[def.id]
     if spec == false then return nil end
     return spec or def.defaultKey
@@ -751,9 +752,9 @@ function B.ResetAll()
     for _, def in ipairs(B.All()) do
         if def.reset then pcall(def.reset) end
     end
-    IF.db.keyBinds = nil
-    IF.db.keyActions = nil
-    IF.db.overrides = nil
+    IF.charDB.keyBinds = nil
+    IF.charDB.keyActions = nil
+    IF.charDB.overrides = nil
     -- (the touchpad: its corners and doubles; the touch cursor's saved setting kept)
     local keep = IF.db.touch and IF.db.touch.touchCursor
     IF.db.touch = { touchCursor = keep }

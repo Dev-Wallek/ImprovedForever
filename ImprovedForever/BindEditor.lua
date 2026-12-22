@@ -1376,7 +1376,7 @@ function P:ResetDefault()
         B.Assign(def.id, def.default)
     end
     -- (its keyboard / mouse press: its own default again)
-    if IF.db.keyBinds then IF.db.keyBinds[def.id] = nil end
+    if IF.charDB.keyBinds then IF.charDB.keyBinds[def.id] = nil end
     B.ApplyKeys()
     Done((e.name or "") .. ": default binding restored")
 end

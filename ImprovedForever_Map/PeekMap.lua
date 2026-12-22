@@ -781,7 +781,7 @@ function PeekMap.Apply()
 end
 
 -- Saved presses of the peek map's own binding (IF.db.peekMapKey, its key
--- in IF.db.keyBinds) go on as its action, on the same press
+-- in IF.charDB.keyBinds) go on as its action, on the same press
 local function Migrate()
     IF.Override.Adopt("peekmap", IF.db.peekMapKey, "peekmap")
     IF.db.peekMapKey = nil

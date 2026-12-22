@@ -6075,12 +6075,12 @@ local CHECKS = {
     { name = "binds: a removed binding's presses become its action at login", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.db and IF.Override and IF.Finances and IF.Loot and IF.Damage) then return end
-        local db, O = IF.db, IF.Override
-        local saved = { db.keyBinds, db.financesKey, db.lootKey, db.damageKey, db.overrides, db.keyActions }
+        local db, char, O = IF.db, IF.charDB, IF.Override
+        local saved = { char.keyBinds, db.financesKey, db.lootKey, db.damageKey, char.overrides, char.keyActions }
         local ok, e = pcall(function()
-            db.keyBinds = { loot = "F9", finances = "F8" }
+            char.keyBinds = { loot = "F9", finances = "F8" }
             db.financesKey, db.lootKey, db.damageKey = "PADDLEFT", "PADRSTICK", "PADDUP"
-            db.overrides, db.keyActions = { PADDUP = "wiki" }, { F8 = "wiki" }
+            char.overrides, char.keyActions = { PADDUP = "wiki" }, { F8 = "wiki" }
             fire("PLAYER_LOGIN")
             assert(O.Settings().PADDLEFT == "finances", "the pad press: " .. tostring(O.Settings().PADDLEFT))
             assert(O.KeySettings().F9 == "loot", "the key: " .. tostring(O.KeySettings().F9))
@@ -6088,9 +6088,52 @@ local CHECKS = {
             assert(O.Settings().PADDUP == "wiki", "a pad press that has an action lost it")
             assert(O.KeySettings().F8 == "wiki", "a key that has an action lost it")
             assert(db.financesKey == nil and db.lootKey == nil and db.damageKey == nil, "the old pad values are still there")
-            assert(db.keyBinds.loot == nil and db.keyBinds.finances == nil, "the old keyboard values are still there")
+            assert(char.keyBinds.loot == nil and char.keyBinds.finances == nil, "the old keyboard values are still there")
         end)
-        db.keyBinds, db.financesKey, db.lootKey, db.damageKey, db.overrides, db.keyActions = unpack(saved, 1, 6)
+        char.keyBinds, db.financesKey, db.lootKey, db.damageKey, char.overrides, char.keyActions = unpack(saved, 1, 6)
+        if not ok then error(e, 0) end
+    end },
+    { name = "binds: each character has its own keys and presses", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.charDB and IF.Override) then return end
+        local db, O, B = IF.db, IF.Override, IF.Binds
+        local wasChar, book, info = IF.charDB, IF.GetSpellbookSpells, IF.SpellInfo
+        local saved = { db.keyBinds, db.overrides, db.keyActions }
+        local paladin, warlock = {}, { keyActions = { E = "bags" } }
+        local function Login(char, spell)
+            IF.GetSpellbookSpells = function() return { { name = spell, ranks = {} } } end
+            _G.ImprovedForeverCharDB = char
+            fire("PLAYER_LOGIN")
+        end
+        local ok, e = pcall(function()
+            IF.SpellInfo = function(id) return ({ "Holy Light", "Holy Light", "Shadow Bolt" })[id] end
+            -- What the account shared: a spell goes to who knows it (any rank), the rest to the first login
+            db.keyBinds = { someBinding = "F7" }
+            db.keyActions = { Q = "spell:1", R = "spell:2:rank", E = "spell:3", F = "wiki" }
+            db.overrides = { PADDUP = "spell:1" }
+            Login(warlock, "Shadow Bolt")
+            local keys = O.KeySettings()
+            assert(keys.Q == nil and keys.R == nil and O.Get("PADDUP") == nil, "the warlock got the paladin's spells")
+            assert(keys.E == "bags" and keys.F == "wiki", "the warlock's keys: " .. tostring(keys.E) .. " / " .. tostring(keys.F))
+            assert(warlock.keyBinds.someBinding == "F7" and db.keyBinds == nil, "the bindings' keys didn't move")
+            Login(paladin, "Holy Light")
+            keys = O.KeySettings()
+            assert(keys.Q == "spell:1" and keys.R == "spell:2:rank" and O.Get("PADDUP") == "spell:1", "the paladin lost a spell")
+            assert(keys.E == nil and keys.F == nil, "the paladin got the warlock's keys")
+            assert(db.keyActions == nil and db.overrides == nil, "the shared presses are still there")
+            -- Set on one, not on the other
+            O.SetKey("F6", "spell:1")
+            local def = B.All()[1]
+            for _, d in ipairs(B.All()) do if B.TakesKey(d) then def = d end end
+            if B.TakesKey(def) then B.SetKey(def.id, "F5") end
+            Login(warlock, "Shadow Bolt")
+            assert(O.KeyAction("F6") == nil and #B.KeyBound("F5") == 0, "a key set on one character is on the other")
+        end)
+        IF.GetSpellbookSpells, IF.SpellInfo = book, info
+        db.keyBinds, db.overrides, db.keyActions = nil, nil, nil
+        _G.ImprovedForeverCharDB = wasChar
+        fire("PLAYER_LOGIN")
+        db.keyBinds, db.overrides, db.keyActions = unpack(saved, 1, 3)
         if not ok then error(e, 0) end
     end },
     -- (S-229: the purse against the booked; a difference is booked as unknown)
