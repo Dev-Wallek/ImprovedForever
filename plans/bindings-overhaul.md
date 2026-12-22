@@ -31,9 +31,12 @@ Nutzerwunsch (24.11.): L1/R1/L2/R2 auch, solange die Karte den Fokus hat, die Le
 Depends on: S-115
 
 ### S-106 Eigene Belegungen auf die Regel der Aktionen bringen
-Die übrigen eigenen Belegungen (`B.Add`: Minikarten-Namen, Zerstören, Aufräumen, Junk-Markierung, Menü-Doppeldruck, `touch`, `focuspanels`, `fishcollection`, `chatkeyboard`, `recentloot`, `wiki`) gegen die Regeln der Aktionen (`Binds.lua` `KeyOf`, `ActionFits`) halten. Offene Entscheidung des Nutzers (Stand: keine ist ein echtes Doppel; Wiki öffnet gehalten die Seite des Items unter dem Cursor, Destroy geht nur bei offener Tasche, Minikarten-Namen, Fish Collection und Recent loot werden nur beobachtet, die Taste behält ihre eigene Aktion; eine Aktion übernimmt die Taste ganz): wo eine Belegung dasselbe tut wie eine Aktion in `Actions.lua` (Wiki, Fish Collection, Recent loot, Destroy, Minimap labels), fällt die Belegung weg und ihre alte Taste zieht auf die Aktion um, wie bei der Peek map (S-105)? Jede übrige Abweichung wird angeglichen oder bekommt ihren Grund in `tip`.
-- [ ] jede Belegung aus der Liste angeglichen, umgezogen oder mit Grund in `tip`
-- [ ] eine alte Taste einer weggefallenen Belegung steht nach dem Login als Aktion auf derselben Taste
+Die eigenen Belegungen (`B.Add`: `menu`, `touch`, `focuspanels`, `chatkeyboard`, `destroy`, `junkmark`, `selljunk`, `wiki`, `fishcollection`, `finances`, `damage`, `diary`, `loot`) gegen die Regeln der Aktionen (`Binds.lua` `KeyOf`, `ActionFits`) halten.
+Decided: `fishcollection`, `finances`, `damage`, `diary` und `loot` tun dasselbe wie ihre gleichnamige Aktion in `Actions.lua` und fallen als Belegung weg, samt `IF.Binds.Watch`, `Key()` und allem, was dadurch verwaist. Die Aktion übernimmt die Taste ganz. Die übrigen acht bleiben mit ihrem Verhalten; wo eine von den Regeln der Aktionen abweicht (nur beobachtet, nur bestimmte Tasten, nur bei offener Tasche, am Item unter dem Cursor), nennt ihr `tip` den Grund, wo er fehlt.
+Decided: Alte Tasten ziehen beim Login um, über einen gemeinsamen Helfer im Kern, den auch `Migrate` in `PeekMap.lua` nutzt: die Pad-Taste (`collectionKey` in den Fishing-Einstellungen, `IF.db.financesKey`, `damageKey`, `diaryKey`, `lootKey`) nach `O.Settings()`, die Tastatur-Taste (`IF.db.keyBinds[<id>]`) nach `O.KeySettings()`, danach sind die alten Werte gelöscht. Trägt die Taste schon eine Aktion oder nimmt sie keine an (`B.KeyOf` nil), verfällt die alte Belegung. Umgezogene Tasten müssen gleich in derselben Sitzung gebunden sein, auch wenn `B.ApplyKeys` und `O.Apply` beim Login schon liefen.
+- [ ] die fünf Belegungen sind weg, ihre Aktionen unverändert
+- [ ] jede der acht übrigen folgt den Regeln der Aktionen oder nennt den Grund in `tip`
+- [ ] eine alte Taste (Pad und Tastatur) einer weggefallenen Belegung steht nach dem Login als Aktion auf derselben Taste; eine schon belegte oder gesperrte bleibt unberührt; Prüfung in `tools/loadcheck.lua`
 - [ ] loadcheck grün
 Depends on: S-105
 

@@ -24,7 +24,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Als Nächstes (Belegung und Verkauf)
 
-- Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3, wartet auf deine Sonde (Test 117, jetzt auf der neuen Aktion; Verdacht: Autorun auf L3 läuft bei Kombis mit); S-105 gebaut bis auf die L3-Ursache; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 wartet auf deine Entscheidung (doppelte Belegungen auf Aktionen umziehen?), danach S-107.
+- Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3, wartet auf deine Sonde (Test 117, jetzt auf der neuen Aktion; Verdacht: Autorun auf L3 läuft bei Kombis mit); S-105 gebaut bis auf die L3-Ursache; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 entschieden (doppelte Belegungen ziehen auf ihre Aktionen um), danach S-107.
 - Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. Sonde S-117 wartet auf Test 125, dann S-118. S-121: Generator gebaut, die Daten erzeugst du (wago.tools ist aus der Sandbox gesperrt), dann committe und merge ich; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
 ## Zurückgestellt ohne Priorität (Addons-Modul, `controller-addons.md`, seit 21.12.)
 
@@ -93,7 +93,11 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
   - [x] Liste springt beim Durchsuchen des Hauses: Zeilen bleiben stehen, nur verschwundene raus, Neues am Ende (3664a78); im Spiel prüfen.
   - [x] Kein Halte-Ring, wo ein Druck kauft (3664a78); im Spiel prüfen.
   - [x] `Co-Authored-By: Claude` aus den ungepushten Commits entfernt (feat/auction-houses, fix/button-names, test/all). 33 schon gepushte Commits in origin tragen sie weiter.
-  - [ ] Angebot offen: bei einer Suche „0 of 1 shown (filters)“ anzeigen, wenn Filter Treffer ausblenden.
+  - [ ] S-341 Kaufen-Tab: bei einer Namenssuche „0 of 1 shown (filters)“ anzeigen, wenn Filter Treffer ausblenden (`AuctionBuyClassic.lua`: `SendQuery`, `FilterResults`, `ResultsIn`, `RenderResults`).
+    Decided: Bei einer Namenssuche (`Searching()`) gehen „Usable“, „My level“ und die Qualitäten nicht an den Server (alle Qualitäten, `maxLevel` 0), `OwnFiltered` wendet sie auf die Treffer an; so zählt die Zeile jeden Filter. Zeigt die Liste danach weniger als `LIST_ROWS` und hat der Server noch mehr, wird nachgeladen wie heute bei „Upgrades only“. Kommen Item-Daten später, wird neu gefiltert. Kategorien, Bargains und Below vendor price bleiben, wie sie sind.
+    Decided: Statuszeile bei ausgeblendeten Treffern `<gezeigt> of <alle> shown (filters)` statt `<n> found`; sind noch nicht alle geladen, `<alle>+`. Blendet kein Filter etwas aus, bleibt `<n> found`. Ist die Liste leer, weil Filter alles ausblenden, steht in der Mitte „Hidden by your filters“ statt „Nothing listed here“; „Searching...“ hat Vorrang.
+    Decided: Der Suchtext in der Statuszeile wird gekürzt (mit „...“, UTF-8-Zeichen nie zerteilt), damit die Zahl auch bei langem Suchtext in der einen Zeile sichtbar bleibt.
+    Prüfungen in `tools/loadcheck.lua`: alles ausgeblendet, ein Teil, nichts ausgeblendet, wirklich nichts im Angebot, noch nicht alles geladen, langer Suchtext mit Umlauten, Kategorie unverändert.
   - [x] Tasten in Texten als `{A}`..`{Y}` über `IF.PadText` (Branch fix/button-names, Prüfung in loadcheck). Offen: L1/L2/R1/R2/L3/R3 in Texten stehen noch mit PlayStation-Namen.
   - [ ] Im Spiel zu prüfen: Waren-Kauf in „Below vendor price“ sucht nach dem Kauf sofort neu (vorher 5 s „Getting ready...“); gehaltener Druck in „Below vendor price“; Tests 161, 178, 231.
 
