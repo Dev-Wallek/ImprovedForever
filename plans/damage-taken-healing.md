@@ -46,6 +46,7 @@ Depends on: none
 
 ### S-342 Erhaltener Schaden kommt im Spiel an
 `Taken` in `Damage.lua` liest `combatSpellDetails` als Liste; Forever liefert eine einzelne Struktur je Zauber (S-316), der erhaltene Schaden bleibt darum immer leer. Angreifer ist `combatSpellDetails.unitName`, die Summe `totalAmount` des Zaubers (nicht `amount` der Details). Die Attrappe in `tools/loadcheck.lua` bekommt die echte Form.
+Decided: Each combatSpells entry counts its totalAmount under the attacker combatSpellDetails.unitName; entries with the same spell and attacker are added up.
 - [ ] Check in `tools/loadcheck.lua`: mit einer Struktur statt einer Liste landen zwei Angreifer mit je zwei Zaubern richtig, Summen stimmen; der Test schlägt mit dem Code davor fehl
 - [ ] Check: ein Zauber mit `totalAmount` 295 und `amount` 148 zählt 295
 - [ ] Check: ein geheimer Name oder Betrag lässt nur den erhaltenen Teil weg, der Kampf bleibt
@@ -54,6 +55,11 @@ Depends on: S-316
 
 ### S-326 Heilung und Ziele je Kampf speichern
 Der Kampf-String bekommt die eigene Heilung (HealingDone, Absorbs) je Zauber als einen Topf und den eigenen Schaden je Ziel (`EnemyDamageTaken` je Gegner, die Einträge, deren `unitName` der Name des Spielers im Schadensmesser ist, Summe `totalAmount`). Gespeichert wird auch ein Kampf nur mit Heilung.
+Decided: The player's own damage per target is keyed by the enemy's name (Plain), enemies with the same name are added up.
+Decided: The player's name to match combatSpellDetails.unitName against is read from the meter itself (the combat source with isLocalPlayer), not from UnitName.
+Decided: A spell that is in both HealingDone and Absorbs counts once, with the HealingDone amount.
+Decided: Until S-319 a fight with healing stays whole past 30 days, like one with damage taken.
+Decided: A hidden value in the healing or target part leaves only that part out, the fight is kept.
 - [ ] Check in `tools/loadcheck.lua`: ein Kampf mit zwei Heilzaubern und einem Schild landet je Zauber im Topf, Summe stimmt; steht der Schild auch in HealingDone, zählt er einmal
 - [ ] Check in `tools/loadcheck.lua`: der eigene Schaden je Ziel zählt den Schaden eines Gruppenmitglieds nicht mit
 - [ ] Check: ein Kampf nur mit Heilung wird gespeichert
@@ -63,6 +69,9 @@ Depends on: S-316, S-318, S-342
 
 ### S-319 Neue Werte verdichten
 `D.Compact` verdichtet nach 30 Tagen auch Erhaltenes und Heilung je Stufe und Gegnertyp (Summen, Anteile je Zauber) und behält je Stufe und Gegnertyp die Top 10 Namen der Ziele und der Angreifer. Die Reise liest die neuen Werte je Stufe.
+Decided: The top 10 names per level and enemy class are chosen by summed amount: targets by damage dealt, attackers by damage taken, ties alphabetical; the sums keep the full amount.
+Decided: The folded sums hold damage taken per spell and per attacker name separately, not per spell and attacker pair.
+Decided: For every folded spell and name the seconds and the number of the fights it occurred in are kept, so S-320 can give a rate and a fight count.
 - [ ] Check in `tools/loadcheck.lua`: ein verdichteter Kampf behält die Summen von Erhaltenem und Heilung und seine Namen unter den Top 10
 - [ ] Check: Speicher eines Charakters 1–60 mit Testdaten gemessen, Zuwachs genannt (Schätzung 30–50 KB)
 - [ ] Check: `D.Compact` faltet wieder auch Kämpfe mit erhaltenem Schaden; bis dahin bleiben sie ganz (seit 21.12., `da84682`)
@@ -71,6 +80,8 @@ Depends on: S-326
 
 ### S-320 Summen über alle Kämpfe
 Lesefunktion für Zeitraum (7 / 30 Tage / Gesamt) und Art (Gemacht, Erhalten, Heilung): Listen je Zauber und, außer bei Heilung, je Name mit Summe, Anteil, pro Sekunde und Zahl der Kämpfe, sortiert nach Summe oder pro Sekunde; „Gesamt“ nimmt die verdichteten Daten dazu.
+Decided: The amount per second of a spell or name is its sum divided by the seconds of the fights it occurred in, not of all fights in the period.
+Decided: The kinds are done, taken and healing; healing has a list per spell only, no names.
 - [ ] Check in `tools/loadcheck.lua`: gleiche Summen wie die einzelnen Kämpfe; beide Sortierungen stimmen
 - [ ] Check: „Gesamt“ enthält einen verdichteten Kampf
 
@@ -80,6 +91,11 @@ Depends on: S-319
 Das Fenster Schaden bekommt rechts oben die Ansichten „Done“ und „Taken“, je Kampf: „Taken“ zeigt Summe, Angreifer und Zauber des erhaltenen Schadens. Die Gruppenliste kommt mit S-343, „Healing“ mit S-322.
 
 Decided (22.12., Nutzer): LB/RB (Maus: Klick) wechselt zwischen „Done“ und „Taken“; die Zauberliste scrollt mit dem rechten Stick, das Mausrad bleibt; LT/RT bleibt der Fensterwechsel, Y die Reise. Ein Kampf ohne eigenen Schaden steht nur unter „Taken“, einer ohne erhaltenen nur unter „Done“.
+Decided: Only the views Done and Taken for a single fight are built; no group list (S-343) and no Healing tab (S-322).
+Decided: LB/RB switches between Done and Taken, a mouse click on the tab does too; LT/RT stays the window switch, Y the journey.
+Decided: The right stick scrolls the spell list, the mouse wheel still does.
+Decided: A fight without own damage is listed under Taken only, a fight without damage taken under Done only.
+Decided: The tabs and rows keep the panel's padding and overlap nothing, also with long enemy and spell names.
 - [ ] Check in `tools/loadcheck.lua`: „Done“ listet keinen Kampf ohne eigenen Schaden, „Taken“ keinen ohne erhaltenen
 - [ ] Check in `tools/loadcheck.lua`: LB/RB wechselt die Ansicht, die Zeilen unter „Taken“ nennen Angreifer, Zauber und Summe
 - [ ] Ränder und Abstände im Spiel geprüft, mit langen Namen
