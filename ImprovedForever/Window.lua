@@ -380,24 +380,72 @@ function UI.SideTabs(win, onSelect, opts)
     return tabs
 end
 
+-- The line under a table's head, across the parent's width (less inset at each end)
+function UI.HeadLine(parent, inset, y)
+    local line = K.Solid(parent, KC.dimGold, 0.45, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", inset, y)
+    line:SetPoint("TOPRIGHT", -inset, y)
+    return line
+end
+
+-- The room a side list's table head takes
+UI.COLUMNS_H = 20
+
 ---------------------------------------------------------------------------
 -- A list down a page's left, in a dark panel: its title (the glyph that
 -- moves it), its rows, the picked one lit. list:Render(title, entries,
 -- selected, focused): entries = { { label, right } or { header = text } }
 -- (right: a short text kept whole at the row's right end, the label ends
 -- before it); onClick(index) as a row is clicked.
+-- columns { width, ... }: a table, its head under the title, named by
+-- list:SetColumns(label, { name, ... }), an entry's cells { text, ... } in the
+-- columns at its right end (in place of right), its bar (0-1) behind the row;
+-- the rows start COLUMNS_H lower.
 ---------------------------------------------------------------------------
-function UI.SideList(parent, width, rowCount, onClick)
+function UI.SideList(parent, width, rowCount, onClick, columns)
     local list = UI.Panel(parent, 0.4)
     list:SetWidth(width)
     list.title = K.ChatText(list, 12, KC.dimGold)
     list.title:SetPoint("TOP", 0, -10)
     list.rows = {}
+    local top = columns and 30 + UI.COLUMNS_H or 30
+    -- (ends: each column's right end, from the row's; cellsW: all of them)
+    local ends, cellsW = {}, 0
+    if columns then
+        for i = #columns, 1, -1 do
+            ends[i] = -6 - cellsW
+            cellsW = cellsW + columns[i]
+        end
+        local function Head(point, x)
+            local t = list:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            t:SetPoint(point, list, point, x, -32)
+            t:SetTextColor(unpack(KC.dimGold))
+            return t
+        end
+        local label, heads = Head("TOPLEFT", 18), {}
+        for i, x in ipairs(ends) do heads[i] = Head("TOPRIGHT", x - 8) end
+        UI.HeadLine(list, 8, -47)
+        function list:SetColumns(labelText, names)
+            label:SetText(labelText)
+            for i, t in ipairs(heads) do t:SetText(names[i]) end
+        end
+    end
     for i = 1, rowCount do
         local r = K.NewFrame("Button", nil, list)
         r:SetSize(width - 16, 28)
-        r:SetPoint("TOPLEFT", 8, -30 - (i - 1) * 30)
+        r:SetPoint("TOPLEFT", 8, -top - (i - 1) * 30)
         r.focus = UI.FocusStroke(r)
+        if columns then
+            r.bar = K.Solid(r, { 0.35, 0.6, 0.9 }, 0.35)
+            r.bar:SetPoint("LEFT", 3, 0)
+            r.bar:SetHeight(22)
+            r.cells = {}
+            for c, x in ipairs(ends) do
+                r.cells[c] = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+                r.cells[c]:SetPoint("RIGHT", x, 0)
+            end
+        end
         r.text = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         r.text:SetPoint("LEFT", 10, 0)
         r.text:SetPoint("RIGHT", -6, 0)
@@ -422,7 +470,14 @@ function UI.SideList(parent, width, rowCount, onClick)
             if e then
                 r.index = not e.header and index or nil
                 r.right:SetText(e.right or "")
-                r.text:SetPoint("RIGHT", e.right and -(6 + r.right:GetStringWidth() + 8) or -6, 0)
+                if columns then
+                    for c, t in ipairs(r.cells) do t:SetText(e.cells and e.cells[c] or "") end
+                    r.bar:SetShown((e.bar or 0) > 0)
+                    r.bar:SetWidth(math.max(1, (width - 22) * (e.bar or 0)))
+                    r.text:SetPoint("RIGHT", e.header and -6 or -(12 + cellsW), 0)
+                else
+                    r.text:SetPoint("RIGHT", e.right and -(6 + r.right:GetStringWidth() + 8) or -6, 0)
+                end
                 if e.header then
                     r.text:SetText(e.header:upper())
                     r.text:SetTextColor(unpack(KC.dimGold))

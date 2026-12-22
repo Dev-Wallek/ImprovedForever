@@ -497,6 +497,20 @@ local function Up(fn, want, depth)
     end
 end
 
+-- The Damage window's shown rows as text: a row's cells without their colours, "/" between them
+-- (the empty ones at its end left out), a spell by its id; a space between the rows
+local function DamageRows(rows)
+    local got = {}
+    for i, r in ipairs(rows) do
+        if not r:IsShown() then break end
+        local out = {}
+        for c, t in ipairs(r.cells) do out[c] = t:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+        out[1] = rawget(r, "spell") or out[1]
+        got[i] = table.concat(out, "/"):gsub("/+$", "")
+    end
+    return table.concat(got, " ")
+end
+
 -- The ledger's sources (S-230) driven as the game would: a purse that moves (Move fires PLAYER_MONEY),
 -- events, the sources' hooks, and the bookings read back as "src;amount;item;qty".
 -- body(r): r.Move(copper), r.Fire(event, ...), r.Hook(name, ...), r.Flat(), r.Drain(), r.set = stubbed API values
@@ -5023,7 +5037,7 @@ local CHECKS = {
         IF.charDB.damage, C_DamageMeter = store, meter
         assert(ok, e)
     end },
-    { name = "damage window: Done lists the fights that dealt damage, Taken those that took it; LB and RB switch them", fn = function()
+    { name = "damage window: a fight's damage done, damage taken and healing in one view; LB and RB jump between them", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage and IF.Damage.Window and IF.Damage.Open) then return end
         local store, mode, dim, grouping = IF.charDB.damage, IF.db.inputMode, IF.Focus.DimNative, IF.db.damageGroup
@@ -5039,57 +5053,56 @@ local CHECKS = {
                 "101;5;10;2;Boar;normal;0;;12@Boar=40;;",
                 "102;5;10;3;Imp;normal;200;11=200;;;",
                 "104;5;10;5;Owl;normal;0;;12@Graufellwölfe=5;;",
-                "105;5;10;6;Rat;normal;11;1=1,2=1,3=1,4=1,5=1,6=1,7=1,8=1,9=1,10=1,11=1;;;",
+                "105;5;10;6;Rat;normal;13;1=1,2=1,3=1,4=1,5=1,6=1,7=1,8=1,9=1,10=1,11=1,12=1,13=1;;;",
             }, s = {} }
             local pad = Up(IF.Damage.Open, "pad", 2)
             assert(pad and pad.catcher, "the window's pad")
             local catcher, sticks = pad.catcher, nil
             catcher.EnableGamePadStick = function(_, on) sticks = on end
-            local head, vs, rows = Up(view.Render, "head", 3), Up(view.Render, "vs", 3), Up(view.Render, "rows", 3)
-            assert(head and vs and rows, "the window's labels are not reachable")
+            local head, rows, list = Up(view.Render, "head", 3), Up(view.Render, "rows", 3), Up(view.Render, "list", 0)
+            assert(head and rows and list, "the window's labels are not reachable")
             local function Press(key) catcher.__scripts.OnGamePadButtonDown(catcher, key) end
-            view.journey, view.tab = false, "done"
+            local function Row(i) return DamageRows({ rows[i] }) end
+            local function Is(want) assert(DamageRows(rows) == want, "want " .. want .. ", got " .. DamageRows(rows)) end
+            view.journey = false
             IF.Damage.Open()
             win.__shown = true
             view:Render()
-            assert(view.count == 3, "Done lists the three fights that dealt damage: " .. tostring(view.count))
-            assert(head:GetText():sub(1, 3) == "Rat" and sticks == true, "Done shows the newest fight, its spells scroll with the stick")
-            Press("PADRSHOULDER")
-            assert(view.tab == "taken" and view.count == 3, "RB shows Taken, with the three fights that took damage: " .. tostring(view.count))
-            assert(head:GetText():sub(1, 3) == "Owl" and vs:GetText() == "Taken in total: 5 from 1 attacker",
-                "Taken shows the sum and the attackers: " .. vs:GetText())
-            assert(rows[1]:IsShown() and rows[1].name:GetText():find("Graufellwölfe", 1, true) and not rows[1].bar:IsShown()
-                and rawget(rows[1], "spell") == nil, "the attacker's heading, its name whole: " .. tostring(rows[1].name:GetText()))
-            assert(rows[2]:IsShown() and rows[2].spell == 12 and rows[2].bar:IsShown() and rows[2].value:GetText() == "5 (100%)",
-                "its spell below it: " .. tostring(rows[2].value:GetText()))
-            assert(not rows[3]:IsShown(), "one attacker with one spell is two rows")
-            assert(sticks == false, "a Taken fight of two rows leaves the sticks free")
-            Press("PADLSHOULDER")
-            assert(view.tab == "done" and view.count == 3, "LB shows Done again")
-            view.sel = 3
-            Press("PADRSHOULDER")
-            assert(view.tab == "taken" and view.sel == 3 and head:GetText():sub(1, 5) == "Wolf ",
-                "the picked fight stays picked across the views: " .. head:GetText())
-            assert(vs:GetText() == "Taken in total: 30 from 1 attacker" and rows[2].value:GetText() == "30 (100%)"
-                and rows[1].name:GetText():find("Wolf", 1, true), "Wolf's taken rows: " .. rows[1].name:GetText())
-            -- (two attackers: the one that did most first, each one's spells below it; the fight, without an
-            -- enemy of its own, named after the first)
-            local list = Up(view.Render, "list", 0)
+            assert(view.count == 5, "every fight is listed: " .. tostring(view.count))
+            assert(head:GetText():sub(1, 3) == "Rat" and sticks == true, "the newest fight, its rows scroll with the stick")
+            view.sel = 2
+            view:Render()
+            assert(head:GetText():sub(1, 3) == "Owl" and sticks == false, "a fight of four rows leaves the sticks free")
+            Is("TAKEN/Taken/a sec./% Total/5/1 Graufellwölfe/5/1/100% 12/5/1/100%")
+            assert(rows[1].bar:IsShown() and not rows[2].bar:IsShown() and rows[4].bar:IsShown(), "the head's fill, the spell's bar")
+            -- (all three kinds, one below the other; two attackers: the one that did most first; the fight,
+            -- without an enemy of its own, named after it)
             local fights = IF.charDB.damage.f
-            IF.charDB.damage.f = { "106;5;10;;;;0;;12@Boar=40,12@Wolf=30,13@Wolf=20;;" }
+            IF.charDB.damage.f = { "106;5;10;;;;100;11=100;12@Boar=40,12@Wolf=30,13@Wolf=20;21=60,22=20;", "107;5;10;;;;0;;;21=50;" }
+            view.sel = 2
             view:Render()
-            local keys = {}
-            for i = 1, 5 do keys[i] = rawget(rows[i], "spell") or rows[i].name:GetText():match("%a+|r$") end
-            assert(table.concat(keys, " ") == "Wolf|r 12 13 Boar|r 12" and not rows[6]:IsShown(),
-                "the attackers and their spells: " .. table.concat(keys, " "))
-            assert(rows[2].value:GetText() == "30 (33%)", "a spell's share of all taken: " .. rows[2].value:GetText())
-            assert(list.rows[1].text:GetText() == "Wolf" and list.rows[1].right:GetText() == "L5   9",
-                "the fight in the list, its damage taken a second: " .. list.rows[1].right:GetText())
-            IF.charDB.damage.f, view.sel = fights, 3
+            Is("DONE/Damage/DPS/% Total/100/10 11/100/10/100% TAKEN/Taken/a sec./% Total/90/9 Wolf/50/5/56% 12/30/3/33% 13/20/2/22% "
+                .. "Boar/40/4/44% 12/40/4/44% HEALING/Healed/a sec./% Total/80/8 21/60/6/75% 22/20/2/25%")
+            assert(list.rows[1].text:GetText() == "Healing only" and list.rows[2].text:GetText() == "Wolf",
+                "the fights' names: " .. list.rows[1].text:GetText())
+            local rates = DamageRows({ list.rows[2] })
+            assert(rates == "10/9/8", "the three rates in the list: " .. rates)
+            assert(list.rows[2].bar:IsShown() and not list.rows[1].bar:IsShown(), "no bar for a fight without damage")
+            -- (RB and LB jump between the sections, the head of the one in view stays the first row)
+            IF.charDB.damage.f = { "108;5;10;1;Rat;normal;10;1=1,2=1,3=1,4=1,5=1,6=1,7=1,8=1,9=1,10=1;"
+                .. "1@Rat=1,2@Rat=1,3@Rat=1,4@Rat=1,5@Rat=1,6@Rat=1,7@Rat=1,8@Rat=1;1=1,2=1,3=1,4=1,5=1,6=1,7=1,8=1,9=1,10=1,11=1,12=1;" }
+            view.sel, view.top = 1, 3
             view:Render()
+            assert(Row(1):sub(1, 4) == "DONE" and rows[2].spell == 10 and view.top == 3, "scrolled: the head stays: " .. Row(1))
+            Press("PADRSHOULDER")
+            assert(view.top == 13 and Row(1):sub(1, 5) == "TAKEN" and Row(2) == "Total/8/1", "RB: the damage taken: " .. Row(1))
+            Press("PADRSHOULDER")
+            assert(view.top == 24 and Row(1):sub(1, 7) == "HEALING" and rows[14].spell and not rows[15], "RB: the healing: " .. Row(1))
+            Press("PADRSHOULDER")
+            assert(view.top == 24, "nothing after the last section")
             Press("PADLSHOULDER")
-            assert(view.tab == "done" and view.sel == 3 and head:GetText():sub(1, 5) == "Wolf ", "Done keeps the picked fight")
-            view.sel = 1
+            assert(view.top == 13, "LB: back")
+            IF.charDB.damage.f, view.sel, view.top = fights, 1, 1
             view:Render()
             assert(sticks == true, "the newest fight's spells scroll with the stick")
             Press("PAD4")
@@ -5101,7 +5114,7 @@ local CHECKS = {
         IF.charDB.damage, IF.db.inputMode, IF.Focus.DimNative, IF.db.damageGroup = store, mode, dim, grouping
         assert(ok, "damage window check failed: " .. (tostring(e):gsub("loadcheck%.lua", "check file")))
     end },
-    { name = "damage groups: the fights by enemy, day, week and level, of one kind and one type of enemy", fn = function()
+    { name = "damage groups: the fights by enemy, day, week and level, of one type of enemy", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage) then return end
         local D, store = IF.Damage, IF.charDB.damage
@@ -5109,11 +5122,11 @@ local CHECKS = {
         local function At(day, hour) return os.time({ year = 2026, month = 6, day = day, hour = hour }) end
         IF.charDB.damage = { f = {
             At(14, 23) .. ";5;10;1;Wolf;normal;100;11=100;12@Wolf=30;;",
-            At(15, 1) .. ";5;10;2;Boar;elite;0;;12@Boar=40;;",
+            At(15, 1) .. ";5;10;2;Boar;elite;0;;12@Boar=40;21=5;",
             At(15, 2) .. ";6;30;1;Wolf;normal;900;11=600,13=300;12@Wolf=10,12@Boar=5;;",
             At(16, 2) .. ";6;10;3;Onyx;worldboss;50;11=50;;;",
         }, s = {
-            ["5;normal"] = { s = 40, sd = 20, d = 400, n = 3, dt = 60, i = "11=400/20/2", t = "12=60/40/3",
+            ["5;normal"] = { s = 40, sd = 20, d = 400, n = 3, dt = 60, i = "11=400/20/2", t = "12=60/40/3", ht = 30, h = "21=30/40/3",
                 b = "1;5;10;1;Wolf;normal;300;11=300;;;" },
             ["4;elite"] = { s = 10, sd = 10, d = 70, n = 1, dt = 0, i = "11=70/10/1", t = "" },
         } }
@@ -5124,25 +5137,24 @@ local CHECKS = {
                 return table.concat(out, " ")
             end
             local function Is(got, want) assert(got == want, "want " .. want .. ", got " .. got) end
-            Is(Said("enemy", "done"), "Onyx:1:10:50 Wolf:2:40:1000")
-            Is(Said("enemy", "taken"), "Wolf:2:40:1000 Boar:1:10:0")
-            Is(Said("enemy", "done", "boss"), "Onyx:1:10:50")
-            Is(Said("enemy", "done", "elite"), "")
-            Is(Said("enemy", "taken", "elite"), "Boar:1:10:0")
-            Is(Said("day", "taken"), ("%s:2:40:900 %s:1:10:100"):format(date("%d %b", At(15, 12)), date("%d %b", At(14, 12))))
-            Is(Said("week", "done"), ("Week of %s:2:40:950 Week of %s:1:10:100"):format(date("%d %b", At(15, 12)), date("%d %b", At(8, 12))))
-            Is(Said("fight", "done"), ":3:50:1050")
-            -- (the levels take the folded sums in: of their kind and type)
-            Is(Said("level", "done"), "Level 6:2:40:950 Level 5:4:30:500 Level 4:1:10:70")
-            Is(Said("level", "taken"), "Level 6:1:30:900 Level 5:5:60:500")
-            Is(Said("level", "done", "elite"), "Level 4:1:10:70")
-            local wolf = D.Groups("enemy", "taken")[1]
+            Is(Said("enemy"), "Onyx:1:10:50 Wolf:2:40:1000 Boar:1:10:0")
+            Is(Said("enemy", "boss"), "Onyx:1:10:50")
+            Is(Said("enemy", "elite"), "Boar:1:10:0")
+            Is(Said("day"), ("%s:1:10:50 %s:2:40:900 %s:1:10:100"):format(date("%d %b", At(16, 12)), date("%d %b", At(15, 12)), date("%d %b", At(14, 12))))
+            Is(Said("week"), ("Week of %s:3:50:950 Week of %s:1:10:100"):format(date("%d %b", At(15, 12)), date("%d %b", At(8, 12))))
+            Is(Said("fight"), ":4:60:1050")
+            -- (the levels take the folded sums in: of their type)
+            Is(Said("level"), "Level 6:2:40:950 Level 5:5:60:500 Level 4:1:10:70")
+            Is(Said("level", "elite"), "Level 5:1:10:0 Level 4:1:10:70")
+            local wolf = D.Groups("enemy")[2]
             assert(wolf.i["11"] == 700 and wolf.i["13"] == 300 and wolf.t.Wolf["12"] == 40 and wolf.t.Boar["12"] == 5
                 and wolf.dt == 45 and #wolf.fights == 2 and wolf.fights[1].d == 900 and wolf.best.d == 900, "Wolf's sums")
-            local five = D.Groups("level", "taken")[2]
+            local five = D.Groups("level")[2]
             assert(five.i["11"] == 500 and five.t["Older fights"]["12"] == 60 and five.dt == 130 and #five.fights == 2
                 and five.best.d == 300, "level 5's sums, the folded ones with them")
-            assert(#D.Groups("level", "done")[3].fights == 0, "a level of folded fights has none to open")
+            assert(five.h["21"] == 35 and five.ht == 35, "level 5's healing, the folded one with it")
+            assert(five.sd == 30 and D.Rate(five) == 500 / 30, "its rate over the seconds of the fights that dealt damage")
+            assert(#D.Groups("level")[3].fights == 0, "a level of folded fights has none to open")
         end)
         IF.charDB.damage = store
         D.Fights()
@@ -5166,38 +5178,38 @@ local CHECKS = {
             local legend = Up(view.Render, "legend", 0)
             local function Press(key) catcher.__scripts.OnGamePadButtonDown(catcher, key) end
             local function Release(key) catcher.__scripts.OnGamePadButtonUp(catcher, key) end
-            local function Row(i) return list.rows[i].text:GetText() .. "|" .. list.rows[i].right:GetText() end
+            local function Row(i) return list.rows[i].text:GetText() .. " " .. DamageRows({ list.rows[i] }) end
+            local function Is(want) assert(DamageRows(rows) == want, "want " .. want .. ", got " .. DamageRows(rows)) end
             local function Legend(key)
                 for _, def in ipairs(legend.defs) do if def[1] == key then return def[3] end end
             end
-            view.journey, view.tab = false, "done"
+            view.journey = false
             IF.Damage.Open()
             win.__shown = true
             view:Render()
-            assert(view.count == 2 and Row(1) == "Wolf|2x   15" and Row(2) == "Boar|1x   8", "opens by enemy: " .. Row(1) .. " " .. Row(2))
-            assert(head:GetText() == "Wolf" and rows[1].spell == 11 and rows[1].value:GetText() == "560 (93%)", "the group's spells")
-            assert(rows[3].name:GetText():find("Fights", 1, true) and rows[4].name:GetText():find("Wolf", 1, true)
-                and rows[4].value:GetText() == "L6   3" and rawget(rows[4], "spell") == nil and not rows[6]:IsShown(),
-                "its fights below them: " .. tostring(rows[4].value:GetText()))
+            assert(view.count == 2 and Row(1) == "Wolf 15/1/-" and Row(2) == "Boar 8/-/-", "opens by enemy: " .. Row(1) .. " " .. Row(2))
+            assert(head:GetText() == "Wolf", "the first group is picked")
+            -- (its kinds, then its fights, a star on the best one)
+            Is("DONE/Damage/DPS/% Total   best fight 50 DPS/600/15 11/560/14/93% 13/40/1/7% "
+                .. "TAKEN/Taken/a sec./% Total/30/1 Wolf/30/1/100% 12/30/1/100% FIGHTS/Done/Taken/Heal/Level "
+                .. date("%d %b %H:%M", 102) .. "/3/-/-/6 * " .. date("%d %b %H:%M", 100) .. "/50/3/-/5")
+            view.sel = 2
+            view:Render()
+            assert(DamageRows(rows):find("Total/80/8 ", 1, true), "a single fight has nothing to compare with: " .. DamageRows(rows))
+            view.sel = 1
+            view:Render()
             Press("PADDDOWN")
             Press("PADDUP")
             assert(Legend("PAD1") == "Open" and Legend("PAD2") == "Close", "the groups' legend")
             Press("PAD1")
-            assert(view.count == 2 and view.sel == 1 and list.rows[2].right:GetText() == "L5   50"
-                and list.rows[2].text:GetText():find(date("%d %b %H:%M", 100), 1, true), "Wolf's fights, by their time: " .. Row(2))
+            assert(view.count == 2 and view.sel == 1 and Row(2) == "|cffffd100*|r " .. date("%d %b %H:%M", 100) .. " 50/3/-", "Wolf's fights, by their time: " .. Row(2))
             assert(Legend("PAD1") == nil and Legend("PAD2") == "Back", "the opened group's legend")
             Press("PAD1")
             assert(view.count == 2, "a fight has nothing to open")
-            -- (Taken has one of Wolf's fights; the group stays open)
-            Press("PADDDOWN")
-            Press("PADRSHOULDER")
-            assert(view.open == "Wolf" and view.count == 1 and list.rows[1].right:GetText() == "L5   3", "the group stays open in Taken")
-            Press("PADLSHOULDER")
-            assert(view.open == "Wolf" and view.sel == 2, "the picked fight stays picked")
             -- (no elite Wolf: the group is left)
             Press("PAD3")
             Press("PAD3")
-            assert(view.enemyType == "elite" and view.open == nil and view.count == 1 and Row(1) == "Boar|1x   8", "elite: only the Boar")
+            assert(view.enemyType == "elite" and view.open == nil and view.count == 1 and Row(1) == "Boar 8/-/-", "elite: only the Boar")
             Press("PAD3")
             assert(view.enemyType == "boss" and view.count == 0 and list.rows[1].text:GetText() == "NO SUCH FIGHTS", "no boss")
             Press("PAD1")
@@ -5214,7 +5226,7 @@ local CHECKS = {
             Press("PADDLEFT")
             assert(IF.db.damageGroup == "fight" and view.count == 3, "left from the first grouping: each fight")
             Press("PADDLEFT")
-            assert(IF.db.damageGroup == "level" and view.count == 3 and Row(3) == "Level 4|1x   7", "by level, the folded ones too: " .. Row(3))
+            assert(IF.db.damageGroup == "level" and view.count == 3 and Row(3) == "Level 4 7/-/-", "by level, the folded ones too: " .. Row(3))
             view.sel = 3
             view:Render()
             Press("PAD1")
@@ -5223,27 +5235,21 @@ local CHECKS = {
             assert(IF.db.damageGroup == "level" and view.sel == 1, "opened again: the grouping is kept")
             Release("PAD2")
             assert(not win.__shown, "B closes the window from the groups")
-            -- (level 5 has no single fight in Taken, only folded sums; level 7's fights are each too short to rate)
+            -- (level 5 has only folded sums; level 7's fights are each too short to rate)
             IF.charDB.damage = { f = {
-                "100;5;10;1;Wolf;normal;500;11=500;;;",
                 "101;6;10;1;Wolf;normal;100;11=100;12@Wolf=5;;",
                 "102;7;3;1;Wolf;normal;30;11=30;;;",
                 "103;7;3;1;Wolf;normal;30;11=30;;;",
             }, s = { ["5;normal"] = { s = 40, sd = 20, d = 400, n = 3, dt = 60, i = "11=400/20/2", t = "12=60/40/3" } } }
-            local vs = Up(view.Render, "vs", 3)
             IF.Damage.Open()
             win.__shown = true
             view:Render()
-            assert(head:GetText() == "Level 7" and Row(1) == "Level 7|2x   10" and vs:GetText() == "Damage a second: 10",
-                "short fights together have a rate: " .. Row(1) .. " " .. vs:GetText())
+            assert(head:GetText() == "Level 7" and Row(1) == "Level 7 10/-/-" and DamageRows(rows):find("Total/60/10 ", 1, true),
+                "short fights together have a rate: " .. Row(1) .. " " .. DamageRows(rows))
             Press("PADDDOWN")
             Press("PADDDOWN")
-            Press("PAD1")
-            assert(view.open == 5, "level 5's fights")
-            Press("PADRSHOULDER")
-            assert(view.open == nil and view.count == 2 and view.sel == 2 and head:GetText() == "Level 5",
-                "nothing to open in Taken: the level is left, and stays picked")
-            Press("PADLSHOULDER")
+            assert(head:GetText() == "Level 5", "the folded level")
+            Is("DONE/Damage/DPS/% Total/400/20 11/400/20/100% TAKEN/Taken/a sec./% Total/60/2 Older fights/60/2/100% 12/60/2/100%")
         end)
         win.__shown = false
         IF.charDB.damage, IF.db.inputMode, IF.Focus.DimNative, IF.db.damageGroup = store, mode, dim, grouping

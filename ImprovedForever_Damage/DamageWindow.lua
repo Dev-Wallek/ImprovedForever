@@ -1,34 +1,43 @@
 -- The Damage window: your fights down the left, in groups by enemy, day, week
--- or level (D-pad left / right; how many fights, the damage a second) or each
--- fight on its own (the enemy, your level, the damage a second; a gold star on
--- the best fight against that enemy). A opens a group's fights, B goes back, X
--- picks the type of enemy. The picked group or fight on the right, in two
--- views: Done, your spells and your damage a second against the best one;
--- Taken, the attackers, each with its spells below it; a group's fights below
--- them. Y turns it to the journey: damage a second at each level from 1 to 60.
+-- or level (D-pad left / right) or each fight on its own (a gold star on the
+-- best fight against that enemy), each with the damage done, the damage taken
+-- and the healing a second, a bar behind it for its damage done against the
+-- list's highest. A opens a group's fights, B goes back, X picks the type of
+-- enemy. The picked group or fight on the right, in sections of their own
+-- colour (LB / RB jump between them): the damage done by spell, the damage
+-- taken by attacker and spell, the healing by spell; below them a group's fights.
+-- Y turns it to the journey: damage a second at each level from 1 to 60.
 local IF = ImprovedForever
 local D = IF.Damage
 local UI = IF.UI
 
-local SIDE_W, ROWS, GAP, MARGIN, TOP, PAD = 270, 12, 10, 16, 34, 14
-local LIST_H = 38 + ROWS * 30
-local W = 780
+local SIDE_W, ROWS, GAP, MARGIN, TOP, PAD = 300, 12, 10, 16, 34, 14
+local LIST_H = 38 + UI.COLUMNS_H + ROWS * 30
+local W = 810
 local H = TOP + LIST_H + MARGIN
 local RIGHT_W = W - 2 * MARGIN - SIDE_W - GAP
-local BAR_W = RIGHT_W - 2 * PAD - 90
-local SPELL_ROWS, SPELL_H, SPELL_Y = 10, 24, 134
-local TAB_W, TAB_GAP = 62, 4
+local INNER_W = RIGHT_W - 2 * PAD
+-- (the sections' rows, their number columns from the right; the level: a fight's only)
+local ROW_Y, PICKED_ROWS, ROW_H, ICON = 60, 14, 24, 18
+local SHARE_W, RATE_W, SUM_W, LEVEL_W = 46, 54, 70, 40
+local NAME_W = INNER_W - SHARE_W - RATE_W - SUM_W - 8
 local LEVELS, COL, COL_GAP = 60, 11, 1
 local GOLD = "|cffffd100"
+-- The three kinds: the bars' colour, the texts' lighter one
+local DONE = { name = "Done", sum = "Damage", rate = "DPS", color = { 0.35, 0.6, 0.9 }, code = "|cff8cc8ff" }
+local TAKEN = { name = "Taken", sum = "Taken", rate = "a sec.", color = { 0.9, 0.3, 0.25 }, code = "|cffff8c80" }
+local HEALING = { name = "Healing", sum = "Healed", rate = "a sec.", color = { 0.3, 0.75, 0.35 }, code = "|cff8ce699" }
+local FIGHTS = { color = { 0.8, 0.65, 0.2 }, code = GOLD }
 local MAX_LEVEL_LABELS = { [1] = true, [10] = true, [20] = true, [30] = true, [40] = true, [50] = true, [60] = true }
 
 local GROUPINGS = { "enemy", "day", "week", "level", "fight" }
 local GROUPING_TITLES = { enemy = "By enemy", day = "By day", week = "By week", level = "By level", fight = "Each fight" }
+local GROUPING_HEADS = { enemy = "Enemy", day = "Day", week = "Week", level = "Level", fight = "Fight" }
 local ENEMY_TYPES = { "normal", "elite", "boss" }
 
 -- (open: the key of the group whose fights are listed; enemyType: nil lists all.
 -- The grouping is kept in IF.db.damageGroup)
-local view = { journey = false, sel = 1, top = 1, focus = "ours", tab = "done" }
+local view = { journey = false, sel = 1, top = 1, focus = "ours" }
 D.Window = view
 
 local function Num(n)
@@ -44,7 +53,7 @@ win:SetTitle("Damage")
 ---------------------------------------------------------------------------
 local function Grouping() return IF.db.damageGroup or "enemy" end
 
-local function Groups() return D.Groups(Grouping(), view.tab, view.enemyType) end
+local function Groups() return D.Groups(Grouping(), view.enemyType) end
 
 -- The group whose fights are listed (each fight on its own: the one with them all), or nil
 local function OpenGroup()
@@ -118,7 +127,7 @@ end
 local list = UI.SideList(win, SIDE_W, ROWS, function(index)
     view.sel, view.top = index, 1
     view:Render()
-end)
+end, { 42, 42, 42 })
 list:SetPoint("TOPLEFT", win, "TOPLEFT", MARGIN, -TOP)
 list:SetHeight(LIST_H)
 list:EnableMouseWheel(true)
@@ -155,44 +164,9 @@ local function Text(parent, font, x, y)
 end
 
 local head = Text(right, "GameFontNormalLarge", PAD, -12)
-head:SetWidth(RIGHT_W - 2 * PAD - 2 * TAB_W - TAB_GAP - 8)
+head:SetWidth(INNER_W)
 local sub = Text(right, "GameFontHighlight", PAD, -36)
-sub:SetWidth(RIGHT_W - 2 * PAD)
-local vs = Text(right, "GameFontNormal", PAD, -62)
-vs:SetWidth(RIGHT_W - 2 * PAD)
-
-local bars = {}
-for i = 1, 2 do
-    local bar = right:CreateTexture(nil, "ARTWORK")
-    bar:SetHeight(12)
-    bar:SetPoint("TOPLEFT", PAD, -62 - 8 - i * 18)
-    local value = Text(right, "GameFontHighlightSmall", PAD + BAR_W + 8, -62 - 8 - i * 18)
-    value:SetWidth(82)
-    bars[i] = { bar = bar, value = value }
-end
--- (the best one's place on the fight's own bar)
-local mark = right:CreateTexture(nil, "OVERLAY")
-mark:SetSize(2, 16)
-mark:SetColorTexture(1, 0.82, 0, 1)
-
-local spellsTitle = Text(right, "GameFontNormal", PAD, -116)
-spellsTitle:SetWidth(RIGHT_W - 2 * PAD)
-
--- The views' tabs, top right of the panel: LB / RB (or a click) switch them
-local function SetTab(key)
-    Change(function() view.tab = key end)
-end
-local tabs = {}
-for i, key in ipairs({ "done", "taken" }) do
-    local tab = CreateFrame("Button", nil, right)
-    tab:SetSize(TAB_W, 20)
-    tab:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD - (2 - i) * (TAB_W + TAB_GAP), -10)
-    tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    tab.text:SetPoint("CENTER")
-    tab.text:SetText(key == "done" and "Done" or "Taken")
-    tab:SetScript("OnClick", function() SetTab(key) end)
-    tabs[key] = tab
-end
+sub:SetWidth(INNER_W)
 
 local function SpellName(e)
     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(e.spell)
@@ -200,24 +174,37 @@ local function SpellName(e)
     return (name or ("Spell " .. tostring(e.spell))) .. (e.pet and (" (" .. e.pet .. ")") or "")
 end
 
+local function SpellIcon(e)
+    local get = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
+    return get and get(e.spell) or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
 local rows = {}
-for i = 1, SPELL_ROWS do
+for i = 1, PICKED_ROWS do
     local r = CreateFrame("Frame", nil, right)
-    r:SetSize(RIGHT_W - 2 * PAD, SPELL_H)
-    r:SetPoint("TOPLEFT", PAD, -(SPELL_Y + (i - 1) * SPELL_H))
+    r:SetSize(INNER_W, ROW_H)
+    r:SetPoint("TOPLEFT", PAD, -(ROW_Y + (i - 1) * ROW_H))
     r:EnableMouse(true)
+    local function Column(x, width)
+        local t = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        t:SetPoint("RIGHT", x, 0)
+        t:SetWidth(width)
+        t:SetJustifyH("RIGHT")
+        t:SetWordWrap(false)
+        return t
+    end
     r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.name:SetPoint("LEFT")
-    r.name:SetWidth(200)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
-    r.bar = r:CreateTexture(nil, "ARTWORK")
-    r.bar:SetHeight(8)
-    r.bar:SetPoint("LEFT", 206, 0)
-    r.bar:SetColorTexture(0.35, 0.6, 0.9, 1)
-    r.value = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.value:SetPoint("RIGHT")
-    r.value:SetJustifyH("RIGHT")
+    -- (the texts of an entry's cells, in their order)
+    r.cells = { r.name, Column(-SHARE_W - RATE_W, SUM_W), Column(-SHARE_W, RATE_W), Column(-4, SHARE_W - 4),
+        Column(-SHARE_W - RATE_W - SUM_W, LEVEL_W) }
+    r.line = UI.HeadLine(r, 0, -ROW_H + 2)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(ICON, ICON)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.bar = r:CreateTexture(nil, "BACKGROUND")
+    r.bar:SetHeight(ICON)
     r:SetScript("OnEnter", function(self)
         if not self.spell then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -271,93 +258,128 @@ legend:SetPoint("TOP", win, "BOTTOM", 0, -4)
 legend:SetFrameLevel(win:GetFrameLevel() + 5)
 local switch
 
-local function SetBar(b, rate, scale, r, g, bl, label)
-    b.bar:SetColorTexture(r, g, bl, 1)
-    b.bar:SetWidth(math.max(1, BAR_W * rate / scale))
-    b.value:SetText(label)
-    b.bar:Show()
-    b.value:Show()
+-- The healing or the damage taken a second (`sum` over all the seconds of a
+-- fight or a group), nil where there is none; D.Rate gives the damage done's
+local function PerSecond(sum, f) return sum > 0 and f.s > 0 and sum / f.s or nil end
+
+local function RateText(rate) return rate and Num(rate) or "-" end
+
+local function Colored(kind, text) return kind.code .. text .. "|r" end
+
+-- The three rates of a fight or a group, each in its colour
+local function Rates(f)
+    return Colored(DONE, RateText(D.Rate(f))), Colored(TAKEN, RateText(PerSecond(f.dt, f))),
+        Colored(HEALING, RateText(PerSecond(f.ht, f)))
 end
 
--- The damage taken: a heading per attacker { heading, d }, its spells below it
-local function TakenRows(attackers, total)
-    local out = {}
-    for _, a in ipairs(attackers) do
-        out[#out + 1] = { heading = a.name, d = a.d }
-        for _, e in ipairs(D.Top(a.list, math.huge)) do
-            e.share, e.indent = e.d / total, 14
-            out[#out + 1] = e
-        end
-    end
-    return out
-end
-
--- The shown view's damage a second of a fight or a group, "-" where it says nothing
-local function RateText(f)
-    local rate
-    if view.tab == "taken" then rate = f.s > 0 and f.dt / f.s or nil else rate = D.Rate(f) end
-    return rate and Num(rate) or "-"
+-- A gold star before the best fight against its enemy
+local function Star(f)
+    local best = D.Best(f.id)
+    return best and best.line == f.line and (GOLD .. "*|r ") or ""
 end
 
 local function When(f) return date("%d %b %H:%M", f.time) end
 
-local function Count(n, what) return ("%s %s%s"):format(Num(n), what, n == 1 and "" or "s") end
+local function Length(s) return s < 60 and ("%.1f s"):format(s) or Num(s / 60) .. " min" end
 
--- The rows of what's shown: spells (D.Top's), headings { heading, d } and a
--- group's fights { fight }
-local function ShowRows(spells, what)
-    view.scrolls = #spells > SPELL_ROWS
-    view.top = math.max(1, math.min(view.top, #spells - SPELL_ROWS + 1))
-    spellsTitle:SetText(#spells > SPELL_ROWS and ("%s %d-%d of %d"):format(what, view.top,
-        math.min(#spells, view.top + SPELL_ROWS - 1), #spells) or what)
+-- The picked one's rows, `items`: each { cells = { name, sum, rate, share, level } }
+-- or { fight } (its cells made as it is shown), with head = true the head of a
+-- section, spell (its icon, indent: moved in), kind (its colour), bar (0-1)
+local function AddHead(items, kind, cells)
+    for i, text in ipairs(cells) do cells[i] = Colored(kind, text) end
+    items[#items + 1] = { head = true, kind = kind, bar = 1, cells = cells }
+end
+
+-- A kind's section, left out where it has no sum: its head, its total (note:
+-- beside it), then lists { { name (nil: no heading), list, d } }: a heading
+-- and its spells, a bar behind each against the section's largest
+local function AddSection(items, kind, total, rate, lists, note)
+    if total <= 0 then return end
+    AddHead(items, kind, { kind.name:upper(), kind.sum, kind.rate, "%" })
+    items[#items + 1] = { cells = { "Total" .. (note and "   " .. GOLD .. note .. "|r" or ""), Num(total), RateText(rate) } }
+    local function Cells(name, d)
+        return { name, Num(d), RateText(rate and rate * d / total), ("%d%%"):format(math.floor(d / total * 100 + 0.5)) }
+    end
+    local spells, largest = {}, 0
+    for i, l in ipairs(lists) do
+        spells[i] = D.Top(l.list, math.huge)
+        if spells[i][1] then largest = math.max(largest, spells[i][1].d) end
+    end
+    for i, l in ipairs(lists) do
+        if l.name then items[#items + 1] = { cells = Cells(Colored(kind, l.name), l.d) } end
+        for _, e in ipairs(spells[i]) do
+            items[#items + 1] = { spell = e.spell, indent = l.name and 14 or 0, kind = kind, bar = e.d / largest,
+                cells = Cells(SpellName(e), e.d) }
+        end
+    end
+end
+
+local function AddKinds(items, f, note)
+    AddSection(items, DONE, f.d, D.Rate(f), { { list = f.i } }, note)
+    AddSection(items, TAKEN, f.dt, PerSecond(f.dt, f), D.Attackers(f))
+    AddSection(items, HEALING, f.ht, PerSecond(f.ht, f), { { list = f.h } })
+end
+
+local function FightCells(f)
+    -- (an enemy's fights all have its name)
+    local name = Grouping() == "enemy" and "" or "   " .. D.EnemyName(f)
+    local done, taken, healing = Rates(f)
+    return { Star(f) .. When(f) .. name, done, taken, healing, tostring(f.level or 0) }
+end
+
+-- (the head of the section in view stays, as the first row)
+local function ShowRows(items)
+    view.scrolls = #items > PICKED_ROWS
+    view.top = math.max(1, math.min(view.top, #items - PICKED_ROWS + 1))
+    view.heads = {}
+    local head = 1
+    for i, e in ipairs(items) do
+        if e.head then
+            view.heads[#view.heads + 1] = i
+            if i <= view.top then head = i end
+        end
+    end
     for i, r in ipairs(rows) do
-        local e = spells[view.top + i - 1]
+        local e = items[i == 1 and head or view.top + i - 1]
         r:SetShown(e ~= nil)
         if e then
-            -- (a heading and a fight: no bar, the name has the bar's room too)
             local indent = e.indent or 0
+            local left = e.spell and indent + ICON + 6 or e.head and 4 or 0
+            local cells = e.cells or FightCells(e.fight)
+            for c, t in ipairs(r.cells) do t:SetText(cells[c] or "") end
             r.spell = e.spell
-            r.name:SetPoint("LEFT", indent, 0)
-            r.name:SetWidth(e.spell and 200 - indent or 320 - indent)
-            r.bar:SetShown(e.spell ~= nil)
-            if e.heading then
-                r.name:SetText(GOLD .. e.heading .. "|r")
-                r.value:SetText(GOLD .. Num(e.d) .. "|r")
-            elseif e.fight then
-                r.name:SetText(When(e.fight) .. "   " .. D.EnemyName(e.fight))
-                r.value:SetText(("L%d   %s"):format(e.fight.level or 0, RateText(e.fight)))
-            else
-                r.name:SetText(SpellName(e))
-                r.bar:SetWidth(math.max(1, 120 * e.share))
-                r.value:SetText(("%s (%d%%)"):format(Num(e.d), math.floor(e.share * 100 + 0.5)))
+            r.name:SetPoint("LEFT", left, 0)
+            r.name:SetWidth(NAME_W - left - (cells[5] and LEVEL_W or 0))
+            r.line:SetShown(e.head == true)
+            r.icon:SetShown(e.spell ~= nil)
+            if e.spell then
+                r.icon:SetPoint("LEFT", indent, 0)
+                r.icon:SetTexture(SpellIcon(e))
+            end
+            r.bar:SetShown(e.bar ~= nil)
+            if e.bar then
+                local from = e.spell and left - 3 or 0
+                local c = e.kind.color
+                r.bar:SetPoint("LEFT", from, 0)
+                r.bar:SetWidth(math.max(1, (INNER_W - from) * e.bar))
+                r.bar:SetColorTexture(c[1], c[2], c[3], e.head and 0.18 or 0.35)
             end
         end
     end
 end
 
--- A rate against the best one: a bar each, the best one's place marked on the first
-local function Compare(rate, bestRate)
-    local top = math.max(rate, bestRate)
-    SetBar(bars[1], rate, top, 0.35, 0.6, 0.9, Num(rate) .. " /s")
-    SetBar(bars[2], bestRate, top, 1, 0.82, 0, Num(bestRate) .. " /s")
-    mark:ClearAllPoints()
-    mark:SetPoint("TOPLEFT", right, "TOPLEFT", PAD + BAR_W * bestRate / top, -62 - 8 - 18 + 2)
-    mark:Show()
-end
-
--- The list's rows: { label, right }
+-- The list's rows: { label, cells, bar }
 local function Entries(items, single)
-    local entries = {}
+    local entries, top = {}, 0
+    for _, e in ipairs(items) do top = math.max(top, D.Rate(e) or 0) end
     -- (an enemy's fights all have its name: their time tells them apart)
     local byTime = single and Grouping() == "enemy"
     for i, e in ipairs(items) do
-        if single then
-            local best = view.tab == "done" and D.Best(e.id)
-            entries[i] = { label = (best and best.line == e.line and (GOLD .. "*|r ") or "") .. (byTime and When(e) or D.EnemyName(e)),
-                right = ("L%d   %s"):format(e.level or 0, RateText(e)) }
-        else
-            entries[i] = { label = e.label, right = ("%sx   %s"):format(Num(e.n), RateText(e)) }
-        end
+        entries[i] = {
+            label = single and Star(e) .. (byTime and When(e) or D.EnemyName(e)) or e.label,
+            cells = { Rates(e) },
+            bar = top > 0 and (D.Rate(e) or 0) / top or 0,
+        }
     end
     return entries
 end
@@ -368,69 +390,36 @@ local function RenderList(items, single)
     local pad = IF.Input.Pad()
     local title = view.open and OpenGroup().label or GROUPING_TITLES[Grouping()]
     if view.enemyType then title = title .. " - " .. view.enemyType end
+    list:SetColumns((single and "Fight" or GROUPING_HEADS[Grouping()]) .. ", per second",
+        { Colored(DONE, "Done"), Colored(TAKEN, "Taken"), Colored(HEALING, "Heal") })
     list:Render((pad and (IF.GlyphText("DPAD_LR", 18) .. " ") or "") .. title, entries, view.sel, view.focus ~= "window")
     for _, arrow in ipairs(arrows) do arrow:SetShown(not pad) end
 end
 
 local function RenderGroup(g)
     head:SetText(g.label)
-    local taken, rate = view.tab == "taken", RateText(g)
-    local length = g.s < 60 and ("%.1f s"):format(g.s) or Num(g.s / 60) .. " min"
-    sub:SetText(("%s  -  %s  -  %s %s"):format(Count(g.n, "fight"), length, Num(taken and g.dt or g.d), taken and "taken" or "damage"))
-    local shown
-    if taken then
-        vs:SetText(("Taken a second: %s"):format(rate))
-        shown = TakenRows(D.Attackers(g), g.dt)
-    else
-        if g.best then
-            vs:SetText("All of them together against the best fight")
-            Compare(D.Rate(g), D.Rate(g.best))
-        else
-            -- (short fights together can have a rate with none of them a best one)
-            vs:SetText(D.Rate(g) and ("Damage a second: %s"):format(rate) or "Too short for a damage a second.")
-        end
-        shown = D.Top(g.i, math.huge)
-    end
-    if #g.fights > 0 then shown[#shown + 1] = { heading = "Fights", d = #g.fights } end
-    for _, f in ipairs(g.fights) do shown[#shown + 1] = { fight = f } end
-    ShowRows(shown, taken and "Taken, fights" or "Spells, fights")
+    sub:SetText(("%s fight%s  -  %s"):format(Num(g.n), g.n == 1 and "" or "s", Length(g.s)))
+    local items = {}
+    AddKinds(items, g, g.best and g.n > 1 and ("best fight %s DPS"):format(Num(D.Rate(g.best))))
+    if #g.fights > 0 then AddHead(items, FIGHTS, { "FIGHTS", "Done", "Taken", "Heal", "Level" }) end
+    for _, f in ipairs(g.fights) do items[#items + 1] = { fight = f } end
+    ShowRows(items)
 end
 
 local function RenderFight(f)
     head:SetText(("%s  (level %d)"):format(D.EnemyName(f), f.level or 0))
-    if view.tab == "taken" then
-        local attackers = D.Attackers(f)
-        sub:SetText(("%s  -  %.1f s  -  %s taken"):format(When(f), f.s, Num(f.dt)))
-        vs:SetText(("Taken in total: %s from %s"):format(Num(f.dt), Count(#attackers, "attacker")))
-        return ShowRows(TakenRows(attackers, f.dt), "Taken")
-    end
-    local rate = D.Rate(f)
-    sub:SetText(("%s  -  %.1f s  -  %s damage"):format(When(f), f.s, Num(f.d)))
+    sub:SetText(("%s  -  %s"):format(When(f), Length(f.s)))
     local best = D.Best(f.id)
-    if not rate then
-        vs:SetText(f.d == 0 and "No damage dealt." or "Too short for a damage a second.")
-    elseif not f.id then
-        vs:SetText("Enemy unknown: no best fight to compare.")
-        SetBar(bars[1], rate, rate, 0.35, 0.6, 0.9, Num(rate) .. " /s")
-    elseif best.line == f.line then
-        vs:SetText(GOLD .. "Your best fight against it|r")
-        SetBar(bars[1], rate, rate, 1, 0.82, 0, Num(rate) .. " /s")
-    else
-        vs:SetText("This fight against your best")
-        Compare(rate, D.Rate(best))
-    end
-    ShowRows(D.Top(f.i, math.huge), "Spells")
+    local items = {}
+    AddKinds(items, f, best and (best.line == f.line and "your best fight" or ("best fight %s DPS"):format(Num(D.Rate(best)))))
+    ShowRows(items)
 end
 
 local function RenderPicked(e, single)
-    for _, b in ipairs(bars) do b.bar:Hide() b.value:Hide() end
-    mark:Hide()
     for _, r in ipairs(rows) do r:Hide() end
     if e then return (single and RenderFight or RenderGroup)(e) end
     head:SetText(view.enemyType and "No such fights" or "Nothing fought yet")
     sub:SetText(view.enemyType and "None against this type of enemy." or "Your fights show here once they are over.")
-    vs:SetText("")
-    spellsTitle:SetText("")
 end
 
 local function RenderJourney()
@@ -458,10 +447,6 @@ function view:Render()
     list:SetShown(not self.journey)
     right:SetShown(not self.journey)
     chart:SetShown(self.journey)
-    for key, tab in pairs(tabs) do
-        local on = self.tab == key
-        tab.text:SetTextColor(on and 1 or 0.6, on and 0.82 or 0.6, on and 0 or 0.6)
-    end
     if self.open and not OpenGroup() then self.open = nil end
     local items, single = Items()
     self.count = #items
@@ -480,8 +465,10 @@ function view:Render()
         if not self.journey then
             defs[#defs + 1] = { glyph = "DPAD_UD", text = "Choose" }
             if Openable() then defs[#defs + 1] = { "PAD1", "A", "Open" } end
-            if self.scrolls then defs[#defs + 1] = { "PADRSTICK", "RS", "Scroll" } end
-            defs[#defs + 1] = { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "View" }
+            if self.scrolls then
+                defs[#defs + 1] = { "PADRSTICK", "RS", "Scroll" }
+                defs[#defs + 1] = { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "Section" }
+            end
             defs[#defs + 1] = { "PAD3", "X", "Enemy type" }
         end
         defs[#defs + 1] = { "PAD4", "Y", self.journey and "Fights" or "Journey" }
@@ -503,6 +490,16 @@ end
 local function Scroll(by)
     view.top = math.max(1, view.top + by)
     view:Render()
+end
+
+-- To the next section's head (by 1) or the one before (-1)
+local function Jump(by)
+    if not view.scrolls then return end
+    local to
+    for _, at in ipairs(view.heads) do
+        if by < 0 and at < view.top or by > 0 and at > view.top and not to then to = at end
+    end
+    if to then Scroll(to - view.top) end
 end
 
 list:SetScript("OnMouseWheel", function(_, delta) Move(delta > 0 and -1 or 1) end)
@@ -533,7 +530,8 @@ local function Press(name, down)
     elseif name == "RIGHT" then StepGrouping(1)
     elseif name == "A" then Open()
     elseif name == "X" then StepType()
-    elseif name == "LB" or name == "RB" then SetTab(view.tab == "done" and "taken" or "done")
+    elseif name == "LB" then Jump(-1)
+    elseif name == "RB" then Jump(1)
     end
 end
 
