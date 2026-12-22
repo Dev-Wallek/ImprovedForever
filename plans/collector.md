@@ -77,10 +77,10 @@ Die Regel von oben, mit Tests für jede Ausnahme: abgelaufen, neu eingestellt, T
 Decided (22.12., Nutzer): Ob eine verschwundene Auktion abgelaufen sein kann, folgt aus ihrer Laufzeit, nicht aus einer festen Restzeit.
 - Laufzeit aus der Restzeit im ersten Stand: `SHORT` oder `MEDIUM` heißt 2 Stunden, `LONG` 8, `VERY_LONG` 24.
 - Eingestellt wurde sie zwischen dem Stand davor und dem ersten Stand mit ihr; beide Zeiten plus Laufzeit ergeben das Fenster, in dem sie abläuft.
-- Verschwunden heißt: im letzten Stand noch da, im nächsten nicht mehr. Liegt der nächste Stand vor dem Beginn des Fensters, war es kein Ablauf, und Preis und neue Angebote entscheiden; sonst zählt sie nicht.
+- Verschwunden heißt: im letzten Stand noch da, im nächsten nicht mehr. Liegt der nächste Stand vor dem Beginn des Fensters, war es kein Ablauf, und Preis und neue Angebote entscheiden; sonst zählt sie nicht. Bis 5 Minuten nach dem Beginn gilt noch als davor: die Stände kommen nicht auf die Sekunde stündlich (20:02:54, 21:03:02), sonst fiele jede 2-Stunden-Auktion heraus.
 - Fehlt ein Abruf, wird das Fenster von selbst breiter. Fehlen Stände über 6 Stunden, ist die Laufzeit unbekannt.
 - Bei unbekannter Laufzeit, auch bei allen Auktionen des allerersten Stands, gilt das Ende der letzten Restzeit: frühester Ablauf ist der letzte Stand plus 2 Stunden bei `LONG`, plus 12 bei `VERY_LONG`; `SHORT` und `MEDIUM` zählen nicht.
-- [ ] Check je Laufzeit: verschwunden im letzten Stand vor dem Fenster zählt, im Fenster nicht
+- [ ] Check je Laufzeit: verschwunden im letzten Stand vor dem Fenster zählt, im Fenster nicht, auch wenn die Stände um einige Sekunden schwanken
 - [ ] Check: Lücke im Abruf und Auktion aus dem allerersten Stand
 
 Depends on: S-246
