@@ -1329,6 +1329,16 @@ function BY.FilterResults()
     BY.results = list
 end
 
+-- Only upgrades or a name's filters, and few among what came: the rest asked for
+-- (also once item data has come and the filters have hidden more)
+local function AskMoreIfShort()
+    if (S().buyUpgrades == "only" or Searching()) and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
+        and not AH.HasFullBrowseResults() and not A.focused() then
+        AH.RequestMoreBrowseResults()
+        A.lastQuery = "browse"
+    end
+end
+
 local function ResultsIn()
     if BY.sweeping then
         return BY.Swept()
@@ -1340,12 +1350,7 @@ local function ResultsIn()
     A.RecordBrowse(BY.allResults)
     BY.FilterResults()
     BY.searching = false
-    -- Only upgrades or a name's filters, and few among what came: the rest asked for
-    if (S().buyUpgrades == "only" or Searching()) and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
-        and not AH.HasFullBrowseResults() and not A.focused() then
-        AH.RequestMoreBrowseResults()
-        A.lastQuery = "browse"
-    end
+    AskMoreIfShort()
     BY.Render()
 end
 
@@ -2637,6 +2642,7 @@ events:SetScript("OnEvent", function(_, event, ...)
                 -- (a level sort, or a name's filters: the items' levels and qualities came)
                 if (S().buySort == "level" or Searching()) and win:IsShown() and not BY.searching then
                     BY.FilterResults()
+                    AskMoreIfShort()
                     BY.Render()
                 end
             end)

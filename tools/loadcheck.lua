@@ -2641,6 +2641,45 @@ local CHECKS = {
         BY.window:SetShown(shown)
         if not ok then error(err, 0) end
     end },
+    -- (a name search whose items' levels come after the first part: the filters hide
+    -- what was kept, so the next part is asked for)
+    { name = "auction search asks on when item data hides", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
+        if not (BY and A and BY.window) then return end
+        local s, AH = A.Settings(), C_AuctionHouse
+        local info, full, request, after = C_Item.GetItemInfo, AH.HasFullBrowseResults, AH.RequestMoreBrowseResults, C_Timer.After
+        local shown, search = BY.window:IsShown(), BY.search
+        local saved = { s.buyUsable, s.buyMyLevel, s.buyAffordable, s.buyUpgrades, s.buyQualities }
+        local timers, asked, level = {}, 0, nil
+        C_Item.GetItemInfo = function(id) return "x", nil, 2, nil, level end
+        AH.HasFullBrowseResults = function() return false end
+        AH.RequestMoreBrowseResults = function() asked = asked + 1 end
+        C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+        local ok, err = pcall(function()
+            BY.window:Show()
+            s.buyUsable, s.buyAffordable, s.buyUpgrades, s.buyQualities = false, false, "mark", {}
+            s.buyMyLevel = true
+            BY.search = "wild"
+            BY.allResults = { { itemKey = { itemID = -61 }, minPrice = 100, totalQuantity = 1 },
+                { itemKey = { itemID = -62 }, minPrice = 100, totalQuantity = 1 } }
+            -- (the first part: the levels not known yet, so both kept, nothing more asked)
+            BY.FilterResults()
+            BY.searching = false
+            assert(#BY.results == 2 and asked == 0, "the first part not kept as it came")
+            level = UnitLevel("player") + 10
+            fire("GET_ITEM_INFO_RECEIVED")
+            for _, fn in ipairs(timers) do fn() end
+            assert(#BY.results == 0, "the levels did not hide the items: " .. #BY.results)
+            assert(asked == 1, "the next part not asked for once the items hid the list: " .. asked)
+        end)
+        C_Item.GetItemInfo, AH.HasFullBrowseResults, AH.RequestMoreBrowseResults, C_Timer.After =
+            info, full, request, after
+        BY.search, BY.allResults, BY.results, BY.searching = search, {}, {}, false
+        s.buyUsable, s.buyMyLevel, s.buyAffordable, s.buyUpgrades, s.buyQualities = unpack(saved, 1, 5)
+        BY.window:SetShown(shown)
+        if not ok then error(err, 0) end
+    end },
     -- (the house's browse under way: our list's rows kept where they are, the gone
     -- ones out, new ones at the end; in their order once it is through)
     { name = "auction list still while browsing", fn = function()
