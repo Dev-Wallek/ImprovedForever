@@ -5262,6 +5262,72 @@ local CHECKS = {
         D.Fights()
         assert(ok, e)
     end },
+    { name = "damage totals: a week's sums are the fights' sums, both sorts agree, a rate is over its spell's own fights", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D, store = IF.Damage, IF.charDB.damage
+        local DAY, NOW = 86400, 100 * 86400
+        local function Find(list, key)
+            for _, e in ipairs(list) do if e.key == key then return e end end
+        end
+        IF.charDB.damage = { f = {
+            ("%d;5;10;1;Wolf;normal;100;11=60,12=40;;20=30;Hero=70,Pet=30"):format(NOW - DAY),
+            ("%d;5;20;1;Wolf;normal;200;11=150,13=50;12@Atk=30,13@Atk2=10;20=10,21=5;Hero=200"):format(NOW - 2 * DAY),
+            ("%d;5;8;1;Wolf;normal;80;11=80;;;Hero=80"):format(NOW - 10 * DAY),
+        }, s = {} }
+        local ok, e = pcall(function()
+            local total = 0
+            for _, f in ipairs(D.Fights()) do if f.time >= NOW - 7 * DAY then total = total + f.d end end
+            assert(total == 300, "the fights of the week: " .. total)
+            local done = D.Totals(NOW, 7, "done", "sum")
+            local spellSum, nameSum = 0, 0
+            for _, s in ipairs(done.spells) do spellSum = spellSum + s.d end
+            for _, s in ipairs(done.names) do nameSum = nameSum + s.d end
+            assert(spellSum == total and nameSum == total, "the sums: " .. spellSum .. " " .. nameSum)
+            local s11 = Find(done.spells, "11")
+            assert(s11.d == 210 and s11.n == 2 and s11.rate == 7, "spell 11 over its two fights")
+            assert(Find(done.spells, "13").rate == 2.5 and Find(done.names, "Hero").d == 270, "spell 13, name Hero")
+            assert(Find(done.names, "Pet").rate == 3, "name Pet over its one fight")
+            local bySum, byRate = {}, {}
+            for i, s in ipairs(done.spells) do bySum[i] = s.key end
+            for i, s in ipairs(D.Totals(NOW, 7, "done", "rate").spells) do byRate[i] = s.key end
+            assert(table.concat(bySum, " ") == "11 13 12", "by sum: " .. table.concat(bySum, " "))
+            assert(table.concat(byRate, " ") == "11 12 13", "by rate: " .. table.concat(byRate, " "))
+            local taken = D.Totals(NOW, 7, "taken", "sum")
+            assert(Find(taken.spells, "12").d == 30 and Find(taken.spells, "12").rate == 1.5, "taken per spell")
+            assert(Find(taken.names, "Atk2").d == 10 and Find(taken.names, "Atk2").rate == 0.5, "taken per attacker")
+            local heal = D.Totals(NOW, 7, "healing", "sum")
+            assert(heal.names == nil, "healing has no names")
+            assert(Find(heal.spells, "20").d == 40 and Find(heal.spells, "20").rate == 40 / 30, "healing per spell")
+        end)
+        IF.charDB.damage = store
+        D.Fights()
+        assert(ok, e)
+    end },
+    { name = "damage totals: all of the time takes the folded sums in, a week does not", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D, store = IF.Damage, IF.charDB.damage
+        local DAY, NOW = 86400, 100 * 86400
+        local function Find(list, key)
+            for _, e in ipairs(list) do if e.key == key then return e end end
+        end
+        IF.charDB.damage = { f = {
+            ("%d;5;10;1;Wolf;normal;100;11=100;;;Hero=100"):format(NOW - DAY),
+            ("%d;5;10;1;Wolf;normal;50;11=50;;;Hero=50"):format(NOW - 40 * DAY),
+        }, s = {} }
+        local ok, e = pcall(function()
+            D.Compact(NOW)
+            assert(#IF.charDB.damage.f == 1 and IF.charDB.damage.s["5;normal"], "the old fight folded")
+            local week = Find(D.Totals(NOW, 7, "done", "sum").spells, "11")
+            assert(week.d == 100 and week.n == 1, "a week has no folded fight: " .. week.d)
+            local all = Find(D.Totals(NOW, math.huge, "done", "sum").spells, "11")
+            assert(all.d == 150 and all.n == 2 and all.rate == 7.5, "all: the folded fight counts: " .. all.d)
+        end)
+        IF.charDB.damage = store
+        D.Fights()
+        assert(ok, e)
+    end },
     -- (S-233: the ledger's bookings of two characters over days, one compacted, read by Finances)
     { name = "finances: head, sources and bookings equal the ledger", fn = function()
         local IF = rawget(_G, "ImprovedForever")

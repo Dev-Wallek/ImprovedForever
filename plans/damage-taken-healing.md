@@ -82,8 +82,8 @@ Depends on: S-326
 Lesefunktion für Zeitraum (7 / 30 Tage / Gesamt) und Art (Gemacht, Erhalten, Heilung): Listen je Zauber und, außer bei Heilung, je Name mit Summe, Anteil, pro Sekunde und Zahl der Kämpfe, sortiert nach Summe oder pro Sekunde; „Gesamt“ nimmt die verdichteten Daten dazu.
 Decided: The amount per second of a spell or name is its sum divided by the seconds of the fights it occurred in, not of all fights in the period.
 Decided: The kinds are done, taken and healing; healing has a list per spell only, no names.
-- [ ] Check in `tools/loadcheck.lua`: gleiche Summen wie die einzelnen Kämpfe; beide Sortierungen stimmen
-- [ ] Check: „Gesamt“ enthält einen verdichteten Kampf
+- [x] Check in `tools/loadcheck.lua`: gleiche Summen wie die einzelnen Kämpfe; beide Sortierungen stimmen
+- [x] Check: „Gesamt“ enthält einen verdichteten Kampf
 
 Depends on: S-319
 

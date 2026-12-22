@@ -157,3 +157,4 @@
 | ImprovedForever/plans/damage-taken-healing.md | S-342 | Erhaltener Schaden kommt im Spiel an | ✅ | 2026-12-22 |
 | ImprovedForever/plans/damage-taken-healing.md | S-326 | Heilung und Ziele je Kampf speichern | ✅ | 2026-12-22 |
 | ImprovedForever/plans/damage-taken-healing.md | S-319 | Neue Werte verdichten | ✅ | 2026-12-22 |
+| ImprovedForever/plans/damage-taken-healing.md | S-320 | Summen über alle Kämpfe | ✅ | 2026-12-22 |

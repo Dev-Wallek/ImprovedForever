@@ -248,6 +248,80 @@ function D.Compact(now)
 end
 
 ---------------------------------------------------------------------------
+-- The totals of a period
+---------------------------------------------------------------------------
+-- The sums of a kind over the last `days` at `now` (math.huge: all, the folded
+-- sums too). Kinds: "done" (damage dealt), "taken" (damage taken), "healing"
+-- (spells only). Each spell or name: { key, d (sum), share (of its list, 0-1),
+-- rate (sum over the seconds of the fights it was in; nil: none), n (fights) }.
+-- by: "sum" or "rate", the largest first. Returns { spells, names } (no names
+-- for healing).
+function D.Totals(now, days, kind, by)
+    local since = now - days * 86400
+    local spells, names = {}, {}
+    local function Add(list, key, d, s, n)
+        local e = list[key] or { d = 0, s = 0, n = 0 }
+        list[key] = e
+        e.d, e.s, e.n = e.d + d, e.s + s, e.n + n
+    end
+    local function Fight(f)
+        local sp, nm = {}, {}
+        if kind == "done" then
+            sp, nm = f.i, f.e
+        elseif kind == "taken" then
+            for attacker, list in pairs(f.t) do
+                for spell, amount in pairs(list) do
+                    sp[spell] = (sp[spell] or 0) + amount
+                    nm[attacker] = (nm[attacker] or 0) + amount
+                end
+            end
+        else
+            sp = f.h
+        end
+        for key, amount in pairs(sp) do Add(spells, key, amount, f.s, 1) end
+        for key, amount in pairs(nm) do Add(names, key, amount, f.s, 1) end
+    end
+    local function Folded(sum)
+        local sp, nm = {}, {}
+        if kind == "done" then
+            sp, nm = sum.i or {}, sum.e or {}
+        elseif kind == "taken" then
+            sp, nm = sum.t or {}, sum.a or {}
+        else
+            sp = sum.h or {}
+        end
+        -- (a sum from before S-319: its damage per spell is a plain number)
+        for key, e in pairs(sp) do
+            if type(e) == "number" then e = { d = e, s = 0, n = 0 } end
+            Add(spells, key, e.d, e.s, e.n)
+        end
+        for key, e in pairs(nm) do Add(names, key, e.d, e.s, e.n) end
+    end
+    for _, f in ipairs(D.Fights()) do
+        if f.time >= since then Fight(f) end
+    end
+    if days == math.huge then
+        for _, sum in pairs(Store().s) do Folded(sum) end
+    end
+    local function List(map)
+        local list, total = {}, 0
+        for key, e in pairs(map) do
+            total = total + e.d
+            list[#list + 1] = { key = key, d = e.d, n = e.n, rate = e.s > 0 and e.d / e.s or nil }
+        end
+        for _, e in ipairs(list) do e.share = total > 0 and e.d / total or 0 end
+        table.sort(list, function(a, b)
+            local x, y = a.d, b.d
+            if by == "rate" then x, y = a.rate or -math.huge, b.rate or -math.huge end
+            if x ~= y then return x > y end
+            return a.key < b.key
+        end)
+        return list
+    end
+    return { spells = List(spells), names = kind ~= "healing" and List(names) or nil }
+end
+
+---------------------------------------------------------------------------
 -- The game's meter read
 ---------------------------------------------------------------------------
 -- [the meter's session id] = its fight as stored (with .line, its string);
