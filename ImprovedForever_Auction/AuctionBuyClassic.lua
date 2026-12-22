@@ -1182,10 +1182,10 @@ local function SendQuery()
     if cat and cat.implicitFilter then filters[#filters + 1] = cat.implicitFilter end
     local s = S()
     if s.buyUsable and not byName then filters[#filters + 1] = Enum.AuctionHouseFilter.UsableOnly end
-    -- (none ticked: every quality, as the game's own window sends by default)
-    local any = next(s.buyQualities) == nil
+    -- (none ticked, or a name search: every quality, as the game's own window sends by default)
+    local any = byName or next(s.buyQualities) == nil
     for q = 0, 5 do
-        if not byName and (any or s.buyQualities[q]) then filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
+        if any or s.buyQualities[q] then filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
     end
     local sorts = s.buySort == "name"
         and { { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false },

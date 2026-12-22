@@ -2680,6 +2680,38 @@ local CHECKS = {
         BY.window:SetShown(shown)
         if not ok then error(err, 0) end
     end },
+    -- (a name search asks the server for every quality and level, whatever is ticked)
+    { name = "auction search sent without its filters", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
+        if not (BY and A and BY.window) then return end
+        local s, AH = A.Settings(), C_AuctionHouse
+        local send, ready, after = AH.SendBrowseQuery, AH.IsThrottledMessageSystemReady, C_Timer.After
+        local open, focused, tab = A.IsOpen, A.focused, BY.tab
+        local shown, search = BY.window:IsShown(), BY.search
+        local saved = { s.buyUsable, s.buyMyLevel, s.buyQualities }
+        local timers, query = {}, nil
+        AH.SendBrowseQuery = function(q) query = q end
+        AH.IsThrottledMessageSystemReady = function() return true end
+        C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+        A.IsOpen, A.focused = function() return true end, function() return nil end
+        local ok, err = pcall(function()
+            BY.window:Show()
+            BY.tab, BY.search = "buy", "wild"
+            s.buyUsable, s.buyMyLevel, s.buyQualities = true, true, { [3] = true }
+            BY.Query()
+            for _, fn in ipairs(timers) do fn() end
+            assert(query, "the search was not sent")
+            assert(#query.filters == 6, "not the six qualities alone: " .. #query.filters)
+            assert(query.maxLevel == 0, "a level sent: " .. tostring(query.maxLevel))
+        end)
+        AH.SendBrowseQuery, AH.IsThrottledMessageSystemReady, C_Timer.After = send, ready, after
+        A.IsOpen, A.focused, BY.tab = open, focused, tab
+        BY.search, BY.allResults, BY.results, BY.searching = search, {}, {}, false
+        s.buyUsable, s.buyMyLevel, s.buyQualities = unpack(saved, 1, 3)
+        BY.window:SetShown(shown)
+        if not ok then error(err, 0) end
+    end },
     -- (the house's browse under way: our list's rows kept where they are, the gone
     -- ones out, new ones at the end; in their order once it is through)
     { name = "auction list still while browsing", fn = function()

@@ -429,8 +429,7 @@ B.Add({
     icon = IF.TEX .. "ic_fn_junkmark", context = "bags", order = 22,
     desc = "Marks the bag item under the cursor as junk, or not",
     tip = "Marks the bag item the cursor is on as junk, or no longer junk: sold with the vendor's Sell All"
-        .. " Junk, offered first by the Destroy panel. Remembered for this character. Only while a bag is open, on the item under the cursor (a press"
-        .. " has no item of its own);"
+        .. " Junk, offered first by the Destroy panel. Remembered for this character. Only while a bag is open;"
         .. " watched, not taken: the button keeps its own action.",
     accepts = B.NotDouble,
     specs = function() return J.Settings().mark and B.One(J.MarkKey()) or {} end,
@@ -470,7 +469,7 @@ B.Add({
     icon = IF.TEX .. "ic_fn_junkmark", context = "bags", order = 23,
     desc = "Sells all the junk at the vendor",
     tip = "At a vendor: sells all the junk (the greys and what this module finds) as its Sell All Junk button"
-        .. " does, 12 items at most a press unless Keep it buyable is off. Only at a vendor, where its Sell All button works. Watched, not taken: the button"
+        .. " does, 12 items at most a press unless Keep it buyable is off. Watched, not taken: the button"
         .. " keeps its own action.",
     accepts = B.NotDouble,
     specs = function() return B.One(J.SellKey()) end,
