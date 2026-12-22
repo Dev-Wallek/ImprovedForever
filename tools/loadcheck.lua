@@ -5106,6 +5106,79 @@ local CHECKS = {
                 "a hidden taken amount or name dropped the fight or kept the part")
         end
     end },
+    { name = "damage: healing per spell with a shield once, the own damage per enemy of the player alone; a healing-only fight is kept, a hidden amount leaves only the healing", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Damage) then return end
+        local D, meter, store, types = IF.Damage, C_DamageMeter, IF.charDB.damage, rawget(Enum, "DamageMeterType")
+        IF.charDB.damage = nil
+        Enum.DamageMeterType = { DamageDone = 0, DamageTaken = 7, HealingDone = 2, Absorbs = 4, EnemyDamageTaken = 10 }
+        local seconds, own, heal, absorb, enemy = 10, { { spellID = 686, totalAmount = 100, creatureName = "" } }, {}, {}, {}
+        local function Spell(id, amount) return { spellID = id, totalAmount = amount, creatureName = "" } end
+        C_DamageMeter = {
+            GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = seconds } } end,
+            GetCombatSessionSourceFromID = function(_, kind)
+                if kind == Enum.DamageMeterType.HealingDone then return { combatSpells = heal } end
+                if kind == Enum.DamageMeterType.Absorbs then return { combatSpells = absorb } end
+                if kind == Enum.DamageMeterType.DamageDone then return { combatSpells = own } end
+                return { combatSpells = {} }
+            end,
+            GetCombatSessionFromID = function(_, kind)
+                if kind == Enum.DamageMeterType.DamageDone then
+                    return { combatSources = { { name = "Priest", isLocalPlayer = true }, { name = "Tank" } } }
+                end
+                return { combatSources = enemy }
+            end,
+        }
+        enemy = {
+            { name = "Boar", unitName = "Priest", totalAmount = 40 },
+            { name = "Boar", unitName = "Priest", totalAmount = 20 },
+            -- (a group member's damage to the same boar is not the player's)
+            { name = "Boar", unitName = "Tank", totalAmount = 500 },
+            { name = "Wolf", unitName = "Priest", totalAmount = 9 },
+        }
+        local ok, e = pcall(function()
+            -- (the shield 3 is in HealingDone too: counted once, with the healing's amount)
+            heal, absorb = { Spell(1, 50), Spell(2, 30), Spell(3, 10) }, { Spell(3, 20), Spell(4, 5) }
+            D.Read()
+            local f = D.Fights()[1]
+            assert(f.h["1"] == 50 and f.h["2"] == 30 and f.h["3"] == 10 and f.h["4"] == 5 and f.ht == 95,
+                "healing per spell: " .. tostring(f.ht))
+            assert(f.e.Boar == 60 and f.e.Wolf == 9, "own damage per enemy: " .. tostring(f.e.Boar))
+            assert(select(2, IF.charDB.damage.f[1]:gsub(";", "")) == 10, "the fight string's fields")
+            -- (a session with healing only: stored)
+            own, heal, absorb, enemy = {}, { Spell(1, 40) }, {}, {}
+            C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = 2, durationSeconds = 10 } } end
+            D.Read()
+            local fights = D.Fights()
+            assert(#fights == 2 and fights[1].d == 0 and fights[1].ht == 40, "a healing-only fight: " .. #fights)
+            -- (a hidden amount in the healing: the fight is kept with its damage, without the healing)
+            own, heal = { Spell(686, 100) }, { Spell(5, 77) }
+            C_DamageMeter.GetAvailableCombatSessions = function() return { { sessionID = 3, durationSeconds = 10 } } end
+            local secret = rawget(_G, "issecretvalue")
+            _G.issecretvalue = function(v) return v == 77 end
+            local read = pcall(D.Read)
+            _G.issecretvalue = secret
+            assert(read, "a hidden healing amount broke the read")
+            fights = D.Fights()
+            assert(#fights == 3 and fights[1].d == 100 and fights[1].ht == 0 and next(fights[1].h) == nil,
+                "the fight kept without its healing")
+            -- (past 30 days the fights with healing stay whole; the damage-only one folds)
+            D.Compact(time() + 100 * 86400)
+            assert(#IF.charDB.damage.f == 2 and next(IF.charDB.damage.s) ~= nil, "a fight with healing folded")
+            -- (fight strings: 8 and 9 fields as before, 11 with the healing and the targets)
+            local old = D.Parse("100;5;10;1;Wolf;normal;500;11=500")
+            assert(old.d == 500 and old.ht == 0 and next(old.e) == nil, "an 8-field fight string")
+            local nine = D.Parse("100;5;10;1;Wolf;normal;500;11=500;12@Wolf=30")
+            assert(nine.dt == 30 and nine.ht == 0 and next(nine.e) == nil, "a 9-field fight string")
+            local new = D.Parse("100;5;10;1;Wolf;normal;500;11=500;12@Wolf=30;13=40,14=5;Boar=60")
+            assert(new.ht == 45 and new.h["13"] == 40 and new.e.Boar == 60 and new.dt == 30, "an 11-field fight string")
+        end)
+        -- (its sessions forgotten, for the next check's)
+        C_DamageMeter = { GetAvailableCombatSessions = function() return {} end }
+        D.Read()
+        IF.charDB.damage, C_DamageMeter, Enum.DamageMeterType = store, meter, types
+        assert(ok, e)
+    end },
     { name = "damage: old fights fold into their level and enemy class, the best stays, the journey and Best hold", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage) then return end

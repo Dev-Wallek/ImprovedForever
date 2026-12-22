@@ -60,10 +60,10 @@ Decided: The player's name to match combatSpellDetails.unitName against is read 
 Decided: A spell that is in both HealingDone and Absorbs counts once, with the HealingDone amount.
 Decided: Until S-319 a fight with healing stays whole past 30 days, like one with damage taken.
 Decided: A hidden value in the healing or target part leaves only that part out, the fight is kept.
-- [ ] Check in `tools/loadcheck.lua`: ein Kampf mit zwei Heilzaubern und einem Schild landet je Zauber im Topf, Summe stimmt; steht der Schild auch in HealingDone, zählt er einmal
-- [ ] Check in `tools/loadcheck.lua`: der eigene Schaden je Ziel zählt den Schaden eines Gruppenmitglieds nicht mit
+- [x] Check in `tools/loadcheck.lua`: ein Kampf mit zwei Heilzaubern und einem Schild landet je Zauber im Topf, Summe stimmt; steht der Schild auch in HealingDone, zählt er einmal
+- [x] Check in `tools/loadcheck.lua`: der eigene Schaden je Ziel zählt den Schaden eines Gruppenmitglieds nicht mit
 - [ ] Check: ein Kampf nur mit Heilung wird gespeichert
-- [ ] Check in `tools/loadcheck.lua`: alte Kampf-Strings mit 8 und mit 9 Feldern lesen sich weiter; für die neuen Felder steigt die Grenze in `D.Parse` (`#p < 8`) und `Line` schreibt sie
+- [x] Check in `tools/loadcheck.lua`: alte Kampf-Strings mit 8 und mit 9 Feldern lesen sich weiter; für die neuen Felder steigt die Grenze in `D.Parse` (`#p < 8`) und `Line` schreibt sie
 
 Depends on: S-316, S-318, S-342
 

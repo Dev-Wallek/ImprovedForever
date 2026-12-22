@@ -4,13 +4,16 @@
 -- combat, so each is read once it is over. One meter session = one fight.
 -- Kept per character in IF.charDB.damage = { f = { fight, ... }, s = { ... } }:
 --   a fight is one string (a table per fight would cost far more space):
---     "time;level;seconds;creatureID;name;class;damage;spell=amount,spell=amount;taken"
+--     "time;level;seconds;creatureID;name;class;damage;spell=amount,spell=amount;taken;healing;targets"
 --   the enemy that took most damage gives creatureID, name and class (its
 --   classification); each is empty where the game hides it. A spell is its
 --   id, a pet's "id:name" (";", ",", "=" and "@" stripped from names).
 --   taken is the damage the player took, "spell@attacker=amount,..." (a
---   companion's spell "id:name"); empty when none or hidden. Older fights
---   have no taken field.
+--   companion's spell "id:name"); empty when none or hidden.
+--   healing is the player's healing per spell (HealingDone, and the absorbs
+--   of the spells not in it), "spell=amount,..."; targets is the player's own
+--   damage per enemy name, "name=amount,...". Both empty when none or hidden.
+--   Older fights have no taken field (8 fields), or no healing and targets (9).
 --   Fights older than 30 days are folded (Compact) into
 --   s["level;class"] = { s (seconds), d (damage), n (fights), i = { [spell] =
 --   damage }, b (the best fight's string, by damage a second) }.
@@ -43,19 +46,21 @@ local function Plain(v)
 end
 
 local function Line(f)
-    local spells, taken = {}, {}
+    local spells, taken, healing, targets = {}, {}, {}, {}
     for key, amount in pairs(f.i) do spells[#spells + 1] = key .. "=" .. amount end
     for attacker, list in pairs(f.t) do
         for key, amount in pairs(list) do taken[#taken + 1] = key .. "@" .. attacker .. "=" .. amount end
     end
+    for key, amount in pairs(f.h) do healing[#healing + 1] = key .. "=" .. amount end
+    for name, amount in pairs(f.e) do targets[#targets + 1] = name .. "=" .. amount end
     return table.concat({ f.time, f.level, f.s, f.id or "", f.name or "", f.class or "", f.d,
-        table.concat(spells, ","), table.concat(taken, ",") }, ";")
+        table.concat(spells, ","), table.concat(taken, ","), table.concat(healing, ","), table.concat(targets, ",") }, ";")
 end
 
 function D.Parse(line)
     local p, from = {}, 1
     while true do
-        local at = #p < 8 and line:find(";", from, true)
+        local at = #p < 10 and line:find(";", from, true)
         if not at then
             p[#p + 1] = line:sub(from)
             break
@@ -64,7 +69,7 @@ function D.Parse(line)
         from = at + 1
     end
     local f = { time = tonumber(p[1]), level = tonumber(p[2]), s = tonumber(p[3]), id = tonumber(p[4]),
-        name = p[5], class = p[6], d = tonumber(p[7]), i = {}, t = {}, dt = 0, line = line }
+        name = p[5], class = p[6], d = tonumber(p[7]), i = {}, t = {}, dt = 0, h = {}, ht = 0, e = {}, line = line }
     for key, amount in p[8]:gmatch("([^,=]+)=([%d%.]+)") do f.i[key] = tonumber(amount) end
     -- (f.t[attacker][spell] = amount, f.dt their sum)
     for key, attacker, amount in (p[9] or ""):gmatch("([^,=@]+)@([^,=]*)=([%d%.]+)") do
@@ -72,6 +77,12 @@ function D.Parse(line)
         f.t[attacker][key] = tonumber(amount)
         f.dt = f.dt + tonumber(amount)
     end
+    -- (f.h[spell] = amount, f.ht their sum; f.e[enemy] = the player's damage to it)
+    for key, amount in (p[10] or ""):gmatch("([^,=]+)=([%d%.]+)") do
+        f.h[key] = tonumber(amount)
+        f.ht = f.ht + tonumber(amount)
+    end
+    for name, amount in (p[11] or ""):gmatch("([^,=]+)=([%d%.]+)") do f.e[name] = tonumber(amount) end
     return f
 end
 
@@ -177,13 +188,13 @@ local function Fold(sums, f)
 end
 
 -- Fights older than 30 days (at `now`) into the sums of their level and enemy class;
--- a fight with damage taken stays whole, as the sums have no place for it yet
--- (ponytail: such fights pile up past 30 days until the sums take the damage taken, S-319)
+-- a fight with damage taken or healing stays whole, as the sums have no place for it yet
+-- (ponytail: such fights pile up past 30 days until the sums take them, S-319)
 function D.Compact(now)
     local store, keep = Store(), {}
     for _, line in ipairs(store.f) do
         local f = D.Parse(line)
-        if now - f.time > KEEP and f.dt == 0 then Fold(store.s, f) else keep[#keep + 1] = line end
+        if now - f.time > KEEP and f.dt == 0 and f.ht == 0 then Fold(store.s, f) else keep[#keep + 1] = line end
     end
     if #keep ~= #store.f then
         store.f = keep
@@ -217,12 +228,62 @@ local function Taken(id)
     return taken, sum
 end
 
+-- The player's healing per spell { [spell] = amount } and its sum: HealingDone,
+-- and the absorbs of the spells not in it; nothing where any of it is hidden
+local function Healing(id)
+    local heal, seen = {}, {}
+    for _, kind in ipairs({ "HealingDone", "Absorbs" }) do
+        local source = C_DamageMeter.GetCombatSessionSourceFromID(id, Enum.DamageMeterType[kind], UnitGUID("player"))
+        local part = {}
+        for _, spell in ipairs(source and source.combatSpells or {}) do
+            local spellID, amount, pet = spell.spellID, spell.totalAmount, spell.creatureName
+            if Secret(spellID) or Secret(amount) or Secret(pet) then return {}, 0 end
+            local key = pet ~= "" and (spellID .. ":" .. Plain(pet)) or spellID
+            if not seen[key] then part[key] = (part[key] or 0) + amount end
+        end
+        for key, amount in pairs(part) do
+            heal[key] = amount
+            seen[key] = true
+        end
+    end
+    local sum = 0
+    for _, amount in pairs(heal) do sum = sum + amount end
+    return heal, sum
+end
+
+-- The player's own damage per enemy name { [name] = amount }: the entries of the
+-- enemies' damage taken dealt by the player (the meter's own source with
+-- isLocalPlayer); nothing where the name or any of it is hidden
+local function Targets(id)
+    local session = C_DamageMeter.GetCombatSessionFromID(id, Enum.DamageMeterType.DamageDone)
+    local me
+    for _, src in ipairs(session and session.combatSources or {}) do
+        if src.isLocalPlayer then me = src.name end
+    end
+    if not me or Secret(me) then return {} end
+    me = Plain(me)
+    if me == "" then return {} end
+    local enemies = C_DamageMeter.GetCombatSessionFromID(id, Enum.DamageMeterType.EnemyDamageTaken)
+    local targets = {}
+    for _, e in ipairs(enemies and enemies.combatSources or {}) do
+        local name, attacker, amount = e.name, e.unitName, e.totalAmount
+        if Secret(name) or Secret(attacker) or Secret(amount) then return {} end
+        if Plain(attacker) == me then
+            name = Plain(name)
+            targets[name] = (targets[name] or 0) + amount
+        end
+    end
+    return targets
+end
+
 -- The player's part in a fight `s` seconds long, nil where it is hidden, and
 -- the enemy that took most damage
 local function Fight(id, s)
     local source = C_DamageMeter.GetCombatSessionSourceFromID(id, Enum.DamageMeterType.DamageDone, UnitGUID("player"))
     local fight = { s = s, d = 0, i = {} }
     fight.t, fight.dt = Taken(id)
+    fight.h, fight.ht = Healing(id)
+    fight.e = Targets(id)
     for _, spell in ipairs(source.combatSpells) do
         local spellID, amount, pet = spell.spellID, spell.totalAmount, spell.creatureName
         if Secret(spellID) or Secret(amount) or Secret(pet) then return nil end
@@ -275,7 +336,8 @@ function D.Read()
         if before ~= false and s and not Secret(s) and s > (before and before.s or 0) then
             local fight = Fight(id, s)
             -- (only its time grew: the others fight on without the player)
-            if fight and fight.d + fight.dt > (before and before.d + before.dt or 0) then now[id] = Save(fight, before) end
+            local known = before and before.d + before.dt + before.ht or 0
+            if fight and fight.d + fight.dt + fight.ht > known then now[id] = Save(fight, before) end
         end
     end
     counted = now
