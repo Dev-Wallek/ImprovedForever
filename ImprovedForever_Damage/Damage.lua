@@ -18,10 +18,12 @@
 --   s["level;class"] = { s (seconds), sd (seconds of the fights that dealt damage),
 --   d (damage), n (fights), dt (damage taken),
 --   ht (healing), b (the best fight's string, by damage a second), and the
---   tables i (damage per spell), h (healing per spell), t (damage taken per
---   spell), e (damage per enemy name), a (damage taken per attacker name) of
---   { d, s (seconds), n (fights) } each; e and a keep the 10 most }.
---   Sums with class "" and no b can exist in older data.
+--   lists i (damage per spell), h (healing per spell), t (damage taken per
+--   spell), e (damage per enemy name), a (damage taken per attacker name),
+--   each one string "key=amount/seconds/fights,..." (a table per entry would
+--   cost about three times the space; read with D.Unpack) }.
+--   Sums with class "" and no b, or with i as a table { [spell] = damage },
+--   can exist in older data.
 local IF = ImprovedForever
 local Secret = IF.Secret
 
@@ -192,32 +194,45 @@ local function Credit(list, key, amount, s)
     e.d, e.s, e.n = e.d + amount, e.s + s, e.n + 1
 end
 
--- Keeps the `max` names with the most damage (ties alphabetical), drops the rest
-local function Keep(list, max)
-    local names = {}
-    for name in pairs(list) do names[#names + 1] = name end
-    table.sort(names, function(a, b)
-        if list[a].d ~= list[b].d then return list[a].d > list[b].d end
-        return a < b
-    end)
-    for i = max + 1, #names do list[names[i]] = nil end
+local LISTS = { "i", "h", "t", "e", "a" }
+
+-- A sum's list as { [key] = { d, s (seconds), n (fights) } }
+function D.Unpack(packed)
+    local list = {}
+    if type(packed) == "table" then
+        -- (older data: the damage alone, its seconds and fights unknown)
+        for key, d in pairs(packed) do list[key] = { d = d, s = 0, n = 0 } end
+        return list
+    end
+    for key, d, s, n in (packed or ""):gmatch("([^,=]*)=([%d%.]+)/([%d%.]+)/(%d+)") do
+        list[key] = { d = tonumber(d), s = tonumber(s), n = tonumber(n) }
+    end
+    return list
 end
 
-local function Fold(sums, f)
+local function Pack(list)
+    local parts = {}
+    for key, e in pairs(list) do parts[#parts + 1] = key .. "=" .. e.d .. "/" .. Round(e.s) .. "/" .. e.n end
+    return table.concat(parts, ",")
+end
+
+-- `open`: the lists of the sums folded into so far, unpacked { [the sum's key] = { i, h, t, e, a } }
+local function Fold(sums, open, f)
     local key = f.level .. ";" .. f.class
-    local sum = sums[key] or { s = 0, d = 0, n = 0, i = {} }
+    local sum = sums[key] or { s = 0, d = 0, n = 0 }
     sums[key] = sum
-    -- (a sum from before S-319: its damage per spell is a plain number, no seconds or fights)
-    for spell, v in pairs(sum.i) do
-        if type(v) == "number" then sum.i[spell] = { d = v, s = 0, n = 0 } end
+    local lists = open[key]
+    if not lists then
+        lists = {}
+        for _, name in ipairs(LISTS) do lists[name] = D.Unpack(sum[name]) end
+        open[key] = lists
     end
-    sum.h, sum.t, sum.a, sum.e = sum.h or {}, sum.t or {}, sum.a or {}, sum.e or {}
     sum.dt, sum.ht = (sum.dt or 0) + f.dt, (sum.ht or 0) + f.ht
     sum.sd = (sum.sd or sum.s) + (f.d > 0 and f.s or 0)
     sum.s, sum.d, sum.n = sum.s + f.s, sum.d + f.d, sum.n + 1
-    for spell, amount in pairs(f.i) do Credit(sum.i, spell, amount, f.s) end
-    for spell, amount in pairs(f.h) do Credit(sum.h, spell, amount, f.s) end
-    for name, amount in pairs(f.e) do Credit(sum.e, name, amount, f.s) end
+    for spell, amount in pairs(f.i) do Credit(lists.i, spell, amount, f.s) end
+    for spell, amount in pairs(f.h) do Credit(lists.h, spell, amount, f.s) end
+    for name, amount in pairs(f.e) do Credit(lists.e, name, amount, f.s) end
     -- (the taken damage per spell and per attacker name, each once in this fight)
     local spells, attackers = {}, {}
     for attacker, list in pairs(f.t) do
@@ -226,20 +241,21 @@ local function Fold(sums, f)
             attackers[attacker] = (attackers[attacker] or 0) + amount
         end
     end
-    for spell, amount in pairs(spells) do Credit(sum.t, spell, amount, f.s) end
-    for attacker, amount in pairs(attackers) do Credit(sum.a, attacker, amount, f.s) end
-    Keep(sum.e, 10)
-    Keep(sum.a, 10)
+    for spell, amount in pairs(spells) do Credit(lists.t, spell, amount, f.s) end
+    for attacker, amount in pairs(attackers) do Credit(lists.a, attacker, amount, f.s) end
     local rate = D.Rate(f)
     if rate and (not sum.b or rate > D.Rate(D.Parse(sum.b))) then sum.b = f.line end
 end
 
 -- Fights older than 30 days (at `now`) into the sums of their level and enemy class
 function D.Compact(now)
-    local store, keep = Store(), {}
+    local store, keep, open = Store(), {}, {}
     for _, line in ipairs(store.f) do
         local f = D.Parse(line)
-        if now - f.time > KEEP then Fold(store.s, f) else keep[#keep + 1] = line end
+        if now - f.time > KEEP then Fold(store.s, open, f) else keep[#keep + 1] = line end
+    end
+    for key, lists in pairs(open) do
+        for name, list in pairs(lists) do store.s[key][name] = Pack(list) end
     end
     if #keep ~= #store.f then
         store.f = keep
@@ -282,20 +298,14 @@ function D.Totals(now, days, kind, by)
         for key, amount in pairs(nm) do Add(names, key, amount, f.s, 1) end
     end
     local function Folded(sum)
-        local sp, nm = {}, {}
+        local sp, nm = sum.h, nil
         if kind == "done" then
-            sp, nm = sum.i or {}, sum.e or {}
+            sp, nm = sum.i, sum.e
         elseif kind == "taken" then
-            sp, nm = sum.t or {}, sum.a or {}
-        else
-            sp = sum.h or {}
+            sp, nm = sum.t, sum.a
         end
-        -- (a sum from before S-319: its damage per spell is a plain number)
-        for key, e in pairs(sp) do
-            if type(e) == "number" then e = { d = e, s = 0, n = 0 } end
-            Add(spells, key, e.d, e.s, e.n)
-        end
-        for key, e in pairs(nm) do Add(names, key, e.d, e.s, e.n) end
+        for key, e in pairs(D.Unpack(sp)) do Add(spells, key, e.d, e.s, e.n) end
+        for key, e in pairs(D.Unpack(nm)) do Add(names, key, e.d, e.s, e.n) end
     end
     for _, f in ipairs(D.Fights()) do
         if f.time >= since then Fight(f) end

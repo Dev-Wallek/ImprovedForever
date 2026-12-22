@@ -5277,7 +5277,8 @@ local CHECKS = {
             local sum = db.s["5;normal"]
             assert(#db.f == 2, "recent fights kept: " .. #db.f)
             assert(sum and sum.s == 24 and sum.d == 550 and sum.n == 3, "the sum: " .. tostring(sum and sum.d))
-            assert(sum.i["11"].d == 500 and sum.i["12"].d == 50 and sum.i["12"].n == 1, "its spells")
+            local spells = D.Unpack(sum.i)
+            assert(spells["11"].d == 500 and spells["12"].d == 50 and spells["12"].n == 1, "its spells")
             assert(sum.b == Fight(40, 5, 10, 100, 1, 11), "the best stayed: " .. tostring(sum.b))
             local after = D.Journey()
             for level, rates in pairs(before) do assert(after[level].d == rates.d, "the journey at level " .. level) end
@@ -5293,7 +5294,7 @@ local CHECKS = {
         D.Fights()
         assert(ok, e)
     end },
-    { name = "damage: a folded fight keeps its damage taken and healing in full, and the 10 attackers with most damage", fn = function()
+    { name = "damage: a folded fight keeps its damage taken and healing in full, and every name", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage) then return end
         local D, store = IF.Damage, IF.charDB.damage
@@ -5310,16 +5311,31 @@ local CHECKS = {
             assert(#IF.charDB.damage.f == 0 and sum, "the fights folded")
             assert(sum.d == 100 and sum.dt == 78 and sum.ht == 95 and sum.s == 40 and sum.sd == 10,
                 "the sums keep their full amounts, the seconds of the fights that dealt damage apart")
+            local a, t, h, e = D.Unpack(sum.a), D.Unpack(sum.t), D.Unpack(sum.h), D.Unpack(sum.e)
             local names = 0
-            for _ in pairs(sum.a) do names = names + 1 end
-            assert(names == 10 and not sum.a.Atk01 and not sum.a.Atk02, "only the 10 attackers with most damage kept")
-            assert(sum.a.Atk12.d == 12 and sum.a.Atk03.s == 10 and sum.a.Atk03.n == 1, "an attacker's damage, seconds and fights")
-            assert(sum.t["12"].d == 78 and sum.t["12"].n == 1, "damage taken per spell")
-            assert(sum.h["20"].d == 90 and sum.h["20"].n == 2 and sum.h["21"].d == 5, "healing per spell")
-            assert(sum.e.Hero.d == 60 and sum.e.Pet.d == 40, "damage per enemy name")
+            for _ in pairs(a) do names = names + 1 end
+            assert(names == 12, "every attacker kept: " .. names)
+            assert(a.Atk12.d == 12 and a.Atk03.s == 10 and a.Atk03.n == 1, "an attacker's damage, seconds and fights")
+            assert(t["12"].d == 78 and t["12"].n == 1, "damage taken per spell")
+            assert(h["20"].d == 90 and h["20"].n == 2 and h["21"].d == 5, "healing per spell")
+            assert(e.Hero.d == 60 and e.Pet.d == 40, "damage per enemy name")
             local rates = D.Journey()[5]
             assert(rates.d == 10 and rates.t == 78 / 40 and rates.h == 95 / 40,
                 "the journey: damage over the seconds that dealt, taken and healing over all")
+            -- (a later fold adds to the packed lists; the weakest attacker, one fight at a time, passes the others)
+            for n = 1, 3 do
+                IF.charDB.damage.f = { ("%d;5;2.5;1;Wolf;normal;0;;12@Atk01=9;;"):format(NOW - 40 * DAY) }
+                D.Compact(NOW)
+            end
+            local first = D.Totals(NOW, math.huge, "taken", "sum").names[1]
+            assert(first.key == "Atk01" and first.d == 28 and first.n == 4 and first.rate == 28 / 17.5,
+                "the attacker grown over several folds: " .. first.key .. " " .. first.d)
+            -- (an older sum, its damage per spell a plain table, is read and folded into)
+            IF.charDB.damage = { f = { ("%d;5;10;1;Wolf;normal;100;11=100"):format(NOW - 40 * DAY) },
+                s = { ["5;normal"] = { s = 20, d = 200, n = 2, i = { ["11"] = 200 } } } }
+            assert(D.Totals(NOW, math.huge, "done", "sum").spells[1].d == 300, "an older sum read")
+            D.Compact(NOW)
+            assert(D.Unpack(IF.charDB.damage.s["5;normal"].i)["11"].d == 300, "an older sum folded into")
         end)
         IF.charDB.damage = store
         D.Fights()
