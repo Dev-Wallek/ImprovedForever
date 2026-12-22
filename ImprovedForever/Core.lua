@@ -245,6 +245,7 @@ loader:SetScript("OnEvent", function()
         end
     end
     IF.Override.TakeShared()
+    IF.Touch.TakeShared()
     Rename(IF.charDB.keyBinds, {}); Rename(db.combos, {}); Rename(db.wheelKeys, {})
     Rename(IF.charDB.wheels, {}); Rename(IF.charDB.recent, {})
     -- The removed Journal's action opens the Diary: values only, so no key moves onto db.diary
@@ -255,7 +256,7 @@ loader:SetScript("OnEvent", function()
             if v == "journal" then t[k] = "diary" else Retarget(v, seen) end
         end
     end
-    for _, t in ipairs({ db.touch or {}, db.panelSlots or {}, IF.charDB.keyBinds or {}, db.combos or {}, db.wheelKeys or {},
+    for _, t in ipairs({ IF.charDB.touch or {}, db.panelSlots or {}, IF.charDB.keyBinds or {}, db.combos or {}, db.wheelKeys or {},
         IF.charDB.wheels or {}, IF.charDB.recent or {} }) do
         Retarget(t, {})
     end

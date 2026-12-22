@@ -77,8 +77,8 @@ local ITEMS = {
             .. "Steam Input layout, see the README). On: those keys are the corners, and the Bindings tab shows "
             .. "the corners to bind. A PlayStation controller the game sees as one has them without this. "
             .. "The same as /if cornerkeys.",
-    }, OnOff(function() return IF.Touch.GetSettings().cornerKeys == true end, function(on)
-        IF.Touch.GetSettings().cornerKeys = on or nil
+    }, OnOff(function() return IF.db.cornerKeys == true end, function(on)
+        IF.db.cornerKeys = on or nil
         IF.Touch.Apply()
     end, "Touchpad corners from Steam Input")),
     Item({

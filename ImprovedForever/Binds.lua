@@ -755,9 +755,9 @@ function B.ResetAll()
     IF.charDB.keyBinds = nil
     IF.charDB.keyActions = nil
     IF.charDB.overrides = nil
-    -- (the touchpad: its corners and doubles; the touch cursor's saved setting kept)
-    local keep = IF.db.touch and IF.db.touch.touchCursor
-    IF.db.touch = { touchCursor = keep }
+    -- (the touchpad: its corners and doubles, and the Steam Input switch)
+    IF.charDB.touch = {}
+    IF.db.cornerKeys = nil
     B.ApplyKeys()
     if IF.Override then
         IF.Override.Apply()

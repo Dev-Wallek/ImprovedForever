@@ -6056,7 +6056,7 @@ local CHECKS = {
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.charDB) then return end
         local db, char = IF.db, IF.charDB
-        local saved = { db.journal, char.journal, db.ledger, char.diary, char.damage, db.panelSlots, db.diary, db.touch }
+        local saved = { db.journal, char.journal, db.ledger, char.diary, char.damage, db.panelSlots, db.diary, char.touch }
         local ok, e = pcall(function()
             db.journal, char.journal = { fights = true }, { days = {} }
             db.ledger = { chars = {}, e = {}, d = {}, bal = {}, imported = { x = true } }
@@ -6064,16 +6064,16 @@ local CHECKS = {
             db.panelSlots = { "journal", "wiki" }
             local mine = { kept = true }
             db.diary = mine
-            db.touch = { layers = { RT = { upleft = "journal" } } }
+            char.touch = { layers = { RT = { upleft = "journal" } } }
             fire("PLAYER_LOGIN")
             assert(db.journal == nil and char.journal == nil, "the Journal's settings or days are still there")
             assert(db.ledger.imported == nil, "ledger.imported is still there")
             assert(char.diary.imported == nil and char.damage.imported == nil, "diary or damage imported is still there")
-            assert(db.touch.layers.RT.upleft == "diary", "the corner: " .. tostring(db.touch.layers.RT.upleft))
+            assert(char.touch.layers.RT.upleft == "diary", "the corner: " .. tostring(char.touch.layers.RT.upleft))
             assert(db.panelSlots[1] == "diary" and db.panelSlots[2] == "wiki", "the slots: " .. tostring(db.panelSlots[1]))
             assert(db.diary == mine and mine.kept and next(mine, "kept") == nil, "the Diary's settings were touched")
         end)
-        db.journal, char.journal, db.ledger, char.diary, char.damage, db.panelSlots, db.diary, db.touch = unpack(saved, 1, 8)
+        db.journal, char.journal, db.ledger, char.diary, char.damage, db.panelSlots, db.diary, char.touch = unpack(saved, 1, 8)
         if not ok then error(e, 0) end
     end },
     -- (S-106: a removed binding's old presses go on as its action at login, where the press is free)
@@ -6139,6 +6139,53 @@ local CHECKS = {
         _G.ImprovedForeverCharDB = wasChar
         fire("PLAYER_LOGIN")
         db.keyBinds, db.overrides, db.keyActions = unpack(saved, 1, 3)
+        if not ok then error(e, 0) end
+    end },
+    { name = "touchpad: each character has its own corners", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.charDB and IF.Touch) then return end
+        local db, T = IF.db, IF.Touch
+        local wasChar, book, info = IF.charDB, IF.GetSpellbookSpells, IF.SpellInfo
+        local saved = { db.touch, db.cornerKeys, db.touchCursor }
+        local paladin, warlock = {}, {}
+        local function Login(char, spell)
+            IF.GetSpellbookSpells = function() return { { name = spell, ranks = {} } } end
+            _G.ImprovedForeverCharDB = char
+            fire("PLAYER_LOGIN")
+        end
+        local ok, e = pcall(function()
+            IF.SpellInfo = function(id) return ({ "Holy Light", "Shadow Bolt" })[id] end
+            db.touch = { quarters = true, upleftMoved = true, doublesReset = 2, cornerKeys = true,
+                regions = { upleft = "wiki", downright = "spell:1" }, doubles = { upleft = "spell:1" },
+                layers = { LB = { upleft = "spell:1", upright = "spell:2", downleft = "wiki" } } }
+            Login(warlock, "Shadow Bolt")
+            local mine = T.GetSettings()
+            assert(mine.regions.upleft == "wiki" and mine.layers.LB.downleft == "wiki", "the warlock lost a window")
+            assert(mine.layers.LB.upright == "spell:2", "the warlock lost its own spell")
+            assert(mine.regions.downright ~= "spell:1" and mine.doubles.upleft == nil and mine.layers.LB.upleft == nil,
+                "the warlock got the paladin's spells")
+            T.SetAction("upleft", "bags")
+            assert(db.cornerKeys == true and T.HasCorners(), "the Steam Input switch isn't the account's")
+            db.cornerKeys = nil
+            Login(paladin, "Holy Light")
+            mine = T.GetSettings()
+            assert(mine.regions.upleft == "wiki", "a corner set on one character is on the other")
+            assert(mine.regions.downright == "spell:1" and mine.doubles.upleft == "spell:1"
+                and mine.layers.LB.upleft == "spell:1", "the paladin lost a spell")
+            assert(db.cornerKeys == nil, "the Steam Input switch came back on")
+            Login(warlock, "Shadow Bolt")
+            assert(T.GetSettings().regions.upleft == "bags", "the warlock's own corner was overwritten")
+            -- A reset stays one: the account's corners don't come back at the next login
+            assert(IF.Binds.ResetAll(), "the reset didn't run")
+            Login(warlock, "Shadow Bolt")
+            assert(T.GetSettings().regions.upleft == "character", "after a reset: " .. tostring(T.GetSettings().regions.upleft))
+            assert(paladin.touch.regions.upleft == "wiki", "the reset reached the other character")
+        end)
+        IF.GetSpellbookSpells, IF.SpellInfo = book, info
+        db.touch, db.cornerKeys, db.touchCursor = nil, nil, nil
+        _G.ImprovedForeverCharDB = wasChar
+        fire("PLAYER_LOGIN")
+        db.touch, db.cornerKeys, db.touchCursor = unpack(saved, 1, 3)
         if not ok then error(e, 0) end
     end },
     -- (S-229: the purse against the booked; a difference is booked as unknown)

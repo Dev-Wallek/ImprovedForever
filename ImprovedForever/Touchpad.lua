@@ -61,10 +61,33 @@ local DEFAULTS = {
 -- corners nearest them, once (top -> top left, right -> top right...)
 local FROM_SIDES = { upleft = "up", upright = "right", downleft = "left", downright = "down" }
 
+-- Corners saved for the whole account (IF.db.touch) are copied once to each
+-- character logging in, without the spells it hasn't got. What isn't a
+-- character's stays the account's: the Steam Input switch (cornerKeys) and
+-- the game's touch cursor setting (touchCursor).
+function touch.TakeShared()
+    local db, char = IF.db, IF.charDB
+    if not db.touch then return end
+    for _, key in ipairs({ "cornerKeys", "touchCursor" }) do
+        if db.touch[key] ~= nil then db[key], db.touch[key] = db.touch[key], nil end
+    end
+    if char.touch then return end
+    char.touch = CopyTable(db.touch)
+    local canHave = IF.Override.CanHave()
+    local function Clean(corners)
+        for region, action in pairs(corners or {}) do
+            if not canHave(action) then corners[region] = nil end
+        end
+    end
+    Clean(char.touch.regions)
+    Clean(char.touch.doubles)
+    for _, corners in pairs(char.touch.layers or {}) do Clean(corners) end
+end
+
 function touch.GetSettings()
-    local db = IF.db
-    db.touch = db.touch or {}
-    local settings = db.touch
+    local char = IF.charDB
+    char.touch = char.touch or {}
+    local settings = char.touch
     settings.regions = settings.regions or {}
     if not settings.quarters then
         settings.quarters = true
@@ -166,8 +189,7 @@ end
 
 -- The corner a key stands for (Steam Input's four keys, CORNER_KEYS), when the keys are in use, else nil
 function touch.CornerOfKey(key)
-    local settings = IF.db and touch.GetSettings()
-    if not (settings and (settings.cornerKeys or IF.PadStyle() == "Shapes")) then return nil end
+    if not (IF.db and (IF.db.cornerKeys or IF.PadStyle() == "Shapes")) then return nil end
     for region, k in pairs(touch.CORNER_KEYS) do
         if k == key or touch.CORNER_KEYS_NAV[region] == key then return region end
     end
@@ -177,7 +199,7 @@ end
 -- corner keys (/if cornerkeys, the General tab)
 function touch.HasCorners()
     if IF.PadStyle() == "Shapes" then return true end
-    return IF.db ~= nil and touch.GetSettings().cornerKeys == true
+    return IF.db ~= nil and IF.db.cornerKeys == true
 end
 
 -- The game's touchpad click (PADBACK) is the touchpad's: on a PlayStation pad only. Under Steam
@@ -472,17 +494,17 @@ end
 local CURSOR_CVAR = "GamePadTouchCursorEnable"
 
 local function BlockTouchCursor(block)
-    local settings = touch.GetSettings()
+    local db = IF.db
     local current = GetCVarSafe(CURSOR_CVAR)
     if current == nil then return end
     if block then
         if current ~= "0" then
-            settings.touchCursor = current
+            db.touchCursor = current
             SetCVarSafe(CURSOR_CVAR, "0")
         end
-    elseif settings.touchCursor ~= nil then
-        local saved = settings.touchCursor
-        settings.touchCursor = nil
+    elseif db.touchCursor ~= nil then
+        local saved = db.touchCursor
+        db.touchCursor = nil
         if current ~= saved then SetCVarSafe(CURSOR_CVAR, saved) end
     end
 end
@@ -567,7 +589,7 @@ function touch.Apply()
     local inGame = (IF.Binds.InGame() and free) or (IF.PeekMap and IF.PeekMap.IsPeeking())
     local shapes = IF.PadStyle() == "Shapes"
     local ours = settings.enabled ~= false and shapes and IF.Binds.PadOverrides()
-    local keys = settings.enabled ~= false and (shapes or settings.cornerKeys) and IF.Binds.PadOverrides()
+    local keys = settings.enabled ~= false and (shapes or IF.db.cornerKeys) and IF.Binds.PadOverrides()
     if keys and not panelOpen and inGame then
         for region, key in pairs(touch.CORNER_KEYS) do
             SetOverrideBindingClick(click, true, key, click:GetName(), region)
@@ -734,7 +756,7 @@ local function LogState(prefix)
             .. " " .. nav .. "=" .. (navBound ~= "" and navBound:gsub("^CLICK ImprovedForeverTouchClick", "ours") or "-")
             .. "/" .. (click:GetAttribute("ic-macro-" .. region) and "macro" or "no macro")
     end
-    IF.Print(prefix .. " pad " .. Str(IF.PadStyle()) .. ", cornerkeys " .. Str(touch.GetSettings().cornerKeys)
+    IF.Print(prefix .. " pad " .. Str(IF.PadStyle()) .. ", cornerkeys " .. Str(IF.db.cornerKeys)
         .. ", in game " .. Str(IF.Binds.InGame()) .. ", windows " .. Str(WindowsShown()) .. ", cursor "
         .. Str(touch.CursorUp()) .. ", ui focus " .. Str(_G.GamepadMode and GamepadMode.FrameControlsManager
             and GamepadMode.FrameControlsManager.isUIFocused) .. ", overrides " .. Str(IF.Binds.PadOverrides()))
@@ -775,15 +797,14 @@ end)
 -- /if cornerkeys on|off: the four corner keys (numpad 7 9 1 3, from Steam Input's touchpad areas)
 -- bound even when the pad isn't seen as a PlayStation one (SteamOS Game Mode)
 IF.AddCommand("cornerkeys", function(words)
-    local settings = touch.GetSettings()
     local word = words[1]
     if word == "log" then return touch.StartKeyLog() end
     if word == "on" or word == "off" then
-        settings.cornerKeys = word == "on" or nil
+        IF.db.cornerKeys = word == "on" or nil
         touch.Apply()
         if IF.Menu and IF.Menu.IsOpen and IF.Menu.IsOpen() then IF.Menu.Render() end
     end
-    IF.Print("cornerkeys: " .. (settings.cornerKeys and "on" or "off")
+    IF.Print("cornerkeys: " .. (IF.db.cornerKeys and "on" or "off")
         .. " (numpad 7 9 1 3 = top left, top right, bottom left, bottom right)")
 end, "on|off|log: touchpad corners from four numpad keys (Steam Input); log: 30 s of keys in the chat")
 

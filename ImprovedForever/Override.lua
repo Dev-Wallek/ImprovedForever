@@ -26,24 +26,32 @@ function O.Settings()
     return char.overrides
 end
 
+-- A test for saved actions: false for a spell this character hasn't got in the
+-- spellbook (by name: any rank), true for everything else.
+function O.CanHave()
+    local known = {}
+    for _, spell in ipairs(IF.GetSpellbookSpells()) do known[spell.name] = true end
+    return function(action)
+        local id = tonumber(action:match("^spell:(%d+)"))
+        return not id or known[IF.SpellInfo(id) or ""] == true
+    end
+end
+
 -- Presses and keys saved for the whole account (IF.db) go to one character:
--- a spell to the first one logging in that has it in the spellbook (by name:
--- any rank), everything else to the first one logging in. A press the
--- character has set itself stays.
+-- a spell to the first one logging in that has it in the spellbook, everything
+-- else to the first one logging in. A press the character has set itself stays.
 function O.TakeShared()
     local db, char = IF.db, IF.charDB
     char.keyBinds = char.keyBinds or db.keyBinds
     db.keyBinds = nil
     if not (db.overrides or db.keyActions) then return end
-    local known = {}
-    for _, spell in ipairs(IF.GetSpellbookSpells()) do known[spell.name] = true end
+    local canHave = O.CanHave()
     for _, name in ipairs({ "overrides", "keyActions" }) do
         local shared = db[name] or {}
         local own = char[name] or {}
         char[name] = own
         for press, action in pairs(shared) do
-            local id = tonumber(action:match("^spell:(%d+)"))
-            if not id or known[IF.SpellInfo(id) or ""] then
+            if canHave(action) then
                 if own[press] == nil then own[press] = action end
                 shared[press] = nil
             end
