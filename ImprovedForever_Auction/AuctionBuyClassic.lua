@@ -1174,16 +1174,18 @@ local function SendQuery()
     if BY.sweeping or BY.sweepMore then BY.swept = false end
     BY.sweeping, BY.sweepMore = false, false
     local main, sub, subsub = Chosen()
-    if Searching() then main, sub, subsub = nil, nil, nil end
+    -- (a name search: usable, level and qualities are FilterResults', so each one counts there)
+    local byName = Searching()
+    if byName then main, sub, subsub = nil, nil, nil end
     local cat = subsub or sub or main
     local filters = {}
     if cat and cat.implicitFilter then filters[#filters + 1] = cat.implicitFilter end
     local s = S()
-    if s.buyUsable then filters[#filters + 1] = Enum.AuctionHouseFilter.UsableOnly end
+    if s.buyUsable and not byName then filters[#filters + 1] = Enum.AuctionHouseFilter.UsableOnly end
     -- (none ticked: every quality, as the game's own window sends by default)
     local any = next(s.buyQualities) == nil
     for q = 0, 5 do
-        if any or s.buyQualities[q] then filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
+        if not byName and (any or s.buyQualities[q]) then filters[#filters + 1] = Enum.AuctionHouseFilter[QUALITY_FILTERS[q]] end
     end
     local sorts = s.buySort == "name"
         and { { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false },
@@ -1193,7 +1195,7 @@ local function SendQuery()
     AH.SendBrowseQuery({
         searchString = BY.search or "", sorts = sorts, filters = filters,
         itemClassFilters = cat and cat.filters or nil,
-        minLevel = 0, maxLevel = s.buyMyLevel and UnitLevel("player") or 0,
+        minLevel = 0, maxLevel = not byName and s.buyMyLevel and UnitLevel("player") or 0,
     })
     A.lastQuery = "browse"
     BY.searching = true
@@ -1269,7 +1271,7 @@ end
 function BY.FilterResults()
     local all = BY.allResults or {}
     local ours = OursShown()
-    if ours then all = OwnFiltered(all) end
+    if ours or Searching() then all = OwnFiltered(all) end
     local below = ours and ours.list == A.BelowVendor
     local money = S().buyAffordable and GetMoney()
     if below then
@@ -1338,8 +1340,8 @@ local function ResultsIn()
     A.RecordBrowse(BY.allResults)
     BY.FilterResults()
     BY.searching = false
-    -- Only upgrades, and few among what came: the rest asked for
-    if S().buyUpgrades == "only" and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
+    -- Only upgrades or a name's filters, and few among what came: the rest asked for
+    if (S().buyUpgrades == "only" or Searching()) and #BY.results < LIST_ROWS and AH.HasFullBrowseResults
         and not AH.HasFullBrowseResults() and not A.focused() then
         AH.RequestMoreBrowseResults()
         A.lastQuery = "browse"
@@ -1865,11 +1867,24 @@ local function PlaceList()
     if not dealBar.own:HasFocus() then dealBar.own:SetText(s.dealOwn) end
 end
 
+-- A search's text as the line over the list shows it: its first 40 characters
+-- (whole UTF-8 ones), then "..."
+local SEARCH_SHOWN = 40
+local function ShortSearch(text)
+    local chars = {}
+    for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = char end
+    if #chars <= SEARCH_SHOWN then return text end
+    return table.concat(chars, "", 1, SEARCH_SHOWN) .. "..."
+end
+
 local function RenderResults()
     local results = BY.results
     local n = #results
     local ours = OursShown()
     local per = ours and DEAL_ROWS or LIST_ROWS
+    -- (a name search whose filters hide some of what the server sent)
+    local total = #(BY.allResults or {})
+    local hidden = Searching() and n < total
     BY.index = math.max(1, math.min(BY.index, math.max(1, n)))
     -- Scrolled keeping the picked one in view (unless the wheel scrolled it)
     if not BY.freeTop then
@@ -1879,6 +1894,7 @@ local function RenderResults()
     BY.top = math.max(1, math.min(BY.top, math.max(1, n - per + 1)))
     emptyText:SetShown(n == 0)
     emptyText:SetText(BY.searching and "Searching..."
+        or hidden and n == 0 and "Hidden by your filters"
         or ours and (A.Stats() == 0 and "Nothing scanned yet" or ours.empty)
         or "Nothing listed here")
     local fr, fg, fb = FocusColor()
@@ -1934,8 +1950,12 @@ local function RenderResults()
     local main, sub, subsub = Chosen()
     local path = (main and main.name or "") .. (sub and (" › " .. sub.name) or "") .. (subsub and (" › " .. subsub.name) or "")
     RenderChips()
-    if Searching() then path = "Search |cffd8ccb0\"" .. BY.search .. "\"|r in all categories" end
-    statusBase = path .. "   ·   " .. (BY.searching and "searching..." or (n .. " found"))
+    if Searching() then path = "Search |cffd8ccb0\"" .. ShortSearch(BY.search) .. "\"|r in all categories" end
+    local count = n .. " found"
+    if hidden then
+        count = n .. " of " .. total .. (AH.HasFullBrowseResults and not AH.HasFullBrowseResults() and "+" or "") .. " shown (filters)"
+    end
+    statusBase = path .. "   ·   " .. (BY.searching and "searching..." or count)
         .. (ours and ("   ·   " .. (A.Scanning() and "scanning"
             or "|cffd8ccb0checking the whole house all the time|r")) or "")
     ShowStatus()
@@ -2614,8 +2634,8 @@ events:SetScript("OnEvent", function(_, event, ...)
             C_Timer.After(0.2, function()
                 BY.versionsQueued = false
                 VersionsLoaded()
-                -- (a level sort: the items' levels came)
-                if S().buySort == "level" and win:IsShown() and not BY.searching then
+                -- (a level sort, or a name's filters: the items' levels and qualities came)
+                if (S().buySort == "level" or Searching()) and win:IsShown() and not BY.searching then
                     BY.FilterResults()
                     BY.Render()
                 end

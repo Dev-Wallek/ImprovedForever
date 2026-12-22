@@ -2561,6 +2561,86 @@ local CHECKS = {
         BY.allResults, BY.results = {}, {}
         if not ok then error(err, 0) end
     end },
+    -- (a name search: the filters that hide what the server sent are counted in the
+    -- line and said by the empty list; a category's line counts as before)
+    { name = "auction search filters counted", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
+        if not (BY and A and BY.window) then return end
+        local s, AH = A.Settings(), C_AuctionHouse
+        local cats, main, search, shown = rawget(_G, "AuctionCategories"), BY.main, BY.search, BY.window:IsShown()
+        local info, full = C_Item.GetItemInfo, AH.HasFullBrowseResults
+        local saved = { s.buyUsable, s.buyMyLevel, s.buyAffordable, s.buyUpgrades, s.buyQualities }
+        -- (-61 and -62: level 70, -63: level 1)
+        local levels = { [-61] = 70, [-62] = 70 }
+        C_Item.GetItemInfo = function(id) return "x", nil, 2, nil, levels[id] or 1 end
+        local function Item(id) return { itemKey = { itemID = id }, minPrice = 100, totalQuantity = 1 } end
+        -- (the line over the list: the one with the middle dot between its parts)
+        local function Status()
+            local text = ""
+            for _, f in ipairs(frames) do
+                if type(f.__text) == "string" and f.__text:find("   \194\183   ", 1, true) then text = f.__text end
+            end
+            return text
+        end
+        local function Ends(want)
+            local text = Status()
+            assert(text:sub(-#want) == want, "the line ends: " .. text .. ", not: " .. want)
+        end
+        local function Says(text)
+            for _, f in ipairs(frames) do
+                if f.__text == text and f:IsVisible() then return true end
+            end
+        end
+        local function Render(list)
+            BY.allResults = list
+            BY.FilterResults()
+            BY.searching = false
+            BY.Render()
+        end
+        local ok, err = pcall(function()
+            BY.window:Show()
+            AH.HasFullBrowseResults = function() return true end
+            s.buyUsable, s.buyAffordable, s.buyUpgrades, s.buyQualities = false, false, "mark", {}
+            BY.search = "wild"
+            s.buyMyLevel = true
+            Render({ Item(-61), Item(-62) })
+            Ends("0 of 2 shown (filters)")
+            assert(Says("Hidden by your filters"), "all hidden not said by the empty list")
+            Render({ Item(-61), Item(-63) })
+            Ends("1 of 2 shown (filters)")
+            s.buyMyLevel = false
+            Render({ Item(-61), Item(-63) })
+            Ends("2 found")
+            s.buyMyLevel = true
+            Render({})
+            Ends("0 found")
+            assert(Says("Nothing listed here"), "an empty offer not said so")
+            AH.HasFullBrowseResults = function() return false end
+            Render({ Item(-61), Item(-63) })
+            Ends("1 of 2+ shown (filters)")
+            AH.HasFullBrowseResults = function() return true end
+            BY.search = string.rep("\195\164", 60)
+            Render({ Item(-61), Item(-63) })
+            Ends("1 of 2 shown (filters)")
+            local text = Status()
+            assert(text:find(string.rep("\195\164", 40) .. "...", 1, true) and not text:find(string.rep("\195\164", 41), 1, true),
+                "the search text not cut at whole characters: " .. text)
+            BY.search = ""
+            rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+            -- (main 1 is the category; 2 on is our lists, which show their own lines)
+            BY.main = 1
+            Render({ Item(-61), Item(-63) })
+            Ends("2 found")
+        end)
+        AH.HasFullBrowseResults = full
+        C_Item.GetItemInfo = info
+        rawset(_G, "AuctionCategories", cats)
+        BY.main, BY.search, BY.allResults, BY.results, BY.searching = main, search, {}, {}, false
+        s.buyUsable, s.buyMyLevel, s.buyAffordable, s.buyUpgrades, s.buyQualities = unpack(saved, 1, 5)
+        BY.window:SetShown(shown)
+        if not ok then error(err, 0) end
+    end },
     -- (the house's browse under way: our list's rows kept where they are, the gone
     -- ones out, new ones at the end; in their order once it is through)
     { name = "auction list still while browsing", fn = function()
