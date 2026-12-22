@@ -108,6 +108,12 @@ Statt einer langen Liste einzelner Kämpfe zeigt die Liste links Gruppen: je Geg
 
 Decided (21.12., Nutzer): Variante A (Canvas „Hearthpad: Varianten 19.12.“, Seite „Schaden: Gruppieren“): die Kampfliste wird zur Gruppenliste, LT/RT wählt Kampf, Gegner, Tag, Woche oder Stufe; rechts Summe, Zauber und Kämpfe der Gruppe; LB/RB Gemacht, Erhalten, Heilung; X Gegnertyp; A die Kämpfe der Gruppe; Y Reise.
 Decided (22.12., Nutzer): Steuerkreuz links/rechts wählt die Gruppe, nicht LT/RT; LT/RT bleibt der Fensterwechsel.
+Decided (22.12., Empfehlung übernommen): das Fenster öffnet nach Gegner und merkt sich danach die gewählte Gruppierung; B geht aus einer geöffneten Gruppe zurück zur Gruppenliste und schließt erst dort das Fenster. Der Gegnertyp steht bei jedem Öffnen wieder auf allen.
+Decided (22.12.): verdichtete Kämpfe (älter als 30 Tage) zählen nur bei den Stufen mit, ihr erhaltener Schaden steht unter „Older fights“, weil die Verdichtung Angreifer und Zauber getrennt hält.
+- [x] Check in `tools/loadcheck.lua`: Summen je Gegner, Tag, Woche und Stufe, nach Ansicht und Gegnertyp, mit verdichteten Kämpfen
+- [x] Check in `tools/loadcheck.lua`: Steuerkreuz links/rechts, A, B und X am Fenster
+- [ ] Ränder und Abstände im Spiel geprüft, mit langen Namen, mit Pad und Maus
+
 Depends on: S-317, S-320, S-321, S-326
 
 ### S-322 Ansicht Heilung
