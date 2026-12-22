@@ -24,18 +24,38 @@ Ziel: ein kleiner Dienst holt stündlich die Auktionsdaten über die Blizzard-AP
 
 ### S-244 Zugang testen
 Der Nutzer legt die `.env` an und startet ein kleines Testprogramm, das Antworten in einen Ordner schreibt, ohne Zugangsdaten auszugeben.
-- [ ] Die drei Häuser von Normal (111, 114, 117) liefern Daten; Größe, Dauer und Zeitabstand der Aktualisierung notiert
-- [ ] Bleibt die Auktionsnummer über mehrere Abrufe gleich, und sinkt die Menge bei Teilkäufen?
-- [ ] Anteil der Items ohne Namen in der API, und woher der Name sonst kommt
-- [ ] Gibt es den Endpunkt für NPC-Aussehen in Forever?
+- [x] Die drei Häuser von Normal (111, 114, 117) liefern Daten; Größe, Dauer und Zeitabstand der Aktualisierung notiert
+- [x] Bleibt die Auktionsnummer über mehrere Abrufe gleich, und sinkt die Menge bei Teilkäufen?
+- [x] Anteil der Items ohne Namen in der API, und woher der Name sonst kommt
+- [x] Gibt es den Endpunkt für NPC-Aussehen in Forever?
+
+Befund (22.12., Testprogramm `hearthmarket/cmd/probe`, zwei Stände um 20:02 und 21:03 UTC):
+- Alle drei Häuser liefern, zusammen rund 772.000 Auktionen, 74 MB (gepackt 7,7 MB) in etwa 1,6 s. Neue Daten kamen nach 60 Minuten, sie waren beim Abruf 10 bis 20 Minuten alt.
+- Die Nummer bleibt gleich: rund 616.600 Auktionen standen in beiden Ständen, keine mit anderem Item, anderer Variante oder anderem Preis. In der Stunde kamen 188.000 dazu, 155.500 verschwanden.
+- Bei 1.126 Auktionen sank die Menge (91.000 Stück), bei keiner stieg sie. Das gibt es nur bei Stapelware (`commodities`); in `auctions` hat jede Auktion Menge 1.
+- `static-forever-eu` nennt 187 von 300 geprüften Items, `static-classic1x-eu` 95 der übrigen 113. Etwa 6 % bleiben ohne Namen; dafür bleibt das Spiel selbst als Quelle.
+- NPC-Aussehen: die drei geprüften NPCs (68, 448, 3057) antworten in `static-forever-eu` mit 404.
 
 Depends on: S-243
 Kind: spike
 
 ### S-245 Speicherform messen
-Vorschlag: eine Zeile je Auktion mit „zuerst gesehen“, „zuletzt gesehen“ und Mengenänderungen statt einer Kopie je Stunde, dazu Tageswerte je Item und Haus. Gemessen mit echten Abrufen von mindestens 24 Stunden.
-- [ ] Größe nach 24 Stunden, hochgerechnet auf 30 Tage
+Prüft die Speicherform mit echten Abrufen von mindestens 24 Stunden. Ziel: höchstens 1 GB für 30 Tage.
+
+Decided (22.12., Nutzer): Auktionen stehen nur einzeln in der Datenbank, solange sie laufen; danach bleiben Summen und ein gepacktes Archiv. Eine Zeile je Auktion über 30 Tage wären rund 4 GB (etwa 2,8 Mio. neue Auktionen am Tag, 48 Byte je Zeile mit Index), alle Rohstände 5,5 GB.
+
+| Teil | Behalten | Erwartet |
+|---|---|---|
+| Laufende Auktionen, einzeln | bis sie enden | 0,05 GB |
+| Stapelware je Stunde, Item und Haus: Preis, neu, verkauft | 30 Tage | 0,06 GB |
+| Ausrüstung je Stunde, Variante und Haus | 7 Tage | 0,13 GB |
+| Alles je Tag, Variante und Haus | 30 Tage | 0,1 GB |
+| Archiv je Stunde: neue und verschwundene Auktionen, Mengenänderungen | 30 Tage | 0,2 bis 0,4 GB |
+
+Eine Variante ist die Item-Nummer mit ihren `bonus_lists`. Die Byte je Zeile sind gemessen, die Mengen aus einem Stand hochgerechnet.
+- [ ] Größe jedes Teils nach 24 Stunden, hochgerechnet auf 30 Tage, zusammen höchstens 1 GB
 - [ ] Dauer der Abfrage für eine Item-Seite und die Übersicht
+- [ ] Beeinflussen `context` und `modifiers` den Preis? Wenn nicht, werden sie nicht gespeichert
 
 Depends on: S-244
 Kind: spike
@@ -43,12 +63,17 @@ Kind: spike
 ## Phase 2: Sammeln
 
 ### S-246 Abruf und Speicher
-Holt, sobald neue Daten da sind, und löscht alles über 30 Tage. Ein ausgefallener Abruf hinterlässt eine erkennbare Lücke statt falscher Verkäufe.
+Holt, sobald neue Daten da sind, und löscht alles über 30 Tage. Ein ausgefallener Abruf hinterlässt eine erkennbare Lücke statt falscher Verkäufe. Speichert in der Form von S-245: laufende Auktionen, Summen je Stunde und Tag, Archiv.
+- [ ] Check: aus dem Archiv entsteht jeder Stand wieder mit denselben Auktionen, Preisen und Mengen
+- [ ] Check: aus dem Archiv neu berechnete Summen sind gleich den gespeicherten
+- [ ] Check: Stundenwerte von Ausrüstung über 7 Tage und alles über 30 Tage sind gelöscht, auch im Archiv
 
 Depends on: S-245
 
 ### S-247 Verkäufe erkennen
 Die Regel von oben, mit Tests für jede Ausnahme: abgelaufen, neu eingestellt, Teilkauf, Lücke im Abruf.
+
+Question: Welche Restzeit gilt als „noch deutlich“? Empfehlung: nur `LONG` und `VERY_LONG` im letzten Stand. Bei `MEDIUM` kann die Auktion bis zum nächsten Stand abgelaufen sein; in der gemessenen Stunde fielen damit 58.300 von 155.500 verschwundenen Auktionen in die engere Wahl.
 
 Depends on: S-246
 

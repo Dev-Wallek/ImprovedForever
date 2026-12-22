@@ -160,3 +160,4 @@
 | ImprovedForever/plans/damage-taken-healing.md | S-320 | Summen über alle Kämpfe | ✅ | 2026-12-22 |
 | ImprovedForever/plans/damage-taken-healing.md | S-321 | Ansicht Schaden erhalten | ✅ | 2026-12-22 |
 | ImprovedForever/plans/damage-taken-healing.md | S-343 | Kämpfe gruppieren | ✅ | 2026-12-22 |
+| ImprovedForever/plans/collector.md | S-244 | Zugang testen | ✅ | 2026-12-22 |
