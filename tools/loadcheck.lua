@@ -5112,14 +5112,18 @@ local CHECKS = {
         local D, meter, store, types = IF.Damage, C_DamageMeter, IF.charDB.damage, rawget(Enum, "DamageMeterType")
         IF.charDB.damage = nil
         Enum.DamageMeterType = { DamageDone = 0, DamageTaken = 7, HealingDone = 2, Absorbs = 4, EnemyDamageTaken = 10 }
-        local seconds, own, heal, absorb, enemy = 10, { { spellID = 686, totalAmount = 100, creatureName = "" } }, {}, {}, {}
+        local seconds, own, heal, absorb, enemy, fromEnemy = 10, { { spellID = 686, totalAmount = 100, creatureName = "" } }, {}, {}, {}, {}
         local function Spell(id, amount) return { spellID = id, totalAmount = amount, creatureName = "" } end
+        local function Hit(attacker, amount)
+            return { spellID = 100, creatureName = "", totalAmount = amount, combatSpellDetails = { unitName = attacker, amount = amount } }
+        end
         C_DamageMeter = {
             GetAvailableCombatSessions = function() return { { sessionID = 1, durationSeconds = seconds } } end,
-            GetCombatSessionSourceFromID = function(_, kind)
+            GetCombatSessionSourceFromID = function(_, kind, guid)
                 if kind == Enum.DamageMeterType.HealingDone then return { combatSpells = heal } end
                 if kind == Enum.DamageMeterType.Absorbs then return { combatSpells = absorb } end
                 if kind == Enum.DamageMeterType.DamageDone then return { combatSpells = own } end
+                if kind == Enum.DamageMeterType.EnemyDamageTaken then return { combatSpells = fromEnemy[guid] or {} } end
                 return { combatSpells = {} }
             end,
             GetCombatSessionFromID = function(_, kind)
@@ -5130,11 +5134,15 @@ local CHECKS = {
             end,
         }
         enemy = {
-            { name = "Boar", unitName = "Priest", totalAmount = 40 },
-            { name = "Boar", unitName = "Priest", totalAmount = 20 },
-            -- (a group member's damage to the same boar is not the player's)
-            { name = "Boar", unitName = "Tank", totalAmount = 500 },
-            { name = "Wolf", unitName = "Priest", totalAmount = 9 },
+            { name = "Boar", sourceGUID = "boar1", sourceCreatureID = 7, totalAmount = 540 },
+            { name = "Boar", sourceGUID = "boar2", sourceCreatureID = 7, totalAmount = 20 },
+            { name = "Wolf", sourceGUID = "wolf", sourceCreatureID = 8, totalAmount = 9 },
+        }
+        -- (a group member's damage to the same boar is not the player's)
+        fromEnemy = {
+            boar1 = { Hit("Priest", 40), Hit("Tank", 500) },
+            boar2 = { Hit("Priest", 20) },
+            wolf = { Hit("Priest", 9) },
         }
         local ok, e = pcall(function()
             -- (the shield 3 is in HealingDone too: counted once, with the healing's amount)

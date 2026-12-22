@@ -251,9 +251,9 @@ local function Healing(id)
     return heal, sum
 end
 
--- The player's own damage per enemy name { [name] = amount }: the entries of the
--- enemies' damage taken dealt by the player (the meter's own source with
--- isLocalPlayer); nothing where the name or any of it is hidden
+-- The player's own damage per enemy name { [name] = amount }: each enemy's spells
+-- of damage taken, the attacker in combatSpellDetails.unitName, the player's
+-- name from the meter's own source (isLocalPlayer); nothing where any of it is hidden
 local function Targets(id)
     local session = C_DamageMeter.GetCombatSessionFromID(id, Enum.DamageMeterType.DamageDone)
     local me
@@ -266,11 +266,16 @@ local function Targets(id)
     local enemies = C_DamageMeter.GetCombatSessionFromID(id, Enum.DamageMeterType.EnemyDamageTaken)
     local targets = {}
     for _, e in ipairs(enemies and enemies.combatSources or {}) do
-        local name, attacker, amount = e.name, e.unitName, e.totalAmount
-        if Secret(name) or Secret(attacker) or Secret(amount) then return {} end
-        if Plain(attacker) == me then
-            name = Plain(name)
-            targets[name] = (targets[name] or 0) + amount
+        local name, guid, creature = e.name, e.sourceGUID, e.sourceCreatureID
+        if Secret(name) or Secret(guid) or Secret(creature) then return {} end
+        local source = C_DamageMeter.GetCombatSessionSourceFromID(id, Enum.DamageMeterType.EnemyDamageTaken, guid, creature)
+        for _, spell in ipairs(source and source.combatSpells or {}) do
+            local attacker, amount = spell.combatSpellDetails.unitName, spell.totalAmount
+            if Secret(attacker) or Secret(amount) then return {} end
+            if Plain(attacker) == me then
+                name = Plain(name)
+                targets[name] = (targets[name] or 0) + amount
+            end
         end
     end
     return targets
