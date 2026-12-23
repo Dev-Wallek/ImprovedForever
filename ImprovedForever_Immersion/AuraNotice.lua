@@ -53,7 +53,11 @@ local function Wrap(text, out, color)
     if cur ~= "" then out[#out + 1] = { lt = cur, lr = color[1], lg = color[2], lb = color[3] } end
 end
 
-local function Describe(aura)
+-- (the tooltip's line of the time left: the card says it itself)
+local TIME_LEFT = IF.ChatPatterns(false, SPELL_TIME_REMAINING_DAYS, SPELL_TIME_REMAINING_HOURS,
+    SPELL_TIME_REMAINING_MIN, SPELL_TIME_REMAINING_SEC)
+
+function AN.Describe(aura)
     local out = {}
     local info = C_TooltipInfo
     local call = info and (aura.helpful and info.GetUnitBuffByAuraInstanceID or info.GetUnitDebuffByAuraInstanceID)
@@ -61,8 +65,8 @@ local function Describe(aura)
     if ok and type(data) == "table" and not Secret(data) and type(data.lines) == "table" then
         for i, l in ipairs(data.lines) do
             local text = Words(l.leftText)
-            if i > 1 and text and not text:lower():find("remaining") then
-                text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            text = text and text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if i > 1 and text and not IF.ChatMatch(text, TIME_LEFT) then
                 local c = l.leftColor
                 local color = type(c) == "table" and type(c.r) == "number" and { c.r, c.g, c.b } or { 0.78, 0.78, 0.78 }
                 Wrap(text, out, color)
@@ -87,7 +91,7 @@ local function Content(aura)
     local c = aura.helpful and BUFF or DEBUFF
     local timeText = aura.duration and aura.duration > 0 and Left(aura.duration) or nil
     local lines = { { lt = aura.name, lr = c[1], lg = c[2], lb = c[3], rt = timeText, rr = 0.8, rg = 0.8, rb = 0.8 } }
-    for _, l in ipairs(Describe(aura)) do lines[#lines + 1] = l end
+    for _, l in ipairs(AN.Describe(aura)) do lines[#lines + 1] = l end
     if #lines == 1 then
         lines[2] = { lt = aura.helpful and "Buff" or "Debuff", lr = 0.78, lg = 0.78, lb = 0.78 }
     end

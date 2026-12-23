@@ -214,7 +214,8 @@ function GetRealmName() return "Realm" end
 -- (numbered as the German client's "%1$d Platz %2$s")
 CONTAINER_SLOTS = "%1$d Slot %2$s"
 -- (German: read into patterns as the modules load)
-ERR_QUEST_OBJECTIVE_COMPLETE_S, LOOT_ITEM_PUSHED_SELF_MULTIPLE = "%s (Abgeschlossen)", "Ihr erhaltet den Gegenstand: %sx%d."
+ERR_QUEST_OBJECTIVE_COMPLETE_S, LOOT_ITEM_PUSHED_SELF_MULTIPLE = "%s (Abgeschlossen)", "Ihr erhaltet Gegenstände: %sx%d"
+SPELL_TIME_REMAINING_MIN = "Noch %d |4Minute:Minuten;"
 function UnitName() return "Player", "Realm" end
 function UnitLevel() return 60 end
 function UnitClass() return "Mage", "MAGE", 8 end
@@ -996,6 +997,7 @@ local CHECKS = {
             { "%2$s de %1$d casillas", "Bolsa de 16 casillas", "Bolsa", "16" },
             { "Requires Level %d", "Requires Level 20", "20" },
             { "Benötigt Stufe %d", "Benötigt Stufe 20", "20" },
+            { "%d |4minute:minutes; remaining", "5 minutes remaining", "5" },
             { "%s (Complete)", "Wolves (Complete)", "Wolves" },
             { "%s (Abgeschlossen)", "Wölfe (Abgeschlossen)", "Wölfe" },
         }) do
@@ -1029,7 +1031,6 @@ local CHECKS = {
                 { "Level %s", "Level", "Level 5 Beast", "Beast" },
                 { "Level %s", "Level", "Level ?? Beast", "Beast" },
                 { "Stufe %s", "St.", "Stufe 5 Wildtier", "Wildtier" },
-                { "Stufe %s", "St.", "Stufe 5 - Mensch, Krieger", "Mensch, Krieger" },
                 { "Stufe %s", "St.", "Stufe 5", nil },
             }) do
                 _G.TOOLTIP_UNIT_LEVEL, _G.LEVEL = row[1], row[2]
@@ -1045,7 +1046,37 @@ local CHECKS = {
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Diary) then return end
         local pushed = Up(Up(IF.Diary.Handle, "HANDLERS", 0).CHAT_MSG_LOOT, "LOOT_PUSHED", 0)
-        assert(IF.ChatMatch("Ihr erhaltet den Gegenstand: [Item]x5.", pushed), "not read as received")
+        assert(IF.ChatMatch("Ihr erhaltet Gegenstände: [Item]x5", pushed), "not read as received")
+    end },
+    { name = "game texts: a buff's time left out in German", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local AN = IF and IF.Interface and IF.Interface.AuraNotice
+        if not AN then return end
+        local tips = rawget(_G, "C_TooltipInfo")
+        local ok, e = pcall(function()
+            for _, left in ipairs({ "Noch 5 Minuten", "Noch 1 |4Minute:Minuten;", "|cffffd100Noch 5 Minuten|r" }) do
+                _G.C_TooltipInfo = { GetUnitBuffByAuraInstanceID = function()
+                    return { lines = { { leftText = "Buff" }, { leftText = "Noch 5 Treffer mehr Schaden." }, { leftText = left } } }
+                end }
+                local out = AN.Describe({ helpful = true, auraInstanceID = 1 })
+                assert(#out == 1 and out[1].lt == "Noch 5 Treffer mehr Schaden.", left .. ": " .. #out .. " lines")
+            end
+        end)
+        rawset(_G, "C_TooltipInfo", tips)
+        if not ok then error(e, 0) end
+    end },
+    { name = "game texts: a drink told from food in German", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local GB = IF and IF.Interface and IF.Interface.GamepadBar
+        if not GB then return end
+        local was = C_Spell.GetSpellName
+        local ok, e = pcall(function()
+            C_Spell.GetSpellName = function(id) return ({ [430] = "Trinken", [1249906] = "Nahrhaftes Getränk" })[id] end
+            assert(GB.IsDrink("Trinken") and GB.IsDrink("Nahrhaftes Getränk"), "a drink taken for food")
+            assert(not GB.IsDrink("Essen"), "food taken for a drink")
+        end)
+        C_Spell.GetSpellName = was
+        if not ok then error(e, 0) end
     end },
     -- (a CVar changed: the pad's bindings set again only for the ones they read)
     { name = "bindings on CVAR_UPDATE", fn = function()

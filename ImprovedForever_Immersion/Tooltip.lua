@@ -63,8 +63,7 @@ function TT.WithoutLevel(lines)
     -- (the word before the level: "Level %s", German "Stufe %s", not LEVEL's "St.")
     local word = type(TOOLTIP_UNIT_LEVEL) == "string" and TOOLTIP_UNIT_LEVEL:match("^[^%%]+")
     if not word then return lines end
-    -- (a German player's goes on after a dash: "Stufe 5 - Mensch, Krieger")
-    local level = "^" .. word:gsub("%p", "%%%0") .. "[%d%?]+%s*%-?%s*"
+    local level = "^" .. word:gsub("%p", "%%%0") .. "[%d%?]+%s*"
     local out = {}
     for _, l in ipairs(lines) do
         local text = l.lt and l.lt:gsub(level, "")

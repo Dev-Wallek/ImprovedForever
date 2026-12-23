@@ -54,13 +54,13 @@ end
 
 -- A game text's format string (a chat message, a tooltip line) made a pattern,
 -- so it reads in any language ("%s dies, you gain %d experience."); its values
--- come in the text's order. Only %s and %d, no %.3g and no plural (|4day:days;).
+-- come in the text's order. A plural (|4day:days;) is any one word. No %.3g.
 -- open: the start only (a message that may go on: rested bonus...)
 function IF.ChatPattern(fmt, open)
     if type(fmt) ~= "string" then return nil end
-    local p = fmt:gsub("%%%d?%$?([sd])", "\001%1")
+    local p = fmt:gsub("%%%d?%$?([sd])", "\001%1"):gsub("|4[^;]*;", "\001p")
     p = p:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
-    p = p:gsub("\001s", "(.-)"):gsub("\001d", "(%%d+)")
+    p = p:gsub("\001s", "(.-)"):gsub("\001d", "(%%d+)"):gsub("\001p", "%%S+")
     if open then return "^" .. p:gsub("%%%.$", "") end
     return "^" .. p .. "$"
 end

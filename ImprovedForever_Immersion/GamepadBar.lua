@@ -873,7 +873,7 @@ end
 -- the item casts when used (its "Use:"), on you now. Its time left and
 -- whole time, and whether it's a drink (by the spell's name), or nil.
 -- Read whole or not at all (a secret: none).
-local DRINK_NAME = _G.DRINK or "Drink"
+local DRINKS = { 430, 1249906 }     -- (the spells "Drink" and "Nutritious Drink": their names in the client's language)
 local FOOD_COLOR = { 1, 0.6, 0.2 }
 local DRINK_COLOR = { 0.3, 0.9, 1 }
 local itemSpells = {}      -- (itemID: { name, spellID } or false)
@@ -886,6 +886,14 @@ local function ItemSpell(itemID)
     -- (not cached when the item isn't loaded yet: asked again)
     if name then itemSpells[itemID] = { name = name, spellID = spellID } end
     return itemSpells[itemID] or false
+end
+
+function GB.IsDrink(name)
+    for _, id in ipairs(DRINKS) do
+        local drink = C_Spell.GetSpellName(id)
+        if drink and name:find(drink, 1, true) then return true end
+    end
+    return false
 end
 
 local function ItemBuff(native)
@@ -907,7 +915,7 @@ local function ItemBuff(native)
         end
         if not aura or Secret(aura.duration) or Secret(aura.expirationTime) then return nil end
         if not aura.duration or aura.duration <= 0 then return nil end
-        return aura.expirationTime - GetTime(), aura.duration, spell.name:find(DRINK_NAME) ~= nil
+        return aura.expirationTime - GetTime(), aura.duration, GB.IsDrink(spell.name)
     end)
     if not ok or type(left) ~= "number" or left <= 0 then return nil end
     return left, whole, drink

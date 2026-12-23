@@ -136,6 +136,17 @@ def check_code():
         if names.get(sid) != want_name:
             problems.append(f"Upgrades.lua WEAPON_SPELLS: spell {sid} is {names.get(sid)!r}, not {want_name!r} ({build})")
 
+    # The gamepad bar: the spells a drink is told by, by their English names
+    src = (ROOT / "ImprovedForever_Immersion" / "GamepadBar.lua").read_text()
+    m = re.search(r"DRINKS = \{(.*?)\}", src)
+    drinks = {430: "Drink", 1249906: "Nutritious Drink"}
+    found = {int(sid) for sid in re.findall(r"\d+", m.group(1))} if m else set()
+    if found != set(drinks):
+        problems.append(f"GamepadBar.lua DRINKS: spells {sorted(found)}, not {sorted(drinks)}")
+    for sid, want_name in drinks.items():
+        if names.get(sid) != want_name:
+            problems.append(f"GamepadBar.lua DRINKS: spell {sid} is {names.get(sid)!r}, not {want_name!r} ({build})")
+
     # Wiki: herb and ore nodes Forever has that the Wiki's Kind doesn't know
     src = (ROOT / "ImprovedForever_Wiki" / "Wiki.lua").read_text()
     known = set()
