@@ -6448,7 +6448,8 @@ local CHECKS = {
     end },
     -- (a trigger or shoulder whose release the game missed: its page and targeting turned back, once, and only then)
     { name = "release: nothing of the game's stays held", fn = function()
-        local names = { "GamepadMainActionBarFrame", "GamepadMode", "IsKeyDown", "HasAction", "C_ActionBar", "C_CVar", "InCombatLockdown" }
+        local names = { "GamepadMainActionBarFrame", "GamepadMode", "IsKeyDown", "HasAction", "C_ActionBar", "C_CVar", "InCombatLockdown",
+            "GetBindingKey" }
         local saved, watch = {}, nil
         for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
         for _, f in ipairs(frames) do
@@ -6458,7 +6459,11 @@ local CHECKS = {
         assert(watch, "no watch")
         local down, unit, forced, sets = {}, { activeBar = "top" }, 0, {}
         local targeting, toggle, combat, answers = false, "0", false, true
-        rawset(_G, "GamepadMainActionBarFrame", { PageUnit = unit })
+        local pushed = "NORMAL"
+        local owner = { GetButtonState = function() return pushed end, IsEnabled = function() return true end,
+            SetButtonState = function(_, state) pushed = state end }
+        rawset(_G, "GamepadMainActionBarFrame", { PageUnit = unit, buttonOwners = { [3] = { LeftButton = owner } } })
+        rawset(_G, "GetBindingKey", function(b) return b == "GAMEPADACTIONBUTTON3" and "PAD1" or nil end)
         rawset(_G, "GamepadMode", { IsTargetingModifierDown = function() return targeting end,
             IsHUDBindingModifierDown = function() return false end,
             IsBindingDown = function(b) return b == "GAMEPADLEFTTARGETMODIFIER" and down.PADLSHOULDER or false end })
@@ -6508,6 +6513,16 @@ local CHECKS = {
             assert(#sets == 0, "an option changed in combat")
             combat = false
             watch() watch()
+            -- (an action button: held it stays, in combat it waits, then let up)
+            pushed, down.PAD1 = "PUSHED", true
+            watch()
+            assert(pushed == "PUSHED", "a held action button let up")
+            down.PAD1, combat = nil, true
+            watch()
+            assert(pushed == "PUSHED", "an action button touched in combat")
+            combat = false
+            watch()
+            assert(pushed == "NORMAL", "an action button stayed pushed")
             assert(not targeting and #sets == 2 and sets[1] == "1" and sets[2] == "0", "the option: " .. table.concat(sets, " "))
         end)
         for _, n in ipairs(names) do rawset(_G, n, saved[n]) end

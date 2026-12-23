@@ -1,11 +1,11 @@
 -- A held button let go is let go for the game too. The game turns its
--- crossbar page (L2 / R2) and its targeting (L1 / R1) back only when its own
--- binding hears the release. A press or release that went to a button or
--- window of ours never gets there, and an action slot changing meanwhile
--- turns the page by the key held: the page or the targeting would stay.
--- Whatever took the release, the game is made to look again here, by
--- events its own handlers answer (docs/taint.md): nothing of its is called
--- or set by us, its state only read.
+-- crossbar page (L2 / R2) and its targeting (L1 / R1) back, and lets an
+-- action button up, only when its own binding hears the release. A press or
+-- release that went to a button or window of ours never gets there, and an
+-- action slot changing meanwhile turns the page by the key held: it would
+-- stay. Whatever took the release, it is made good here (docs/taint.md):
+-- page and targeting by events the game's own handlers answer, an action
+-- button by its look alone; the game's tables are only read.
 local _, IF = ...
 
 local TARGET_CVAR = "GamepadSwapFriendlyTargetActions"
@@ -65,8 +65,34 @@ local function Targeting()
     C_CVar.SetCVar(TARGET_CVAR, was)
 end
 
+-- The action buttons: the game keeps who was pressed until it hears the
+-- release; one still pushed with its key up is drawn up (out of combat: the
+-- buttons are protected)
+local function BindingDown(name)
+    for _, key in ipairs({ GetBindingKey(name) }) do
+        if IsKeyDown(key) then return true end
+    end
+    return false
+end
+
+local function Buttons()
+    local main = GamepadMainActionBarFrame
+    local owners = main and main.buttonOwners
+    if not owners or IF.InCombat() then return end
+    for i = 1, 8 do
+        local owner = owners[i] and owners[i].LeftButton
+        local state = owner and owner:GetButtonState()
+        if state and not IF.Secret(state) and state == "PUSHED" and owner:IsEnabled()
+            and not BindingDown("GAMEPADACTIONBUTTON" .. i) then
+            IF.Note("action button left pushed by a release of ours: let up")
+            owner:SetButtonState("NORMAL")
+        end
+    end
+end
+
 local watch = CreateFrame("Frame")
 watch:SetScript("OnUpdate", function()
     Page()
     Targeting()
+    Buttons()
 end)
