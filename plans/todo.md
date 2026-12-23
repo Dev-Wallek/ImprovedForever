@@ -11,6 +11,8 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 ## Bei mir, als Nächstes
 
 - Nur der letzte niedrigste Preis (`lowest-price.md`) gebaut; im Spiel prüfen: Tests 298, 172, 160, 187, 224, 228, 229, 270, 281.
+- Bug (23.12. gemeldet, hoch): R2 blieb nach dem Köder gehalten. Behoben für L2/R2 und LB/RB an einer Stelle (`ImprovedForever/Release.lua`), im Spiel prüfen: Tests 206 und 300 (Taint-Log). Nicht abgedeckt: ein Aktionsknopf (A/B/X/Y, Steuerkreuz), den man beim Öffnen eines unserer Fenster hält, kann gedrückt aussehen, bis man ihn wieder drückt.
+- Anzeige beim Anbiss (Angeln): nie gebaut. Forever meldet beim Anbiss kein Event; offen ist, ob sich das Soft-Ziel ändert (Sonde, Test 301). Wenn ja: Varianten als ASCII, dann Anzeige in der Angelszene.
 - Bug (21.12. gemeldet, hoch): im Immersion-Modus liest Spoken die Quest erst nach dem Dialog statt währenddessen; Verdacht: Spoken_Quests' 10-Hz-Watcher greift nicht mehr, die Seite wird erst beim Annehmen aus ihrem Schnappschuss gelesen. Nur bei Quests, Gespräche werden während des Dialogs gelesen (Nutzer, 21.12.): Gespräche liest Spoken direkt aus dem Ereignis, Quests über den Watcher. Nach Test 297 Ursache beheben.
 - Auktionshaus: S-332 Tests im Spiel für S-306 eintragen; S-307 wartet auf `collector.md` S-254 (`auction-rebuild.md`).
 - Flugkarte: S-315 „?“ an der echten Stelle, nach Test 296 (`flight.md`).
