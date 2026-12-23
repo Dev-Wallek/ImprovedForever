@@ -102,6 +102,36 @@ Decided (23.12., Nutzer): Die Oberfläche entsteht vor der Datenbank. Sie liest 
 
 Depends on: S-244, S-249
 
+### S-346 Verkaufsquote
+Zeigt je Item und Haus, wie viel vom neu Eingestellten verkauft wurde: (sicher + wahrscheinlich) geteilt durch neu eingestellt, über dieselben Stunden wie die Übersicht. Sagt, ob sich Einstellen lohnt. Wer abbricht und neu einstellt, drückt die Quote; sie heißt deshalb „geschätzt“.
+- [ ] Übersicht und Item-Seite zeigen die Quote des gewählten Hauses
+- [ ] Ohne neu Eingestelltes steht ein Strich; mehr als 100 % (Verkauf aus altem Bestand) steht als „über 100 %“
+- [ ] Check: Test je Fall; bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
+
+Question: Welche Form auf der Item-Seite und in der Übersicht (Entwürfe vom 23.12.)?
+
+Depends on: S-345
+
+### S-347 Reichweite
+Zeigt, wie lange das Angebot beim jetzigen Absatz reicht: Angebot geteilt durch verkaufte Stück pro Tag. Der Absatz pro Tag wird aus den vorhandenen Stunden hochgerechnet; Grundlage für „knapp“ und „Überangebot“ in S-251.
+- [ ] Übersicht und Item-Seite zeigen sie, unter 2 Tagen in Stunden, sonst in Tagen
+- [ ] Ohne Verkauf steht ein Strich; bei weniger als 24 Stunden Daten steht dabei, aus wie vielen Stunden sie stammt
+- [ ] Check: Test je Fall, auch mit einer Lücke in den Ständen
+
+Question: Dieselbe Wahl wie bei S-346.
+
+Depends on: S-346
+
+### S-348 Preisstufen
+Die Item-Seite zeigt für das gewählte Haus, wie viele Stück im neuesten Stand zu welchem Preis angeboten sind, dazu die Kosten, alles bis zu dieser Stufe aufzukaufen. Zeigt, was ein Aufkauf kostet und zu welchem Preis man einsteigt. Angebote ohne Sofortkauf zählen nicht.
+- [ ] Die günstigsten 10 Stufen mit Preis, Stück und Summe bis hierher; der Rest steht als eine Zeile „darüber“
+- [ ] Check: Test mit gleichen Preisen, Angeboten ohne Sofortkauf und mehr als 10 Stufen; Stückzahl aller Stufen gleich dem Angebot mit Sofortkauf
+- [ ] Check: bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
+
+Question: Welche Form (Entwürfe vom 23.12.)?
+
+Depends on: S-345
+
 ### S-250 Kategorien, Merkliste, Anbindung an die Datenbank
 Die Seiten aus S-345 lesen aus der Datenbank von S-246 statt aus den Rohständen; dazu kommen Kategorien und Merkliste.
 
@@ -121,6 +151,28 @@ Depends on: S-250
 Alle Charaktere: Einkaufspreis, heutiger Wert, Gewinn, dazu „verkaufen oder halten“. Aktualisiert sich nach `/reload` und Logout.
 
 Depends on: S-250, ImprovedForever/plans/finances-diary-damage.md S-231
+
+### S-349 Beste Verkaufszeit
+Mittlerer Preis und Absatz je Wochentag und Stunde auf der Item-Seite, aus den höchstens 30 Tagen der Datenbank. Erst ab 14 Tagen Daten; vorher steht dort, wie viele Tage noch fehlen. Form erst dann entwerfen.
+
+Depends on: S-250
+
+### S-350 Quellen für Händlerpreise und Entzaubern
+Sucht je eine Quelle, die für Forever stimmt und für den eigenen Gebrauch nutzbar ist: Verkaufspreis beim Händler (zuerst `sell_price` der Blizzard-API, dann das Spiel über das Addon) und Ausbeute beim Entzaubern nach Qualität und Itemstufe.
+- [ ] Je Quelle: Abdeckung der angebotenen Items und Stichprobe von 10 Werten gegen das Spiel
+
+Depends on: none
+Kind: research
+
+### S-351 Signal „unter Händlerpreis“
+Angebote mit Sofortkauf unter dem Preis, den der Händler zahlt, mit Gewinn je Stück und insgesamt. Keine Hausgebühr, weil nicht im Auktionshaus verkauft wird.
+
+Depends on: S-350, S-251
+
+### S-352 Signal „Entzaubern lohnt“
+Erwarteter Wert der Materialien nach Hausgebühr (5 % Fraktionshaus, 15 % Blackwater) gegen den Kaufpreis der Ausrüstung; nur Materialien mit genug Absatz.
+
+Depends on: S-350, S-251
 
 ## Phase 4: Ins Spiel und auf den Server
 
