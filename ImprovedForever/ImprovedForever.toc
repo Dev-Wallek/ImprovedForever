@@ -20,6 +20,7 @@ Override.lua
 WandShoot.lua
 Probe.lua
 Binds.lua
+Release.lua
 Native.lua
 BindPanel.lua
 ConfigKit.lua

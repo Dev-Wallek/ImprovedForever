@@ -190,6 +190,14 @@ end
 local bound = false
 local function BindPresses(want)
     if want == bound or InCombatLockdown() then return end
+    -- (not taken while held: the game's own press would miss its release)
+    if want then
+        for _, press in ipairs(PRESSES) do
+            for _, key in ipairs(press.keys) do
+                if IsKeyDown((key:match("[^-]+$"))) then return end
+            end
+        end
+    end
     bound = want
     ClearOverrideBindings(owner)
     if not want then return end

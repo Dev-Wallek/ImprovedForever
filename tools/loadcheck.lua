@@ -6418,6 +6418,101 @@ local CHECKS = {
         IF.db.wandShoot, IF.db.squareAttack = shoot, square
         if not ok then error(e, 0) end
     end },
+    { name = "fishing mode: its presses aren't taken while held", fn = function()
+        local Bind
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts and f.__scripts.OnUpdate
+            if fn and debug.getinfo(fn).source:find("Fishing/Mode.lua", 1, true) then Bind = Bind or Up(fn, "BindPresses", 0) end
+        end
+        if not Bind then return end
+        local isDown, set = IsKeyDown, SetOverrideBindingClick
+        local held, taken = "F", 0
+        rawset(_G, "IsKeyDown", function(key) return key == held end)
+        rawset(_G, "SetOverrideBindingClick", function() taken = taken + 1 end)
+        local ok, err = pcall(function()
+            Bind(false)
+            Bind(true)
+            assert(taken == 0, "taken with F held")
+            held = "PAD2"
+            Bind(true)
+            assert(taken == 0, "taken with Circle held")
+            held = nil
+            Bind(true)
+            assert(taken == 6, "not taken after the release: " .. taken)
+        end)
+        held = nil
+        Bind(false)
+        rawset(_G, "IsKeyDown", isDown)
+        rawset(_G, "SetOverrideBindingClick", set)
+        if not ok then error(err, 0) end
+    end },
+    -- (a trigger or shoulder whose release the game missed: its page and targeting turned back, once, and only then)
+    { name = "release: nothing of the game's stays held", fn = function()
+        local names = { "GamepadMainActionBarFrame", "GamepadMode", "IsKeyDown", "HasAction", "C_ActionBar", "C_CVar", "InCombatLockdown" }
+        local saved, watch = {}, nil
+        for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts and f.__scripts.OnUpdate
+            if fn and debug.getinfo(fn).source:find("Release.lua", 1, true) then watch = fn end
+        end
+        assert(watch, "no watch")
+        local down, unit, forced, sets = {}, { activeBar = "top" }, 0, {}
+        local targeting, toggle, combat, answers = false, "0", false, true
+        rawset(_G, "GamepadMainActionBarFrame", { PageUnit = unit })
+        rawset(_G, "GamepadMode", { IsTargetingModifierDown = function() return targeting end,
+            IsHUDBindingModifierDown = function() return false end,
+            IsBindingDown = function(b) return b == "GAMEPADLEFTTARGETMODIFIER" and down.PADLSHOULDER or false end })
+        rawset(_G, "IsKeyDown", function(key) return down[key] or false end)
+        rawset(_G, "HasAction", function(slot) return slot == 7 end)
+        rawset(_G, "InCombatLockdown", function() return combat end)
+        rawset(_G, "C_ActionBar", { ForceUpdateAction = function(slot)
+            assert(slot == 7, "a slot without an action: " .. tostring(slot))
+            forced = forced + 1
+            if answers then unit.activeBar = "top" end
+        end })
+        rawset(_G, "C_CVar", { GetCVar = function(n) return n == "GamepadHudModifierUsesToggle" and toggle or "0" end,
+            SetCVar = function(_, v) sets[#sets + 1] = v targeting = false end })
+        local ok, err = pcall(function()
+            watch()
+            -- (heard by the game: left alone)
+            down.PADRTRIGGER, unit.activeBar = true, "right"
+            watch()
+            down.PADRTRIGGER, unit.activeBar = nil, "top"
+            watch()
+            assert(forced == 0, "a release the game heard was forced")
+            -- (missed: turned back, once)
+            down.PADRTRIGGER = true
+            watch()
+            unit.activeBar = "right"
+            watch()
+            assert(forced == 0, "forced while held")
+            down.PADRTRIGGER = nil
+            watch() watch()
+            assert(forced == 1 and unit.activeBar == "top", "the page stayed: " .. forced)
+            -- (no answer from the game: not asked every frame)
+            answers = false
+            down.PADLTRIGGER, unit.activeBar = true, "left"
+            watch()
+            down.PADLTRIGGER = nil
+            watch() watch() watch()
+            assert(forced == 2, "asked again and again: " .. forced)
+            -- (L1: held or a toggle it stays, in combat it waits, then dropped and the option as before)
+            targeting, down.PADLSHOULDER = true, true
+            watch()
+            assert(#sets == 0, "targeting dropped while held")
+            down.PADLSHOULDER, toggle = nil, "1"
+            watch()
+            assert(#sets == 0, "a toggled targeting dropped")
+            toggle, combat = "0", true
+            watch()
+            assert(#sets == 0, "an option changed in combat")
+            combat = false
+            watch() watch()
+            assert(not targeting and #sets == 2 and sets[1] == "1" and sets[2] == "0", "the option: " .. table.concat(sets, " "))
+        end)
+        for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+        if not ok then error(err, 0) end
+    end },
     -- (S-191: the wand's layer keys run the macro of the page shown, chosen at the press by the game's button ID)
     { name = "wand shoot: a press runs what the page shown holds", fn = function()
         local IF = rawget(_G, "ImprovedForever")
