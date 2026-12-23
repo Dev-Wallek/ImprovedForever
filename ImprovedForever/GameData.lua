@@ -292,11 +292,33 @@ function GD.QuestName(questID)
     return QuestField(questID, "name")
 end
 
--- The NPC that gives the quest (the first creature in startedBy), nil when an object or item does
-function GD.QuestGiverNpc(questID)
-    local by = QuestField(questID, "startedBy")
+local function FirstCreature(questID, key)
+    local by = QuestField(questID, key)
     local creatures = type(by) == "table" and by[1]
     return type(creatures) == "table" and creatures[1] or nil
+end
+
+-- The NPC that gives the quest (the first creature in startedBy), nil when an object or item does
+function GD.QuestGiverNpc(questID)
+    return FirstCreature(questID, "startedBy")
+end
+
+-- The NPC the quest is handed in to, likewise
+function GD.QuestFinisherNpc(questID)
+    return FirstCreature(questID, "finishedBy")
+end
+
+-- The quests in the log that can be handed in: { { id, title } }
+function GD.ReadyQuests()
+    local log, list = C_QuestLog, {}
+    for i = 1, log and log.GetNumQuestLogEntries() or 0 do
+        local info = log.GetInfo(i)
+        local id = info and not info.isHeader and info.questID
+        if id and (log.IsComplete(id) or (log.ReadyForTurnIn and log.ReadyForTurnIn(id))) then
+            list[#list + 1] = { id = id, title = info.title or "?" }
+        end
+    end
+    return list
 end
 
 -- The quest's objective lines as the data has them ({ "Kill 10 Kobolds" }), nil when none

@@ -6140,6 +6140,7 @@ local CHECKS = {
             completed[5] = true
             kind, ids = GD.QuestNpc("Elder")
             assert(kind == "start" and List(ids) == "10", "a quest after a group quest done")
+            assert(GD.QuestFinisherNpc(12) == 202 and GD.QuestFinisherNpc(10) == nil, "QuestFinisherNpc")
             assert(GD.NpcByName("Twin") == 201, "the NPC with a portrait: " .. tostring(GD.NpcByName("Twin")))
             assert(GD.NpcByName("Giver") == 202 and GD.NpcByName("Nobody") == nil, "NpcByName")
             assert(List(GD.QuestObjectivesText(5)) == "Bring it.,It is far.", "an empty objective line kept")
@@ -9113,6 +9114,88 @@ CHECKS[#CHECKS + 1] = { name = "loot window: A lists a place's items by worth, B
         assert(V.runText:GetText() ~= before, "window re-renders on Restart")
         Lo.Toggle()
     end)
+end }
+
+-- (S-315: Forever's own rectangles; Marshal Dughan's spot worked out by hand in plans/outcomes/S-314.md)
+CHECKS[#CHECKS + 1] = { name = "flight map: a finished quest's ? at its NPC, in the tooltips too", fn = function()
+    local IF = rawget(_G, "ImprovedForever")
+    if BARE or not (IF and IF.PeekMap) then return end
+    local GD = IF.GameData
+    -- (north, west, south, east of each map in yards)
+    local rects = { [1429] = { -7939.58, 1535.42, -10254.17, -1935.42 }, [1415] = { 7466.6, 16000, -16000, -19199.9 } }
+    local function Vec(x, y) return { x = x, y = y } end
+    local want = { C_Map = {
+        GetWorldPosFromMapPos = function(map, p)
+            local r = rects[map]
+            if r then return 0, Vec(r[1] - p.y * (r[1] - r[3]), r[2] - p.x * (r[2] - r[4])) end
+        end,
+        GetMapPosFromWorldPos = function(_, p, map)
+            local r = rects[map]
+            if r then return map, Vec((r[2] - p.y) / (r[2] - r[4]), (r[1] - p.x) / (r[1] - r[3])) end
+        end,
+        GetMapWorldSize = function(map) local r = rects[map] return r[2] - r[4], r[1] - r[3] end,
+    }, CreateVector2D = Vec, GetTaxiMapID = function() return 1415 end, NumTaxiNodes = function() return 2 end,
+        TaxiNodeGetType = function() return "REACHABLE" end }
+    -- (a flight point beside him, one far off)
+    local nodes = { { 0.4524, 0.7215 }, { 0.6, 0.3 } }
+    want.TaxiNodePosition = function(i) return unpack(nodes[i]) end
+    local quests = { { questID = 1, title = "Done" }, { questID = 2, title = "Also done" }, { questID = 3, title = "Open" } }
+    want.C_QuestLog = setmetatable({ GetNumQuestLogEntries = function() return #quests end,
+        GetInfo = function(i) return quests[i] end, IsComplete = function(id) return id == 1 end,
+        ReadyForTurnIn = function(id) return id == 2 end }, { __index = C_QuestLog })
+    local lines = {}
+    want.GameTooltip = setmetatable({ AddLine = function(_, t) lines[#lines + 1] = t end,
+        AddDoubleLine = function(_, a, b) lines[#lines + 1] = a .. "=" .. b end }, { __index = GameTooltip })
+    local was, finisher = {}, GD.QuestFinisherNpc
+    for k, v in pairs(want) do was[k] = rawget(_G, k) rawset(_G, k, v) end
+    local buttons = {}
+    local create = CreateFrame
+    CreateFrame = function(kind, name, parent, ...)
+        local f = create(kind, name, parent, ...)
+        if parent == TaxiRouteMap then buttons[#buttons + 1] = f end
+        return f
+    end
+    local ok, e = pcall(function()
+        local inset = Frame()
+        inset:SetSize(580, 580)
+        TaxiFrame.InsetBg = inset
+        for i = 1, 2 do
+            _G["TaxiButton" .. i] = Frame()
+            _G["TaxiButton" .. i].GetID = function() return i end
+            _G["TaxiButton" .. i]:SetPoint("CENTER", inset, "BOTTOMLEFT", i == 1 and 400 or 348, 406)
+        end
+        GD.QuestFinisherNpc = function() return 240 end
+        TaxiFrame:Show()
+        TaxiFrame:GetScript("OnShow")(TaxiFrame)
+        local shown = {}
+        for _, b in ipairs(buttons) do if b:IsShown() then shown[#shown + 1] = b end end
+        assert(#shown == 1, "one ? for two quests at one NPC: " .. #shown)
+        local _, _, _, x, y = shown[1]:GetPoint(1)
+        assert(math.abs(x - 262) < 1 and math.abs(y - 162) < 1, ("Dughan at %s, %s"):format(x, y))
+        shown[1]:GetScript("OnEnter")(shown[1])
+        assert(table.concat(lines, ";") == "Ready to hand in;Done=Marshal Dughan;Also done=Marshal Dughan",
+            table.concat(lines, ";"))
+        lines = {}
+        TaxiNodeOnButtonEnter(TaxiButton1)
+        assert(lines[1] == "2 quests to hand in nearby" and #lines == 3, "near: " .. table.concat(lines, ";"))
+        lines = {}
+        TaxiNodeOnButtonEnter(TaxiButton2)
+        assert(#lines == 0, "a far flight point: " .. table.concat(lines, ";"))
+        -- (a flight point on the very spot: the ? beside it, not over it)
+        TaxiButton1:SetPoint("CENTER", inset, "BOTTOMLEFT", 262, 162)
+        TaxiFrame:GetScript("OnShow")(TaxiFrame)
+        _, _, _, x, y = shown[1]:GetPoint(1)
+        local off = math.max(math.abs(x - 262), math.abs(y - 162))
+        assert(off >= 17 and off < 22, "beside the flight point: " .. off)
+        -- (another continent's map: none)
+        want.C_Map.GetMapPosFromWorldPos = function() end
+        TaxiFrame:GetScript("OnShow")(TaxiFrame)
+        assert(not shown[1]:IsShown(), "a ? of another continent")
+    end)
+    CreateFrame = create
+    GD.QuestFinisherNpc = finisher
+    for k in pairs(want) do rawset(_G, k, was[k]) end
+    if not ok then error(e, 0) end
 end }
 
 local args = { ... }

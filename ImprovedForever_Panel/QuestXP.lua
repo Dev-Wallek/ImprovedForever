@@ -3,21 +3,15 @@
 -- with none finished or where the game shows no experience bar
 local IF = ImprovedForever
 
-local Log = C_QuestLog
-
 -- The sum, and { title, xp } of each finished quest
 local function Finished()
     local sum, list = 0, {}
-    if not (Log and GetQuestLogRewardXP) then return sum, list end
-    for i = 1, (Log.GetNumQuestLogEntries() or 0) do
-        local info = Log.GetInfo(i)
-        local id = info and not info.isHeader and info.questID
-        if id and (Log.IsComplete(id) or (Log.ReadyForTurnIn and Log.ReadyForTurnIn(id))) then
-            local xp = GetQuestLogRewardXP(id) or 0
-            if xp > 0 then
-                sum = sum + xp
-                list[#list + 1] = { info.title or "?", xp }
-            end
+    if not GetQuestLogRewardXP then return sum, list end
+    for _, quest in ipairs(IF.GameData.ReadyQuests()) do
+        local xp = GetQuestLogRewardXP(quest.id) or 0
+        if xp > 0 then
+            sum = sum + xp
+            list[#list + 1] = { quest.title, xp }
         end
     end
     return sum, list
