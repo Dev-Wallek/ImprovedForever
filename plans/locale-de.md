@@ -10,3 +10,11 @@ Entscheiden: alles oder zuerst Einstellungen und Tooltips; Tabelle `IF.L` im Ker
 - [ ] Umfang, Weg und Absprache im Plan, folgende Schritte geschrieben
 Depends on: none
 Kind: decision
+
+### S-344 Rad: Werte der Verbrauchsgüter auf Deutsch
+`ParseStat` in `ImprovedForever_Wheel/RingContent.lua` liest die Werte (HP, Mana, Energie, Wut, Buffs) aus dem englischen „Use:“-Text eines Items; im deutschen Spiel bleibt der Platz leer. Zuerst die deutschen Texte aus Forevers Daten sammeln, dann entscheiden: deutsche Muster neben den englischen, oder die Werte je Item aus Forevers Daten statt aus dem Text.
+- [ ] Deutsche „Benutzen:“-Texte der Tränke, Speisen, Getränke, Elixiere und Schriftrollen aus Forevers Daten gesammelt
+- [ ] Check (`tools/loadcheck.lua`): je ein deutscher Text dieser Arten gibt dieselben Werte wie der englische
+- [ ] Im Spiel: Trank und Elixier zeigen im Rad ihre Werte
+
+Depends on: none
