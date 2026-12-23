@@ -119,9 +119,9 @@ Depends on: S-345
 
 ### S-347 Reichweite
 Zeigt, wie lange das Angebot beim jetzigen Absatz reicht: Angebot geteilt durch verkaufte Stück pro Tag. Der Absatz pro Tag wird aus den vorhandenen Stunden hochgerechnet; Grundlage für „knapp“ und „Überangebot“ in S-251.
-- [ ] Die Item-Seite zeigt sie, unter 2 Tagen in Stunden, sonst in Tagen
-- [ ] Ohne Verkauf steht ein Strich; bei weniger als 24 Stunden Daten steht dabei, aus wie vielen Stunden sie stammt
-- [ ] Check: Test je Fall, auch mit einer Lücke in den Ständen
+- [x] Die Item-Seite zeigt sie, unter 2 Tagen in Stunden, sonst in Tagen
+- [x] Ohne Verkauf steht ein Strich; bei weniger als 24 Stunden Daten steht dabei, aus wie vielen Stunden sie stammt
+- [x] Check: Test je Fall, auch mit einer Lücke in den Ständen
 
 Decided: (23.12., Nutzer) In derselben Textzeile wie S-346, nur auf der Item-Seite.
 Decided: Die Reichweite steht in derselben Zeile hinter der Quote, getrennt durch „ · “: „Angebot reicht 25 Std.“, ab 48 Stunden in ganzen Tagen: „Angebot reicht 3 Tage“, unter einer Stunde „Angebot reicht unter 1 Std.“.
