@@ -171,3 +171,6 @@
 | ImprovedForever/plans/collector.md | S-356 | Flip-Rating | 🔄 | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-357 | Neu eingestellt und verkauft in einem Graphen | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-358 | Herstellen | ✅ | 2026-12-23 |
+| ImprovedForever/plans/collector.md | S-359 | Vorsichtiger Verkaufspreis und neues Flip-Rating | ✅ | 2026-12-23 |
+| ImprovedForever/plans/collector.md | S-360 | Item-Karte und Prozente | ✅ | 2026-12-23 |
+| ImprovedForever/plans/collector.md | S-361 | Einkaufsliste | ✅ | 2026-12-23 |

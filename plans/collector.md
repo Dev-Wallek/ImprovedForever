@@ -210,13 +210,38 @@ Decided: Material kostet den günstigsten Preis im selben Haus oder beim Händle
 
 Depends on: S-353, S-356
 
+### S-359 Vorsichtiger Verkaufspreis und neues Flip-Rating
+Decided: (23.12., Nutzer) Der Durchschnitt aller Verkäufe taugt nicht als Verkaufspreis, weil er bei fallendem Preis und nach Events zu hoch liegt. Wichtigstes Ziel: nicht auf Ware sitzen bleiben. Ersetzt Verkaufspreis und Rating aus S-356 und den Verkaufspreis aus S-358.
+Decided: Verkaufspreis ist der niedrigere der mittleren Preise von 24 Stunden und 7 Tagen, minus 10 %, und nie höher als das, was nach dem Kauf noch angeboten wird. Beim Herstellen zählt der niedrigere aus ihm und dem jetzigen Preis.
+Decided: Höchster Einkaufspreis lässt nach der Gebühr 15 % übrig; unter 7 Tagen Daten rechnet er mit 20 % statt 10 % Abschlag.
+Decided: Das Rating ist das geometrische Mittel aus Gewinn in % (voll ab 30 %), Verkaufsquote (voll ab 30 %) und Wartezeit (voll bis 1 Tag). Jeder Einwand halbiert es: Event, Preis fällt oder ist ungewöhnlich hoch, Hauspreise in Bewegung, zu viel Angebot, zu wenige Verkäufe, zu viel günstigeres Angebot davor, Preis schwankt mehr als der Gewinn, unter 1 Silber Gewinn.
+Decided: Alle Schwellen sind Startwerte ohne Messung an diesem Spiel; S-255 prüft sie. Die Einstellgebühr fehlt, weil sie unbekannt ist.
+- [x] Check: Test je Einwand, für beide Gebühren und für ein einzelnes Stück, das nicht mit sich selbst konkurriert
+
+Depends on: S-356
+
+### S-360 Item-Karte und Prozente
+Decided: (23.12., Nutzer) Gewinn auch in Prozent, eigene Sortierung in Markt und Herstellen. Balken, die nur voll oder leer sind, entfallen.
+Decided: Je Haus eine Linie mit Kauf, Nullpunkt und Verkauf, der Absatz als 24 Stundenbalken, die Verkaufsquote auf echter Skala bis 100 %, dazu Wartezeit, höchster Einkaufspreis und Einwände.
+- [x] Check: Test der Linie bei Gewinn und Verlust; bei 320, 390, 780 und 1280 px nichts abgeschnitten
+
+Depends on: S-359
+
+### S-361 Einkaufsliste
+Decided: (23.12., Nutzer) Eigene Seite mit Budget über viele Items, je Haus, ohne Höchstanteil je Item: Hunderte Stück von einem Item sind erlaubt. Begrenzt wird die Menge durch den Absatz: höchstens 25 % eines vorsichtigen Tages, unter 7 Tagen Daten 10 %.
+Decided: Statt einer Grenze steht je Item da, was es bringt und was bei 40 % niedrigerem Preis bleibt; steckt über die Hälfte des Einkaufs in einem Item, steht das dabei. Ein Tipp bringt mindestens 1 Silber.
+Decided: Nur stapelbare Ware ohne Einwand. Unter 3 Tagen Daten nur beobachten, bis 7 Tage Probekäufe, bis 14 Tage unter Vorbehalt. Günstiges mit Einwand steht mit Grund darunter.
+- [x] Check: Test für Budget, Menge und aussortierte Items
+
+Depends on: S-359
+
 ### S-250 Merkliste, Anbindung an die Datenbank
 Die Seiten lesen aus der Datenbank von S-246 statt aus den Rohständen; dazu kommt eine Merkliste.
 
 Depends on: S-247, S-345
 
 ### S-251 Signale günstig, knapp, Überangebot, Hausunterschied
-Schwellen sind einstellbar. Startwerte: üblicher Preis als gewichteter Schnitt über 14 Tage, dazu ein Mindestabsatz pro Tag.
+Schwellen sind einstellbar. Startwerte: mittlerer Preis nach S-359, dazu ein Mindestabsatz pro Tag.
 
 Depends on: S-250
 
@@ -260,9 +285,9 @@ Schreibt je Item und Haus erzielbaren Preis, Absatz pro Tag, Trend und Stand als
 Depends on: S-247
 
 ### S-255 Trefferquote je Signal
-Prüft nach einigen Tagen, ob der erwartete Gewinn erreichbar war. Nur innerhalb der 30 Tage.
+Prüft nach einigen Tagen, ob der erwartete Gewinn erreichbar war. Nur innerhalb der 30 Tage. Gilt auch für die Tipps von S-361: aus den Schnappschüssen nachgerechnet, ohne sie zu speichern, ab 14 Tagen Daten. Danach die Schwellen aus S-359 anpassen.
 
-Depends on: S-251
+Depends on: S-251, S-361
 
 ### S-256 Umzug auf den Heimserver
 Dabei klären, wie Daten-Addon und SavedVariables zwischen Server, PC und Steam Deck wandern.
