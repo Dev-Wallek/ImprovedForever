@@ -11,11 +11,11 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 ## Bei mir, als Nächstes
 
 - Nur der letzte niedrigste Preis (`lowest-price.md`) gebaut; im Spiel prüfen: Tests 298, 172, 160, 187, 224, 228, 229, 270, 281.
-- Bug (23.12. gemeldet, hoch): R2 blieb nach dem Köder gehalten. Behoben für LT/RT, LB/RB und die Aktionsknöpfe (A/B/X/Y, Steuerkreuz) an einer Stelle (`ImprovedForever/Release.lua`); im Kampf wirkt es nur für LT/RT, der Rest wird nach dem Kampf gelöst. Rest: auf der Leiste des Spiels kann der gelöste Knopf leicht versetzt stehen, bis das Spiel ihn beim nächsten Druck oder Leistenwechsel neu setzt (es selbst anzustoßen riskiert Taint). Im Spiel prüfen: Tests 206 und 300 (Taint-Log), danach die drei offenen Einträge in `docs/taint.md` abschließen.
+- Gehaltene Knöpfe (`ImprovedForever/Release.lua`): im Spiel bestätigt (23.12.), nichts hängt mehr. Offen nur das Taint-Log (Test 300), danach die drei Einträge in `docs/taint.md` abschließen.
 - Anzeige beim Anbiss (Angeln): nie gebaut. Forever meldet beim Anbiss kein Event; offen ist, ob sich das Soft-Ziel ändert (Sonde, Test 301; der erste Lauf am 23.12. zeichnete nichts auf, weil die Sonde nur Rang 1 kannte; sie zeichnet jetzt jeden Wurf auf und bestätigt ihn im Chat). Wenn ja: Varianten als ASCII, dann Anzeige in der Angelszene.
 - Bug (21.12. gemeldet, hoch): im Immersion-Modus liest Spoken die Quest erst nach dem Dialog statt währenddessen; Verdacht: Spoken_Quests' 10-Hz-Watcher greift nicht mehr, die Seite wird erst beim Annehmen aus ihrem Schnappschuss gelesen. Nur bei Quests, Gespräche werden während des Dialogs gelesen (Nutzer, 21.12.): Gespräche liest Spoken direkt aus dem Ereignis, Quests über den Watcher. Nach Test 297 Ursache beheben.
 - Auktionshaus: S-332 Tests im Spiel für S-306 eintragen; S-307 wartet auf `collector.md` S-254 (`auction-rebuild.md`).
-- Flugkarte: S-315 „?“ an der echten Stelle, kann gebaut werden (`flight.md`).
+- Flugkarte: S-315 gebaut (`flight.md`); im Spiel prüfen: Test 302.
 - Schaden erhalten und Heilung: Befund der Sonde S-316 (Test 295), dann Varianten S-317 mit Gruppierung je Gegner, Spielzeit und Stufe (`damage-taken-healing.md`).
 
 ## Bei mir, nach deinen Tests

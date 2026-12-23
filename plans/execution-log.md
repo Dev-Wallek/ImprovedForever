@@ -174,3 +174,4 @@
 | ImprovedForever/plans/collector.md | S-359 | Vorsichtiger Verkaufspreis und neues Flip-Rating | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-360 | Item-Karte und Prozente | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-361 | Einkaufsliste | ✅ | 2026-12-23 |
+| ImprovedForever/plans/flight.md | S-315 | „?“ an der echten Stelle | ✅ | 2026-12-23 |
