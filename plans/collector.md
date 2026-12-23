@@ -134,9 +134,9 @@ Depends on: S-346
 
 ### S-348 Preisstufen
 Die Item-Seite zeigt für das gewählte Haus, wie viele Stück im neuesten Stand zu welchem Preis angeboten sind, dazu die Kosten, alles bis zu dieser Stufe aufzukaufen. Zeigt, was ein Aufkauf kostet und zu welchem Preis man einsteigt. Angebote ohne Sofortkauf zählen nicht.
-- [ ] Die günstigsten 10 Stufen mit Preis, Stück und Summe bis hierher; der Rest steht als eine Zeile „darüber“
-- [ ] Die Zeile „Alles aufkaufen“ nennt Stück und Kosten des ganzen Angebots mit Sofortkauf
-- [ ] Check: Test mit gleichen Preisen, Angeboten ohne Sofortkauf und mehr als 10 Stufen; Stückzahl aller Stufen gleich dem Angebot mit Sofortkauf
+- [x] Die günstigsten 10 Stufen mit Preis, Stück und Summe bis hierher; der Rest steht als eine Zeile „darüber“
+- [x] Die Zeile „Alles aufkaufen“ nennt Stück und Kosten des ganzen Angebots mit Sofortkauf
+- [x] Check: Test mit gleichen Preisen, Angeboten ohne Sofortkauf und mehr als 10 Stufen; Stückzahl aller Stufen gleich dem Angebot mit Sofortkauf
 - [ ] Check: bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
 Decided: (23.12., Nutzer) Ein waagerechter Balken je Stufe, Länge nach Stück, dahinter Stück und Summe bis hierher; darunter eine Zeile mit Stück und Kosten für das ganze Angebot mit Sofortkauf.

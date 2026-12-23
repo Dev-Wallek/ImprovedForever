@@ -164,3 +164,4 @@
 | ImprovedForever/plans/collector.md | S-345 | Übersicht, Item-Seite und Suche | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-346 | Verkaufsquote | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-347 | Reichweite | ✅ | 2026-12-23 |
+| ImprovedForever/plans/collector.md | S-348 | Preisstufen | ✅ | 2026-12-23 |
