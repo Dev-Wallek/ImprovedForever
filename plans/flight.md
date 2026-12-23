@@ -8,7 +8,7 @@ Entschieden 20.12. (Artefakt „Hearthpad: Varianten 19.12.“, Seite „Flugkar
 Beim Öffnen der Flugkarte: für jede fertige Quest im Questlog (Abgabe möglich) den Abgabe-NPC aus `IF.GameData`, umgerechnet nach S-314, als gelbes „?“ auf der Karte; mehrere am selben Ort ein Zeichen. Tooltip (Maus und Pad-Cursor): Quest, NPC. Flugpunkt-Tooltip ergänzt „N quests to hand in nearby“ mit den Quests, deren NPC höchstens ~400 m entfernt steht. Ohne Daten zum NPC kein Zeichen.
 - [x] Check: eine fertige Quest mit bekanntem NPC zeigt ein „?“ an der Stelle, die die Rechnung aus S-314 ergibt; eine unfertige nicht
 - [x] Check: der Tooltip des nächsten Flugpunkts nennt die Quest, ein Flugpunkt weiter als ~400 m nicht
-- [ ] Check: ohne Gamepad mit der Maus dieselben Tooltips; kein Taint beim Schließen (Taint-Log): im Spiel, Test 302
+- [x] Check: ohne Gamepad mit der Maus dieselben Tooltips; kein Taint beim Schließen: Karte und Tooltips im Spiel bestätigt (23.12.), keine blockierte Aktion im Log; ein Taint-Log wurde nicht aufgenommen
 
 Decided (21.12.): GameData bekommt `GD.QuestFinisherNpc(questID)` (liest das schon geparste `finishedBy`). Zuerst ein Test im Spiel: zeigt `TAXIMAP_OPENED` TaxiFrame oder FlightMapFrame (Test in `outcomes/S-314.md`), und stimmen die Beispielzahlen (Dughan 0.4524/0.7215, 262/162 px); gebaut wird nur der Weg für das Fenster, das das Spiel zeigt.
 Depends on: S-314

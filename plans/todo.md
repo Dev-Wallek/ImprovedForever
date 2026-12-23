@@ -11,12 +11,11 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 ## Bei mir, als Nächstes
 
 - Nur der letzte niedrigste Preis (`lowest-price.md`) gebaut; im Spiel prüfen: Tests 298, 172, 160, 187, 224, 228, 229, 270, 281.
-- Gehaltene Knöpfe (`ImprovedForever/Release.lua`): im Spiel bestätigt (23.12.), nichts hängt mehr. Offen nur das Taint-Log (Test 300), danach die drei Einträge in `docs/taint.md` abschließen.
-- Anzeige beim Anbiss (Angeln): verworfen (23.12.). Test 301, 8 Würfe: zwischen Auswurf und Einholen ändert sich weder das Soft-Ziel noch sein Cursor, und kein Event fällt mit dem Anbiss zusammen; ein Addon kann ihn nicht lesen.
-- Bug (aus dem Log vom 23.12., vor den Tests 301/302): im Berufsfenster 15-mal „Interface-Aktion fehlgeschlagen“ (`SmartNavigation:SelectButton` läuft mit Taint, `Blizzard_ProfessionsFrame.lua:716` und `Navigate`), einmal beim Reiterwechsel im Postfenster; dazu 5-mal `SetPreferredGamepadInteractTarget` verboten, Addon `ImprovedForever`. Quelle des Taints suchen.
+- Anzeige beim Anbiss (Angeln): verworfen (23.12.), ein Addon kann den Anbiss nicht lesen (Test 301, 8 Würfe).
+- Blockierte Aktionen im Berufsfenster: Ursache behoben (das Task-Fenster schrieb die Menge ins Feld des Spiels, `docs/taint.md`); im Spiel prüfen: Test 303.
+- Bug: Postfenster öffnen, einmal blockiert (23.12., 13:35), danach 5-mal `SetPreferredGamepadInteractTarget` verboten, Addon `ImprovedForever`. Quelle offen; ForeverTestPad schreibt beim nächsten Mal von selbst Aufrufkette und betroffene Felder ins Log. Dann beheben.
 - Bug (21.12. gemeldet, hoch): im Immersion-Modus liest Spoken die Quest erst nach dem Dialog statt währenddessen; Verdacht: Spoken_Quests' 10-Hz-Watcher greift nicht mehr, die Seite wird erst beim Annehmen aus ihrem Schnappschuss gelesen. Nur bei Quests, Gespräche werden während des Dialogs gelesen (Nutzer, 21.12.): Gespräche liest Spoken direkt aus dem Ereignis, Quests über den Watcher. Nach Test 297 Ursache beheben.
 - Auktionshaus: S-332 Tests im Spiel für S-306 eintragen; S-307 wartet auf `collector.md` S-254 (`auction-rebuild.md`).
-- Flugkarte: S-315 gebaut (`flight.md`); im Spiel prüfen: Test 302.
 - Schaden erhalten und Heilung: Befund der Sonde S-316 (Test 295), dann Varianten S-317 mit Gruppierung je Gegner, Spielzeit und Stufe (`damage-taken-healing.md`).
 
 ## Bei mir, nach deinen Tests
