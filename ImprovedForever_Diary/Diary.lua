@@ -92,7 +92,7 @@ local function ZoneChanged()
 end
 
 local LOOT_SELF = IF.ChatPatterns(true, _G.LOOT_ITEM_SELF)
-local LOOT_PUSHED = IF.ChatPatterns(true, _G.LOOT_ITEM_PUSHED_SELF)
+local LOOT_PUSHED = IF.ChatPatterns(true, _G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_PUSHED_SELF_MULTIPLE)
 
 local function Looted(msg)
     -- (found or given to the player; not what others loot nor what was made; from a letter, the mail's)

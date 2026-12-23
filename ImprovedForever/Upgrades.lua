@@ -189,7 +189,7 @@ local function IsRed(color)
 end
 
 -- "Requires Level %d": the one red line that only means "later"
-local MIN_LEVEL = ITEM_MIN_LEVEL and ("^" .. ITEM_MIN_LEVEL:gsub("%%d", "%%d+") .. "$")
+local MIN_LEVEL = IF.ChatPattern(ITEM_MIN_LEVEL)
 
 -- Wearable: the game writes in red what the character can't use (its
 -- tooltip: of a bag slot, else of the link); later: its level apart

@@ -52,8 +52,9 @@ function IF.BagSlot(f)
     return bag, f:GetID()
 end
 
--- A game message's format string made a pattern, so it reads in any language
--- ("%s dies, you gain %d experience.").
+-- A game text's format string (a chat message, a tooltip line) made a pattern,
+-- so it reads in any language ("%s dies, you gain %d experience."); its values
+-- come in the text's order. Only %s and %d, no %.3g and no plural (|4day:days;).
 -- open: the start only (a message that may go on: rested bonus...)
 function IF.ChatPattern(fmt, open)
     if type(fmt) ~= "string" then return nil end

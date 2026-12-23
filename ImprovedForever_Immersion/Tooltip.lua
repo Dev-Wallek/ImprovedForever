@@ -59,16 +59,15 @@ local function LevelInfo(unit)
 end
 
 -- (the lines without the level the badge says: "Level 5" goes, "Level 5 Beast" is "Beast")
-local function WithoutLevel(lines)
-    local word = _G.LEVEL
-    if type(word) ~= "string" then return lines end
+function TT.WithoutLevel(lines)
+    -- (the word before the level: "Level %s", German "Stufe %s", not LEVEL's "St.")
+    local word = type(TOOLTIP_UNIT_LEVEL) == "string" and TOOLTIP_UNIT_LEVEL:match("^[^%%]+")
+    if not word then return lines end
+    -- (a German player's goes on after a dash: "Stufe 5 - Mensch, Krieger")
+    local level = "^" .. word:gsub("%p", "%%%0") .. "[%d%?]+%s*%-?%s*"
     local out = {}
     for _, l in ipairs(lines) do
-        local text = l.lt
-        if text and text:find("^" .. word .. "%s+[%d%?]") then
-            text = text:gsub("^" .. word .. "%s+[%d%?]+%s*", "")
-            text = text:gsub("^%?%?%s*", "")
-        end
+        local text = l.lt and l.lt:gsub(level, "")
         if text ~= "" or l.rt then
             local copy = {}
             for k, v in pairs(l) do copy[k] = v end
@@ -159,7 +158,7 @@ IN.Script(ticker, "OnUpdate", "Tooltip ticker", function(_, elapsed)
     local content
     if lines then
         local level = LevelInfo(UnitToken())
-        if level then lines = WithoutLevel(lines) end
+        if level then lines = TT.WithoutLevel(lines) end
         content = { key = lines[1].lt or "", sig = Signature(lines) .. "#" .. (level and level.text or ""), lines = lines, portrait = Portrait, level = level }
     end
     card:Dock(IN.QuestPeek and IN.QuestPeek.cards or {})

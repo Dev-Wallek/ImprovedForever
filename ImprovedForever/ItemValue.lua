@@ -283,7 +283,7 @@ end
 -- The tooltip: a red line (a class, an armor or weapon type the character
 -- can't use; its level apart: that only means "later"), "Already known"
 ---------------------------------------------------------------------------
-local MIN_LEVEL = ITEM_MIN_LEVEL and ("^" .. ITEM_MIN_LEVEL:gsub("%%d", "%%d+") .. "$")
+local MIN_LEVEL = IF.ChatPattern(ITEM_MIN_LEVEL)
 
 local function IsRed(c)
     return c and c.r and c.r > 0.9 and c.g < 0.2 and c.b < 0.2 or false

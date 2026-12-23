@@ -213,6 +213,8 @@ LOOT_ITEM_SELF, LOOT_ITEM_PUSHED_SELF, LOOT_ITEM_CREATED_SELF = "You receive loo
 function GetRealmName() return "Realm" end
 -- (numbered as the German client's "%1$d Platz %2$s")
 CONTAINER_SLOTS = "%1$d Slot %2$s"
+-- (German: read into patterns as the modules load)
+ERR_QUEST_OBJECTIVE_COMPLETE_S, LOOT_ITEM_PUSHED_SELF_MULTIPLE = "%s (Abgeschlossen)", "Ihr erhaltet den Gegenstand: %sx%d."
 function UnitName() return "Player", "Realm" end
 function UnitLevel() return 60 end
 function UnitClass() return "Mage", "MAGE", 8 end
@@ -984,6 +986,66 @@ local CHECKS = {
         end
         p:close()
         assert(#found == 0, "a face button named in a text, not {A}..{Y}:\n" .. table.concat(found, "\n"))
+    end },
+    -- (another language numbers, turns round or brackets the values of a game text)
+    { name = "game texts: IF.ChatPattern reads any language", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        for _, row in ipairs({
+            { "%d Slot %s", "16 Slot Bag", "16", "Bag" },
+            { "%1$d Platz %2$s", "16 Platz Behälter", "16", "Behälter" },
+            { "%2$s de %1$d casillas", "Bolsa de 16 casillas", "Bolsa", "16" },
+            { "Requires Level %d", "Requires Level 20", "20" },
+            { "Benötigt Stufe %d", "Benötigt Stufe 20", "20" },
+            { "%s (Complete)", "Wolves (Complete)", "Wolves" },
+            { "%s (Abgeschlossen)", "Wölfe (Abgeschlossen)", "Wölfe" },
+        }) do
+            local a, b = row[2]:match(IF.ChatPattern(row[1]))
+            assert(a == row[3] and b == row[4], row[1] .. ": " .. tostring(a) .. ", " .. tostring(b))
+        end
+    end },
+    { name = "game texts: patterns only from IF.ChatPattern", fn = function()
+        local found = {}
+        local p = io.popen("cd " .. ROOT .. " && grep -rnE '[A-Z][A-Z0-9]*_[A-Z0-9_]+:gsub\\(' --include='*.lua' ImprovedForever*")
+        for line in p:lines() do
+            if line:gsub("%-%-.*$", ""):find("[A-Z][A-Z0-9]*_[A-Z0-9_]+:gsub%(") then found[#found + 1] = line end
+        end
+        p:close()
+        assert(#found == 0, "a game text made a pattern by hand, not by IF.ChatPattern:\n" .. table.concat(found, "\n"))
+    end },
+    { name = "game texts: a finished German objective", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local QP = IF and IF.Interface and IF.Interface.QuestProgress
+        if not QP then return end
+        local label, _, _, done = Up(QP.Apply, "Parse", 2)("Wölfe (Abgeschlossen)")
+        assert(label == "Wölfe" and done, "its name and that it is done: " .. tostring(label))
+    end },
+    { name = "game texts: the level cut from a German tooltip", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local TT = IF and IF.Interface and IF.Interface.Tooltip
+        if not TT then return end
+        local was = { rawget(_G, "TOOLTIP_UNIT_LEVEL"), rawget(_G, "LEVEL") }
+        local ok, e = pcall(function()
+            for _, row in ipairs({
+                { "Level %s", "Level", "Level 5 Beast", "Beast" },
+                { "Level %s", "Level", "Level ?? Beast", "Beast" },
+                { "Stufe %s", "St.", "Stufe 5 Wildtier", "Wildtier" },
+                { "Stufe %s", "St.", "Stufe 5 - Mensch, Krieger", "Mensch, Krieger" },
+                { "Stufe %s", "St.", "Stufe 5", nil },
+            }) do
+                _G.TOOLTIP_UNIT_LEVEL, _G.LEVEL = row[1], row[2]
+                local out = TT.WithoutLevel({ { lt = "Name" }, { lt = row[3] } })
+                assert(out[1].lt == "Name" and (out[2] and out[2].lt) == row[4], row[3] .. ": " .. tostring(out[2] and out[2].lt))
+            end
+        end)
+        rawset(_G, "TOOLTIP_UNIT_LEVEL", was[1])
+        rawset(_G, "LEVEL", was[2])
+        if not ok then error(e, 0) end
+    end },
+    { name = "game texts: a received stack in German", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Diary) then return end
+        local pushed = Up(Up(IF.Diary.Handle, "HANDLERS", 0).CHAT_MSG_LOOT, "LOOT_PUSHED", 0)
+        assert(IF.ChatMatch("Ihr erhaltet den Gegenstand: [Item]x5.", pushed), "not read as received")
     end },
     -- (a CVar changed: the pad's bindings set again only for the ones they read)
     { name = "bindings on CVAR_UPDATE", fn = function()

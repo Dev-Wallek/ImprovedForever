@@ -190,15 +190,14 @@ for _, name in ipairs({ "LE_GAME_ERR_QUEST_ADD_KILL_SII", "LE_GAME_ERR_QUEST_ADD
     if type(v) == "number" then PROGRESS[v] = true end
 end
 
-local COMPLETE_S = ERR_QUEST_OBJECTIVE_COMPLETE_S and ERR_QUEST_OBJECTIVE_COMPLETE_S:gsub("%%s", "(.+)")
-    :gsub("%(Complete%)", "%%(Complete%%)")
+local COMPLETE_S = IF.ChatPattern(ERR_QUEST_OBJECTIVE_COMPLETE_S)
 
 local function Parse(text, id)
     if type(text) ~= "string" or Secret(text) or Secret(id) then return nil end
     local label, have, need = text:match("^(.-):%s*(%d+)%s*/%s*(%d+)$")
     if label then return label, tonumber(have), tonumber(need) end
     if COMPLETE_S then
-        local done = text:match("^" .. COMPLETE_S .. "$")
+        local done = text:match(COMPLETE_S)
         if done then return done, nil, nil, true end
     end
     if PROGRESS[id] or text == ERR_QUEST_UNKNOWN_COMPLETE then return text, nil, nil, true end
