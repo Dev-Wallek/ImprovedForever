@@ -12,4 +12,5 @@ Beim Öffnen der Flugkarte: für jede fertige Quest im Questlog (Abgabe möglich
 
 Decided (21.12.): GameData bekommt `GD.QuestFinisherNpc(questID)` (liest das schon geparste `finishedBy`). Zuerst ein Test im Spiel: zeigt `TAXIMAP_OPENED` TaxiFrame oder FlightMapFrame (Test in `outcomes/S-314.md`), und stimmen die Beispielzahlen (Dughan 0.4524/0.7215, 262/162 px); gebaut wird nur der Weg für das Fenster, das das Spiel zeigt.
 Depends on: S-314
-Question: wartet auf den Test im Spiel (Sonde im Testpad, Test aus `outcomes/S-314.md`): welches Fenster, ob `a=1, b=0` gilt, ob die Zahlen für Dughan stimmen.
+Befund (23.12., Test 296 in Kalimdor): das Spiel zeigt `TaxiFrame` (`system=1`), `InsetBg` 580 × 580, `GetTaxiMapID()` 1464 für Kalimdor; alle 22 Knoten liegen in beiden Listen gleich, also `a=1, b=0`; das Rechteck 1429 auf 1415 stimmt auf vier Stellen.
+Question: rechnet `GetMapPosFromWorldPos` auf die Flugkarten-uiMap 1464 um? Dughan liegt auf dem anderen Kontinent und gab deshalb nichts; Test 296 noch einmal mit der erweiterten Sonde (Knoten in Weltkoordinaten, Thrall).
