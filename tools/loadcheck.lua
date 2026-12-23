@@ -211,7 +211,8 @@ function SetCVar() end
 function GetLocale() return "enUS" end
 LOOT_ITEM_SELF, LOOT_ITEM_PUSHED_SELF, LOOT_ITEM_CREATED_SELF = "You receive loot: %s.", "You receive item: %s.", "You create: %s."
 function GetRealmName() return "Realm" end
-CONTAINER_SLOTS = "%d Slot %s"
+-- (numbered as the German client's "%1$d Platz %2$s")
+CONTAINER_SLOTS = "%1$d Slot %2$s"
 function UnitName() return "Player", "Realm" end
 function UnitLevel() return 60 end
 function UnitClass() return "Mage", "MAGE", 8 end

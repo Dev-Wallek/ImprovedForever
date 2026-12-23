@@ -368,15 +368,17 @@ local cache = {}               -- "bag:slot" -> { key, entry }
 
 -- The slots of a bag in a bag slot, from its tooltip's "N Slot Bag" line
 -- (the client's own text); nil when it can't be read
-local SLOTS_LINE = CONTAINER_SLOTS and ("^" .. CONTAINER_SLOTS:gsub("%%d", "(%%d+)"):gsub("%%s", ".+") .. "$")
+local SLOTS_LINE = IF.ChatPattern(CONTAINER_SLOTS)
 local function BagSize(bag, slot)
     local tips = C_TooltipInfo
     if not (SLOTS_LINE and tips and tips.GetBagItem) then return nil end
     local ok, data = pcall(tips.GetBagItem, bag, slot)
     if not ok or type(data) ~= "table" then return nil end
     for _, line in ipairs(data.lines or {}) do
-        local size = line.leftText and line.leftText:match(SLOTS_LINE)
-        if size then return tonumber(size) end
+        -- (some languages name the bag before its slots)
+        local a, b
+        if line.leftText then a, b = line.leftText:match(SLOTS_LINE) end
+        if a then return tonumber(a) or tonumber(b) end
     end
 end
 
