@@ -104,7 +104,7 @@ Depends on: S-244, S-249
 
 ### S-346 Verkaufsquote
 Zeigt je Item und Haus, wie viel vom neu Eingestellten verkauft wurde: (sicher + wahrscheinlich) geteilt durch neu eingestellt, über dieselben Stunden wie die Übersicht. Sagt, ob sich Einstellen lohnt. Wer abbricht und neu einstellt, drückt die Quote; sie heißt deshalb „geschätzt“.
-- [ ] Die Item-Seite zeigt die Quote des gewählten Hauses
+- [x] Die Item-Seite zeigt die Quote des gewählten Hauses
 - [x] Ohne neu Eingestelltes steht ein Strich; mehr als 100 % (Verkauf aus altem Bestand) steht als „über 100 %“
 - [x] Check: Test je Fall; bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
@@ -137,7 +137,7 @@ Die Item-Seite zeigt für das gewählte Haus, wie viele Stück im neuesten Stand
 - [x] Die günstigsten 10 Stufen mit Preis, Stück und Summe bis hierher; der Rest steht als eine Zeile „darüber“
 - [x] Die Zeile „Alles aufkaufen“ nennt Stück und Kosten des ganzen Angebots mit Sofortkauf
 - [x] Check: Test mit gleichen Preisen, Angeboten ohne Sofortkauf und mehr als 10 Stufen; Stückzahl aller Stufen gleich dem Angebot mit Sofortkauf
-- [ ] Check: bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
+- [x] Check: bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
 Decided: (23.12., Nutzer) Ein waagerechter Balken je Stufe, Länge nach Stück, dahinter Stück und Summe bis hierher; darunter eine Zeile mit Stück und Kosten für das ganze Angebot mit Sofortkauf.
 Decided: Der Abschnitt „Preisstufen“ steht auf der Item-Seite unter der Textzeile mit Quote und Reichweite und vor den Graphen; ohne Angebot mit Sofortkauf fehlt er.
