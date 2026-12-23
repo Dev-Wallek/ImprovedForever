@@ -109,6 +109,11 @@ Zeigt je Item und Haus, wie viel vom neu Eingestellten verkauft wurde: (sicher +
 - [ ] Check: Test je Fall; bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
 Decided: (23.12., Nutzer) Eine Textzeile unter den Preisen der Item-Seite, zusammen mit S-347: „22 % verkauft · Angebot reicht 25 Std.“. Die Übersicht bleibt unverändert.
+Decided: Die Textzeile steht auf der Item-Seite direkt unter der Preisleiste (nav.prices) und beginnt mit „Geschätzt 22 % verkauft“, die Prozentzahl auf ganze Prozent gerundet.
+Decided: Die Quote ist (Sure + Probable) geteilt durch Listed, summiert über die Stände der letzten 24 Stunden vor dem neuesten Stand (dieselbe Konstante period wie die Übersicht), nur für das gewählte Haus.
+Decided: Ohne neu Eingestelltes steht „– verkauft“ ohne das Wort „Geschätzt“; bei mehr als 100 % steht „Geschätzt über 100 % verkauft“.
+Decided: Die Schrift der Zeile ist mindestens 14 px groß, und die Zeile bricht auf schmalen Bildschirmen um, statt abgeschnitten zu werden.
+Decided: Die Übersicht und die Suche bleiben unverändert.
 
 Depends on: S-345
 
@@ -119,6 +124,11 @@ Zeigt, wie lange das Angebot beim jetzigen Absatz reicht: Angebot geteilt durch 
 - [ ] Check: Test je Fall, auch mit einer Lücke in den Ständen
 
 Decided: (23.12., Nutzer) In derselben Textzeile wie S-346, nur auf der Item-Seite.
+Decided: Die Reichweite steht in derselben Zeile hinter der Quote, getrennt durch „ · “: „Angebot reicht 25 Std.“, ab 48 Stunden in ganzen Tagen: „Angebot reicht 3 Tage“, unter einer Stunde „Angebot reicht unter 1 Std.“.
+Decided: Angebot sind alle Stück des Items im neuesten Stand des gewählten Hauses; Absatz sind Sure + Probable der letzten 24 Stunden vor dem neuesten Stand.
+Decided: Der Absatz pro Tag wird mit der Zeit zwischen dem ältesten und dem neuesten Stand hochgerechnet, höchstens 24 Stunden; eine Lücke zwischen zwei Ständen zählt als Zeit mit.
+Decided: Ohne Verkauf oder ohne Angebot steht „Angebot reicht –“.
+Decided: Liegen weniger als 24 Stunden Daten vor, endet die Zeile mit „ · aus 19 Std. Daten“ (auf ganze Stunden gerundet); ab 24 Stunden fehlt dieser Teil.
 
 Depends on: S-346
 
@@ -130,6 +140,15 @@ Die Item-Seite zeigt für das gewählte Haus, wie viele Stück im neuesten Stand
 - [ ] Check: bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
 Decided: (23.12., Nutzer) Ein waagerechter Balken je Stufe, Länge nach Stück, dahinter Stück und Summe bis hierher; darunter eine Zeile mit Stück und Kosten für das ganze Angebot mit Sofortkauf.
+Decided: Der Abschnitt „Preisstufen“ steht auf der Item-Seite unter der Textzeile mit Quote und Reichweite und vor den Graphen; ohne Angebot mit Sofortkauf fehlt er.
+Decided: Eine Stufe ist ein Stückpreis, aufs Kupfer genau; alle Varianten (Bonuses) eines Items stehen in einer gemeinsamen Liste.
+Decided: Die Daten kommen aus den laufenden Auktionen des neuesten Stands im Paket market (Book.live), nicht aus einem neuen Speicher.
+Decided: Je Stufe stehen Preis, Balken, Stück und Summe bis hierher; der längste Balken ist die Stufe mit den meisten Stück unter den gezeigten 10, die anderen sind im Verhältnis dazu.
+Decided: Bei mehr als 10 Stufen zeigt eine Zeile „darüber“ nur die Stück des Rests, ohne Balken und ohne Summe; bei höchstens 10 Stufen fehlt sie.
+Decided: Die letzte Zeile „Alles aufkaufen“ zeigt Stück und Kosten des ganzen Angebots mit Sofortkauf.
+Decided: Stückpreise stehen mit money (Gold, Silber, Kupfer), Summen und Kosten mit gold (ab 1 Gold ganzes Gold), also mit den farbigen Münzen.
+Decided: Die Balken entstehen auf dem Server mit HTML und CSS, ohne neues JavaScript.
+Decided: Bei 320 px und 390 px Breite wird nichts abgeschnitten und nichts überlappt; jede Schrift ist mindestens 14 px groß.
 
 Depends on: S-345
 
