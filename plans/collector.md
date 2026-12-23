@@ -154,16 +154,18 @@ Depends on: S-345
 
 ### S-353 Spieldaten: Kategorien, Händlerpreise, Rezepte, deutsche Namen
 Die Webseite kennt je Item Klasse, Unterklasse, Platz, Qualität, Stufe und den Händlerpreis (nur wenn Händler es unbegrenzt führen), dazu die Rezepte aller Berufe. Fehlende deutsche Namen kommen aus den Spieltabellen.
-- [ ] `go run ./cmd/items` schreibt die Listen; Test für je ein bekanntes Item
-- [ ] Check: höchstens 1 % der gehandelten Items ohne Kategorie oder deutschen Namen
+- [x] `go run ./cmd/items` schreibt die Listen; Test für je ein bekanntes Item
+- [ ] Check: höchstens 1 % der gehandelten Items ohne Kategorie oder deutschen Namen (23.12.: 297 von 7.898, also 3,8 %; auch der neueste Stand der Spieltabellen kennt sie nicht)
+
+Question: Reicht „Item <Nummer>“ unter „Sonstiges“ für diese 297 Items?
 
 Depends on: S-345
 
 ### S-354 Häuser als Schalter
 Allianz, Horde und Blackwater sind einzeln an und aus; mindestens eines bleibt an.
-- [ ] Liste: Preis, Änderung, Gewinn und Flip-Rating je Haus in der Farbe des Hauses, der günstigste Preis markiert; Angebot und Absatz addiert
-- [ ] Item-Seite: eine Karte je Haus, Preisstufen je Haus, im Preisgraph eine Linie je Haus
-- [ ] Check: Test mit einem, zwei und drei Häusern
+- [x] Liste: Preis, Änderung, Gewinn und Flip-Rating je Haus in der Farbe des Hauses, der günstigste Preis markiert; Angebot und Absatz addiert
+- [x] Item-Seite: eine Karte je Haus, Preisstufen je Haus, im Preisgraph eine Linie je Haus
+- [x] Check: Test mit einem, zwei und drei Häusern
 
 Decided: (23.12., Nutzer) Schalter statt Umschalter, Preise aller gewählten Häuser gleichzeitig.
 
@@ -172,36 +174,39 @@ Depends on: S-345
 ### S-355 Startseite als sortierbare Liste mit Verlauf und Kategorien
 Decided: (23.12., Nutzer) Die Startseite ist direkt die große Liste. Jede Spalte sortiert auf- und absteigend, auch nach fallendem Preis. Ohne Auswahl zeigt sie alles.
 Decided: Umsatz steht nicht mehr in der Liste, weil viel Umsatz kein Gewinn ist. Dafür zeigt sie Preisänderung, Gewinn je Stück nach Gebühr und Absatz pro Tag.
-- [ ] Verlauf als kleine Linie je Item, Balken für das Flip-Rating
-- [ ] Klick auf den Spaltenkopf sortiert, erneuter Klick dreht um; am Handy ein Auswahlfeld
-- [ ] Kategorie und Unterkategorie, dazu Filter für Qualität, Stufe und Platz
-- [ ] Mehr als 100 Treffer stehen auf mehreren Seiten
-- [ ] Check: Tests für Sortierung und Filter; bei 320, 390 und 1000 px nichts abgeschnitten, Schrift mindestens 14 px
+- [x] Verlauf als kleine Linie je Item, Balken für das Flip-Rating
+- [x] Klick auf den Spaltenkopf sortiert, erneuter Klick dreht um; am Handy ein Auswahlfeld
+- [x] Kategorie und Unterkategorie, dazu Filter für Qualität, Stufe und Platz
+- [x] Mehr als 100 Treffer stehen auf mehreren Seiten
+- [x] Bild je Item, vom Browser direkt von Blizzards Server geladen
+- [x] Spalte „Verkauft von neuen“ (n / m), sortierbar nach dem Anteil
+- [x] Check: Tests für Sortierung und Filter; bei 320, 390 und 1000 px nichts abgeschnitten, Schrift mindestens 14 px
 
 Depends on: S-353, S-354
 
 ### S-356 Flip-Rating
 Decided: (23.12., Nutzer) 0 bis 100, das geometrische Mittel aus drei Teilen: Gewinn nach Gebühr gegenüber dem günstigsten Preis (voll ab 30 %), Absatz pro Tag (voll ab 20 Stück), Verkaufsquote (voll ab 30 %). Ist ein Teil null, ist es null.
 Decided: Üblicher Verkaufspreis ist der Durchschnitt aller geschätzten Verkäufe in den vorhandenen Daten. Gebühr 5 % im Fraktionshaus, 15 % in Blackwater.
-- [ ] Die Item-Seite zeigt je Haus das Rating und die drei Teile als Balken
-- [ ] Check: Test je Teil und für den Fall ohne Verkauf
+Decided: Ausrüstung mit wechselnden Boni bekommt weder Gewinn noch Rating, weil sich ihre Preise nicht vergleichen lassen. Bei gleichem Rating steht der höhere Gewinn pro Tag oben.
+- [x] Die Item-Seite zeigt je Haus das Rating und die drei Teile als Balken
+- [x] Check: Test je Teil und für den Fall ohne Verkauf
 - [ ] Vom Nutzer im Spiel zu prüfen: die Gebühren
 
 Depends on: S-354
 
 ### S-357 Neu eingestellt und verkauft in einem Graphen
 Decided: (23.12., Nutzer) Ein Graph mit drei Stufen statt zwei Graphen. Eingestellt steht über der Nulllinie, verkauft (sicher, wahrscheinlich) darunter, im selben Maßstab: das Verhältnis ist direkt ablesbar.
-- [ ] Bei mehreren Häusern stehen die Summen darin
-- [ ] Check: bei 320 und 390 px nichts abgeschnitten
+- [x] Bei mehreren Häusern stehen die Summen darin
+- [x] Check: bei 320 und 390 px nichts abgeschnitten
 
 Depends on: S-354
 
 ### S-358 Herstellen
 Decided: (23.12., Nutzer) Eigene Seite je Beruf mit Verlauf, sortierbar, zuerst nach Gewinn.
 Decided: Material kostet den günstigsten Preis im selben Haus oder beim Händler. Als Verkaufspreis zählt der niedrigere aus üblichem und jetzigem Preis. Gezeigt werden nur Produkte, die schon verkauft wurden und deren Material zu haben ist.
-- [ ] Balken je Haus: Material, Gebühr und Gewinn; bei Verlust als solcher erkennbar
-- [ ] Das Material steht mit Menge dabei
-- [ ] Check: Test für Kosten, Händlerpreis, fehlendes Material und mehrere Stück je Rezept
+- [x] Balken je Haus: Material, Gebühr und Gewinn; bei Verlust als solcher erkennbar
+- [x] Das Material steht mit Menge dabei
+- [x] Check: Test für Kosten, Händlerpreis, fehlendes Material und mehrere Stück je Rezept
 
 Depends on: S-353, S-356
 
