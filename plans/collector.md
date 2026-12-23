@@ -235,6 +235,16 @@ Decided: Nur stapelbare Ware ohne Einwand. Unter 3 Tagen Daten nur beobachten, b
 
 Depends on: S-359
 
+### S-362 Warnung bei wenig Verkäufen
+Decided: (23.12., Nutzer) Markt, Herstellen, Item-Karte und Einkauf warnen, wenn sich zuletzt wenig, sehr wenig oder nichts verkauft hat. In den Listen steht die Zahl am Gewinn, auf Karte und Einkauf ein ganzer Satz.
+Decided: „Zuletzt“ sind 24 Stunden: ein voller Tagesablauf und die längste Laufzeit einer Auktion. Gezählt werden verkaufte Auktionen, nicht Stücke. Stufen: 0 nichts, 1 bis 2 sehr wenig, 3 bis 9 wenig.
+Decided: Nichts und sehr wenig halbieren das Rating, sperren den Einkauf und stehen beim Sortieren nach Gewinn hinten; wenig warnt nur. Ab 7 Tagen Daten warnt auch ein Absatz unter einem Viertel des Üblichen.
+Decided: Ersetzt aus S-359 den Einwand „zu wenige Verkäufe“; „Kaum Verkäufe zu diesem Preis“ (unter 3 am Tag) deckt Ware ab, die sich nur billiger verkauft. Ersetzt aus S-358 die Regel, nie Verkauftes nicht zu zeigen: es steht mit Warnung hinten.
+Decided: Grundlage ist ein Tag Daten: nach 0, 1, 2 und 10 oder mehr Verkäufen in 12 Stunden kam in den nächsten 12 bei 37, 60, 73 und über 90 % der Items ein weiterer. S-255 prüft die Grenzen.
+- [x] Check: Test je Stufe, für den Einbruch gegenüber der Vorwoche, für Rating und Einkauf und für die Reihenfolge; bei 320, 390, 780, 1280 und 1600 px nichts abgeschnitten
+
+Depends on: S-359, S-361
+
 ### S-250 Merkliste, Anbindung an die Datenbank
 Die Seiten lesen aus der Datenbank von S-246 statt aus den Rohständen; dazu kommt eine Merkliste.
 

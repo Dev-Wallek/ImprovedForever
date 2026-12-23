@@ -175,3 +175,4 @@
 | ImprovedForever/plans/collector.md | S-360 | Item-Karte und Prozente | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-361 | Einkaufsliste | ✅ | 2026-12-23 |
 | ImprovedForever/plans/flight.md | S-315 | „?“ an der echten Stelle | ✅ | 2026-12-23 |
+| ImprovedForever/plans/collector.md | S-362 | Warnung bei wenig Verkäufen | ✅ | 2026-12-23 |
