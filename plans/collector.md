@@ -105,8 +105,8 @@ Depends on: S-244, S-249
 ### S-346 Verkaufsquote
 Zeigt je Item und Haus, wie viel vom neu Eingestellten verkauft wurde: (sicher + wahrscheinlich) geteilt durch neu eingestellt, über dieselben Stunden wie die Übersicht. Sagt, ob sich Einstellen lohnt. Wer abbricht und neu einstellt, drückt die Quote; sie heißt deshalb „geschätzt“.
 - [ ] Die Item-Seite zeigt die Quote des gewählten Hauses
-- [ ] Ohne neu Eingestelltes steht ein Strich; mehr als 100 % (Verkauf aus altem Bestand) steht als „über 100 %“
-- [ ] Check: Test je Fall; bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
+- [x] Ohne neu Eingestelltes steht ein Strich; mehr als 100 % (Verkauf aus altem Bestand) steht als „über 100 %“
+- [x] Check: Test je Fall; bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
 Decided: (23.12., Nutzer) Eine Textzeile unter den Preisen der Item-Seite, zusammen mit S-347: „22 % verkauft · Angebot reicht 25 Std.“. Die Übersicht bleibt unverändert.
 Decided: Die Textzeile steht auf der Item-Seite direkt unter der Preisleiste (nav.prices) und beginnt mit „Geschätzt 22 % verkauft“, die Prozentzahl auf ganze Prozent gerundet.
