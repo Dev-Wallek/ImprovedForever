@@ -23,6 +23,7 @@ Auktionshaus: Tempo (`auction-rebuild.md`)
 Sammler: klären und sammeln (`collector.md`), läuft parallel in eigenem Repo
 
 - S-345 to S-348
+- S-353 to S-358
 - S-244 to S-247
 
 Webseite und Daten-Addon (`collector.md`)
