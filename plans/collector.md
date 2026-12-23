@@ -104,31 +104,32 @@ Depends on: S-244, S-249
 
 ### S-346 Verkaufsquote
 Zeigt je Item und Haus, wie viel vom neu Eingestellten verkauft wurde: (sicher + wahrscheinlich) geteilt durch neu eingestellt, über dieselben Stunden wie die Übersicht. Sagt, ob sich Einstellen lohnt. Wer abbricht und neu einstellt, drückt die Quote; sie heißt deshalb „geschätzt“.
-- [ ] Übersicht und Item-Seite zeigen die Quote des gewählten Hauses
+- [ ] Die Item-Seite zeigt die Quote des gewählten Hauses
 - [ ] Ohne neu Eingestelltes steht ein Strich; mehr als 100 % (Verkauf aus altem Bestand) steht als „über 100 %“
 - [ ] Check: Test je Fall; bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
-Question: Welche Form auf der Item-Seite und in der Übersicht (Entwürfe vom 23.12.)?
+Decided: (23.12., Nutzer) Eine Textzeile unter den Preisen der Item-Seite, zusammen mit S-347: „22 % verkauft · Angebot reicht 25 Std.“. Die Übersicht bleibt unverändert.
 
 Depends on: S-345
 
 ### S-347 Reichweite
 Zeigt, wie lange das Angebot beim jetzigen Absatz reicht: Angebot geteilt durch verkaufte Stück pro Tag. Der Absatz pro Tag wird aus den vorhandenen Stunden hochgerechnet; Grundlage für „knapp“ und „Überangebot“ in S-251.
-- [ ] Übersicht und Item-Seite zeigen sie, unter 2 Tagen in Stunden, sonst in Tagen
+- [ ] Die Item-Seite zeigt sie, unter 2 Tagen in Stunden, sonst in Tagen
 - [ ] Ohne Verkauf steht ein Strich; bei weniger als 24 Stunden Daten steht dabei, aus wie vielen Stunden sie stammt
 - [ ] Check: Test je Fall, auch mit einer Lücke in den Ständen
 
-Question: Dieselbe Wahl wie bei S-346.
+Decided: (23.12., Nutzer) In derselben Textzeile wie S-346, nur auf der Item-Seite.
 
 Depends on: S-346
 
 ### S-348 Preisstufen
 Die Item-Seite zeigt für das gewählte Haus, wie viele Stück im neuesten Stand zu welchem Preis angeboten sind, dazu die Kosten, alles bis zu dieser Stufe aufzukaufen. Zeigt, was ein Aufkauf kostet und zu welchem Preis man einsteigt. Angebote ohne Sofortkauf zählen nicht.
 - [ ] Die günstigsten 10 Stufen mit Preis, Stück und Summe bis hierher; der Rest steht als eine Zeile „darüber“
+- [ ] Die Zeile „Alles aufkaufen“ nennt Stück und Kosten des ganzen Angebots mit Sofortkauf
 - [ ] Check: Test mit gleichen Preisen, Angeboten ohne Sofortkauf und mehr als 10 Stufen; Stückzahl aller Stufen gleich dem Angebot mit Sofortkauf
 - [ ] Check: bei 390 px nichts abgeschnitten, Schrift mindestens 14 px
 
-Question: Welche Form (Entwürfe vom 23.12.)?
+Decided: (23.12., Nutzer) Ein waagerechter Balken je Stufe, Länge nach Stück, dahinter Stück und Summe bis hierher; darunter eine Zeile mit Stück und Kosten für das ganze Angebot mit Sofortkauf.
 
 Depends on: S-345
 
