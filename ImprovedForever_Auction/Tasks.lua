@@ -215,13 +215,6 @@ function TK.OpenRecipe(task)
     end
 end
 
--- The window's amount set as the craft's (its own Create All count shown)
-local function ShowAmount(count)
-    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
-    local box = page and page.CreateMultipleInputBox
-    if box and box.SetValue then pcall(box.SetValue, box, count) end
-end
-
 -- How many to craft now: what the task still needs, as many as the bags
 -- allow (0: none; said why)
 local function Amount(task)
@@ -235,83 +228,20 @@ local function Amount(task)
     return can
 end
 
--- The amount kept: the window sets its own again (to 1) as the bags or
--- the recipe change (its ValidateControls); after that (a post-hook), ours
--- again, while it shows the task's recipe and no craft is under way (one
--- started: let go, the window counts the casts down itself)
-local holding                   -- the task whose amount is kept
-local HoldAmount
-local hookedPage = false
-function HoldAmount(task)
-    holding = task
-    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
-    if page and page.ValidateControls and not hookedPage then
-        hookedPage = true
-        hooksecurefunc(page, "ValidateControls", function(_, skipConstrainCount)
-            local t = holding
-            if not t or skipConstrainCount then return end
-            local recasts = C_TradeSkillUI.GetRemainingRecasts and C_TradeSkillUI.GetRemainingRecasts() or 0
-            if not IF.Recipes.WindowUp() or IF.Recipes.Shown() ~= t.recipeID or recasts > 0
-                or not tContains(TK.Tasks(), t) then
-                holding = nil
-                return
-            end
-            local can = math.min(math.max(0, t.count - (t.made or 0)), IF.Recipes.Craftable(t.recipeID))
-            if can > 0 then ShowAmount(can) end
-        end)
-    end
-    local can = math.min(math.max(0, task.count - (task.made or 0)), IF.Recipes.Craftable(task.recipeID))
-    if can > 0 then ShowAmount(can) end
-end
-
--- Crafting a task (a press): its recipe shown in the profession window
--- (opened: the game shows its window), its amount set to what the task
--- still needs (as many as the bags allow) once it shows (a moment later;
--- given up after 5 s); the pad handed to the game: its own Create crafts
-local pending                   -- { task, deadline, seen }
-local opener = CreateFrame("Frame")
-opener:Hide()
-opener:SetScript("OnUpdate", function(self)
-    local p, now = pending, GetTime()
-    if not p or IF.InCombat() then
-        pending = nil
-        return self:Hide()
-    end
-    -- (the window up a moment, on the recipe; its recipe not known there
-    -- after 2 s: set all the same)
-    if IF.Recipes.WindowUp() then
-        p.seen = p.seen or now
-        local shown = IF.Recipes.Shown()
-        if now - p.seen >= 0.6 and (shown == p.task.recipeID or now - p.seen >= 2) then
-            pending = nil
-            self:Hide()
-            local can = Amount(p.task)
-            if can > 0 then HoldAmount(p.task) end
-            return
+-- Cross on a task: its recipe shown in the profession window, where the
+-- game's own Create crafts; the amount to set there is said (1 is the
+-- window's own). Never written into its amount box: its value would be ours,
+-- the window reads it as it shows a recipe, and the game then blocks its own
+-- cursor (docs/taint.md)
+function TK.Act(task)
+    if IF.InCombat() then return end
+    if not TK.Done(task) then
+        local can = Amount(task)
+        if can > 1 then
+            IF.Print(task.name .. ": set the amount to " .. can .. " (" .. IF.GlyphText("RS", 18) .. ").")
         end
     end
-    if now > p.deadline then
-        pending = nil
-        self:Hide()
-        IF.Print("couldn't open " .. p.task.name .. "'s recipe.")
-    end
-end)
-
--- Cross on a task: crafting it; done: its recipe opened, no amount set
-function TK.Act(task)
-    if TK.Done(task) then
-        if IF.InCombat() then return end
-        return TK.OpenRecipe(task)
-    end
-    TK.Craft(task)
-end
-
-function TK.Craft(task)
-    if IF.InCombat() then return end
-    pending = { task = task, deadline = GetTime() + 5 }
-    if IF.Recipes.Shown() == task.recipeID then pending.seen = GetTime() - 1 end
-    if not pending.seen then TK.OpenRecipe(task) end
-    opener:Show()
+    if IF.Recipes.Shown() ~= task.recipeID then TK.OpenRecipe(task) end
 end
 
 local function Atlas(tex, name)

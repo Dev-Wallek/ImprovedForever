@@ -113,10 +113,9 @@ local function UpdateBinding()
 end
 
 local function WatchFrame(frame)
-    if not frame or frame.ImprovedForeverWatched then
+    if not frame then
         return
     end
-    frame.ImprovedForeverWatched = true
     table.insert(bagFrames, frame)
     frame:HookScript("OnShow", UpdateBinding)
     frame:HookScript("OnHide", UpdateBinding)

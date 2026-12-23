@@ -8638,6 +8638,38 @@ CHECKS[#CHECKS + 1] = { name = "profession tasks: A crafts the picked task, B cl
     end)
 end }
 
+CHECKS[#CHECKS + 1] = { name = "profession tasks: A opens the recipe and says the amount, the game's amount box is never written", fn = function()
+    ProfRig(function(IF, TK, PT, frame, Task)
+        local opened, written, said, shown = {}, 0, {}, 7
+        local page = CreateFrame("Frame")
+        page.__shown = true
+        rawset(page, "SchematicForm", { GetRecipeInfo = function() return { recipeID = shown } end })
+        rawset(page, "CreateMultipleInputBox", { SetValue = function() written = written + 1 end })
+        rawset(frame, "CraftingPage", page)
+        C_TradeSkillUI.OpenRecipe = function(id) opened[#opened + 1] = id; shown = id end
+        C_TradeSkillUI.GetCraftableCount = function() return 3 end
+        C_TradeSkillUI.GetRemainingRecasts = function() return 0 end
+        local print = IF.Print
+        IF.Print = function(msg) said[#said + 1] = msg end
+        local ok, e = pcall(function()
+            TK.Act(TK.Tasks()[1])
+            assert(#opened == 1 and opened[1] == 1, "opened " .. table.concat(opened, ","))
+            assert(#said == 1 and said[1]:find("amount to 3"), "said " .. tostring(said[1]))
+            TK.Act(TK.Tasks()[1])
+            assert(#opened == 1, "the recipe shown was opened again")
+            for _, f in ipairs(frames) do
+                local fn = f.__scripts and f.__scripts.OnUpdate
+                if fn and debug.getinfo(fn).source:find("/Tasks%.lua") then fn(f, 1) end
+            end
+            assert(written == 0, "the game's amount box was written")
+            TK.Act(Task(2, 5))
+            assert(opened[2] == 2 and #said == 2, "a done task: opened " .. tostring(opened[2]) .. ", said " .. #said)
+        end)
+        IF.Print = print
+        if not ok then error(e, 0) end
+    end)
+end }
+
 local function ProfEvent(event)
     for _, f in ipairs(frames) do
         local fn = f.__scripts and f.__scripts.OnEvent
