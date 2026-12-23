@@ -3790,6 +3790,31 @@ local CHECKS = {
         rig.restore()
         if not ok then error(err, 0) end
     end },
+    -- (a price trail: old points dropped but the one held into the window; drawn with gaps and a max)
+    { name = "auction price trail", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local AC = IF and IF.AuctionChart
+        if not AC then return end
+        local points = { { 0, 5 }, { 10, 6 }, { 50, 7 }, { 60 }, { 65, 4 } }
+        AC.TrimTrail(points, 70)
+        assert(#points == 4 and points[1][1] == 10, "trimmed: " .. #points)
+        AC.TrimTrail(points, 71)
+        assert(#points == 3 and points[1][1] == 50, "the point held past its time kept: " .. #points)
+        local trail = AC.Trail(rawget(_G, "UIParent"))
+        trail:SetSize(300, 20)
+        local function Shown()
+            local n = 0
+            for _, t in ipairs(frames) do
+                if t.__parent == trail and t:IsShown() then n = n + 1 end
+            end
+            return n
+        end
+        -- (two prices, a line and a dot each; none up between them, so no step)
+        trail:Draw(points, 71)
+        assert(Shown() == 4, "parts: " .. Shown())
+        trail:Draw({}, 71, 5)
+        assert(Shown() == 0, "an empty trail drawn")
+    end },
     -- (the price steps: same prices together, cheapest first, at most n; the bars' status row and fit)
     { name = "auction offer steps", fn = function()
         local IF = rawget(_G, "ImprovedForever")
@@ -3856,8 +3881,8 @@ local CHECKS = {
             time = function() return 100000 end
             store.scannedAt = 100000 - 14 * 60
             assert(A.AgeBadge(nil):find("scan 14 min ago", 1, true), tostring(A.AgeBadge(nil)))
-            assert(A.AgeBadge(now - 0.4):find("live · ≤ 1 s", 1, true), tostring(A.AgeBadge(now - 0.4)))
-            assert(A.AgeBadge(now - 1.4):find("live · ≤ 2 s", 1, true), tostring(A.AgeBadge(now - 1.4)))
+            assert(A.AgeBadge(now - 0.4):find("live · ≤ 0.4 s", 1, true), tostring(A.AgeBadge(now - 0.4)))
+            assert(A.AgeBadge(now - 1.4):find("live · ≤ 1.4 s", 1, true), tostring(A.AgeBadge(now - 1.4)))
             local function Info()
                 for _, f in ipairs(frames) do
                     local t = rawget(f, "__text")
@@ -4374,6 +4399,75 @@ local CHECKS = {
             page.Press("A")
             assert(not list[1].on, "Cross alone doesn't turn it off")
             page.Press("A")
+            -- (a press held with nothing at the max: nothing sent, that item alone searched;
+            -- let go once a price is there: bought. R2 let go first counts as well)
+            list[1].max = 90
+            for _, last in ipairs({ "A", "RT" }) do
+                rig.calls, BY.armed = {}, true
+                page.Press("RT")
+                for _ = 1, 20 do page.Press("A") page.Release("A") end
+                assert(rig.sent() == "" and not DT.Get(), "a press with nothing to buy did something")
+                page.Press("A")
+                asked, A.Search = {}, function(id) asked[#asked + 1] = id end
+                for _ = 1, 3 do
+                    rig.now = rig.now + 1
+                    page.Update(rig.now)
+                end
+                A.Search = searchItem
+                assert(table.concat(asked, " ") == "-41 -41 -41", "not that item alone: " .. table.concat(asked, " "))
+                rig.rows = { { 1, 80, 5 }, { 2, 150, 4 } }
+                A.Search(-41, true, nil, function() end)
+                rig.answer()
+                rig.calls = {}
+                page.Update(rig.now)
+                page.Update(rig.now)
+                assert(rig.sent() == "", "bought while the press is held")
+                if last == "RT" then BY.armed = false end
+                page.Release(last)
+                assert(rig.sent() == "StartCommoditiesPurchase:-41:5", last .. " let go: not bought")
+                fire("COMMODITY_PRICE_UPDATED", 80, 400)
+                assert(rig.sent() == "ConfirmCommoditiesPurchase:-41:5", "not confirmed")
+                fire("COMMODITY_PURCHASE_SUCCEEDED")
+                page.Release("A")
+                BY.armed = false
+                page.Update(rig.now)
+                assert(not rig.sent():find("Purchase", 1, true) and not DT.Get(), "a second buy from one press")
+                rig.now = rig.now + 5
+                rig.rows = { { 1, 100, 5 }, { 2, 150, 4 }, { 3, 300, 9 } }
+                A.Search(-41, true, nil, function() end)
+                rig.answer()
+            end
+            -- (the mouse the same on the row's Buy field; let go beside it: nothing)
+            local pad, row = IF.Input.Pad, nil
+            for _, t in ipairs(frames) do
+                if t.entry == list[1] and t.buy and t.trail then row = t end
+            end
+            IF.Input.Pad = function() return false end
+            local over = true
+            row.buy.IsMouseOver = function() return over end
+            for _, beside in ipairs({ true, false }) do
+                rig.rows = { { 1, 100, 5 } }
+                A.Search(-41, true, nil, function() end)
+                rig.answer()
+                rig.calls, over = {}, true
+                row.__scripts.OnMouseDown(row, "LeftButton")
+                rig.rows = { { 1, 80, 5 } }
+                A.Search(-41, true, nil, function() end)
+                rig.answer()
+                rig.calls, over = {}, not beside
+                row.__scripts.OnMouseUp(row, "LeftButton")
+                assert(rig.sent() == (beside and "" or "StartCommoditiesPurchase:-41:5"), "the mouse let go")
+            end
+            fire("COMMODITY_PRICE_UPDATED", 80, 400)
+            fire("COMMODITY_PURCHASE_SUCCEEDED")
+            IF.Input.Pad = pad
+            page.Update(rig.now)
+            DT.Close(true)
+            rig.now = rig.now + 5
+            rig.rows = { { 1, 100, 5 }, { 2, 150, 4 }, { 3, 300, 9 } }
+            A.Search(-41, true, nil, function() end)
+            rig.answer()
+            list[1].max = 150
             -- (R2 not held: none in front, the round has the house)
             A.Quiet = function() return false end
             page.Update(rig.now)

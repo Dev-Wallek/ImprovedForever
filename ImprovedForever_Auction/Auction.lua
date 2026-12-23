@@ -542,16 +542,22 @@ function A.Ago(at)
     return math.floor(s / 86400) .. " days ago"
 end
 
--- Where a view's prices come from: "live · ≤ 3 s" while it is being refreshed
+-- Where a view's prices come from: "live · ≤ 0.7 s" while it is being refreshed
 -- (liveSince: the GetTime() of its oldest price), else the last full scan's age
 -- (nil: never scanned, no badge)
 A.LIVE_STALE = 5    -- an answer older than this (s): the refresh is not running
 function A.AgeBadge(liveSince)
     if liveSince then
-        return "|cff5fd35flive · ≤ " .. math.max(1, math.ceil(GetTime() - liveSince)) .. " s|r"
+        return ("|cff5fd35flive · ≤ %.1f s|r"):format(math.max(1, math.ceil((GetTime() - liveSince) * 10)) / 10)
     end
     local at = Store().scannedAt
     return at and ("|cff9d917ascan " .. A.Ago(at) .. "|r") or nil
+end
+
+-- The badge (nil: none) before the rest of its line
+function A.BadgeLine(badge, line)
+    if not badge or line == "" then return badge or line end
+    return badge .. "   ·   " .. line
 end
 
 ---------------------------------------------------------------------------
@@ -1320,7 +1326,8 @@ end
 -- while a press is only coming (A.buying(live)), and waits a second after
 -- an answer with a new offer: the line is then the press's.
 -- The server takes 100 searches a minute: the background stops at 90, the
--- last 10 are the player's, and none goes at 100. A buy is no search.
+-- last 10 are the player's (own: a watched item a press is held for, else
+-- it would go blind for seconds each minute), and none goes at 100. A buy is no search.
 -- ponytail: only our own searches count (another addon's or the game's
 -- window's don't); a hooksecurefunc on the two search calls would count them.
 ---------------------------------------------------------------------------
@@ -1347,9 +1354,9 @@ A.buying = function() return false end
 
 A.focused = function() return false end
 
-function A.Quiet(live)
+function A.Quiet(live, own)
     return A.IsOpen() and A.Free() and not A.buying(live) and not search and (live or not A.focused())
-        and SearchesInMinute() < SEARCH_LIMIT - SEARCH_RESERVE
+        and SearchesInMinute() < SEARCH_LIMIT - (own and 0 or SEARCH_RESERVE)
 end
 
 local function Send()

@@ -414,9 +414,11 @@ dealBar:Hide()
 -- The status line, the content (the list), the legend
 ---------------------------------------------------------------------------
 local status = K.ChatText(buyPage, 11, KC.help)
-status:SetWidth(MAIN_W - 8)
 status:SetWordWrap(false)
 status:SetJustifyH("LEFT")
+-- (the prices' age in a place of its own at the line's right: no message covers it)
+local age = K.ChatText(buyPage, 11, KC.help)
+age:SetJustifyH("RIGHT")
 
 -- The scan's progress: a bar along the window's bottom left (every
 -- tab: the scan is the realm's), hidden while none is under way
@@ -440,9 +442,9 @@ local SWEEP_LOST = 5                 -- a part not answered by then: the browse 
 -- (told every frame, so the seconds count up and a stalled browse falls back to the scan's)
 local function ShowStatus()
     local ours = BY.OursShown()
-    local badge = ours and not A.Scanning() and A.AgeBadge(BY.passFrom
-        and GetTime() - (BY.answerAt or 0) < A.LIVE_STALE and BY.passFrom or nil)
-    status:SetText(ours and DT().Said() or (statusBase .. (badge and ("   ·   " .. badge) or "")))
+    age:SetText(ours and A.AgeBadge(BY.passFrom
+        and GetTime() - (BY.answerAt or 0) < A.LIVE_STALE and BY.passFrom or nil) or "")
+    status:SetText(ours and DT().Said() or statusBase)
     local scanning, read, total = A.Scanning()
     scanBar:SetShown(scanning)
     if not scanning then return end
@@ -1860,6 +1862,9 @@ local function PlaceList()
     local up = OursShown() and DEAL_UP or 0
     status:ClearAllPoints()
     status:SetPoint("TOPLEFT", buyPage, "TOPLEFT", MAIN_X + 4, -100 + up)
+    age:ClearAllPoints()
+    age:SetPoint("TOPRIGHT", buyPage, "TOPLEFT", MAIN_X + MAIN_W - 4, -100 + up)
+    status:SetPoint("TOPRIGHT", age, "TOPLEFT", -12, 0)
     content:ClearAllPoints()
     content:SetPoint("TOPLEFT", buyPage, "TOPLEFT", MAIN_X, CONTENT_TOP + up)
     content:SetHeight(CONTENT_H + up)

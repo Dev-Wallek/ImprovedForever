@@ -2,6 +2,8 @@
 
 ## Auction 0.11.0
 
+- Watchlist: each item shows its lowest price over the last 30 seconds. Hold or tap the buy button while waiting: that item alone is searched, and letting go buys once a price is at your max.
+- The age of the prices shows tenths of a second, and in the Watchlist and the Buy tab no message covers it.
 - Task lists at the auction house and a vendor: hold {X} removes a task, {Y} opens its menu (quantity, remove), a right-click too.
 - New: a profession's tasks in a window beside the profession window: progress and what is missing; {A} crafts, hold {X} removes, {Y} opens its menu, L2/R2 switch windows. Not for a linked or a guild profession.
 - Removed: the Tasks panel on top of the quest tracker; tasks show in the profession window, the auction house and at a vendor.

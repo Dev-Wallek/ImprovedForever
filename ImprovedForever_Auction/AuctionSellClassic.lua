@@ -731,6 +731,17 @@ local function RenderList()
     end
 end
 
+-- The age badge where RenderLeft put it (the bars' last row, else the front of
+-- the info): alone when only it changed (ten times a second while live)
+local function ShowBadge()
+    P.badge = A.WatchBadge(P.watch, P.entry.itemID, P.entry.itemLevel)
+    if left.offers:IsShown() then
+        left.offers:SetStatus((P.badge or "") .. (P.searching and " |cff9d917a(checking...)|r" or ""))
+    elseif P.infoLine then
+        left.info:SetText(A.BadgeLine(P.badge, P.infoLine) .. P.infoRest)
+    end
+end
+
 local function RenderLeft()
     local e = P and P.entry
     left:SetShown(e ~= nil)
@@ -805,8 +816,9 @@ local function RenderLeft()
     local bars = P.listings and #P.listings > 0
     local function SetInfo(withLine1)
         local text
+        P.infoLine = nil
         if withLine1 then
-            local parts = { P.badge }
+            local parts = {}
             if P.lowestNow then
                 parts[#parts + 1] = "Lowest " .. A.Money(P.lowestNow) .. (P.searching and " |cff9d917a(checking...)|r" or "")
             elseif P.searching then
@@ -815,8 +827,10 @@ local function RenderLeft()
                 parts[#parts + 1] = "None listed now"
             end
             local offers = A.OffersText(P.listings)
-            text = table.concat(parts, "   ·   ") .. (offers and ("|n" .. offers) or "")
+            P.infoLine = table.concat(parts, "   ·   ")
+            P.infoRest = (offers and ("|n" .. offers) or "")
                 .. (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
+            text = A.BadgeLine(P.badge, P.infoLine) .. P.infoRest
         else
             text = (sales or "") .. (elsewhere and ((sales and "|n" or "") .. elsewhere) or "")
         end
@@ -1007,7 +1021,7 @@ end
 function ST.Update(now)
     if not P or not P.entry.auction then return end
     -- (the age badge counts up, and falls back to the scan's when the answers stop)
-    if A.WatchBadge(P.watch, P.entry.itemID, P.entry.itemLevel) ~= P.badge then RenderLeft() end
+    if A.WatchBadge(P.watch, P.entry.itemID, P.entry.itemLevel) ~= P.badge then ShowBadge() end
     if P.tried then return end
     if now - P.pickedAt >= SEARCH_AFTER then
         Search()

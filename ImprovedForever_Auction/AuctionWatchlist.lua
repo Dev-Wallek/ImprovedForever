@@ -8,6 +8,13 @@
 -- One press buys one item: all at its max or less, as many as the money
 -- pays, the cheapest first (AuctionDetail.lua's deals, DT.BuyDeal); gear an
 -- auction a press. Without a max nothing is bought.
+-- A press with nothing at the max yet buys nothing and draws nothing: it is
+-- held (`waiting`), and let go once a price is there it buys. The game
+-- takes a buy only from a press or a release, never from a button held.
+-- With R2 held, or the mouse at work on a row's Buy field, that item alone
+-- is searched.
+-- Each row shows its lowest price over the last 30 s (AuctionChart.lua's
+-- Trail), drawn every 0.1 s; its points are the answers, kept in memory only.
 -- The list is the account's: ImprovedForeverAuctionDB.watchlist = { { id,
 -- on, max (copper, nil: none) } }, in the order added.
 -- WL.Has(itemID), WL.Toggle(itemID).
@@ -25,7 +32,8 @@ local WL = { key = "watch", label = "Watchlist", icon = "Interface\\Icons\\INV_M
 IF.AuctionWatchlist = WL
 
 local BOX_W = BY.W - 14 - 16
-local ROW_W, ROW_H = BOX_W - 20, 42
+local ROW_W, ROW_H = BOX_W - 20, 68
+local MID = 14                 -- a row's line of texts, over its middle: the price trail is under it
 local ROWS_TOP = 84
 local ROWS = math.floor((BY.H - 30 - 36 - ROWS_TOP - 8) / ROW_H)
 -- A row's columns, each one's right edge from the row's right, and its width
@@ -34,10 +42,16 @@ local UNITS_X, UNITS_W = BUY_X + BUY_W + 10, 64
 local MAX_X, MAX_W = UNITS_X + UNITS_W + 8, 190
 local LOWEST_X, LOWEST_W = MAX_X + MAX_W + 10, 100
 
-local f, rows, search, money, emptyText, status
+local f, rows, search, money, emptyText, status, age
 local sel, top = 1, 1
 local lookedAt = {}            -- [itemID] = when its last search was sent
 local editing                  -- the entry whose max is being typed (with the mouse)
+local waiting                  -- the entry a held press waits to buy
+local clicked, clickedAt       -- the entry whose Buy field the mouse pressed last, and when
+local CLICK_LASTS = 1          -- it alone is searched this long after a click (the next one comes)
+local trails = {}              -- [itemID] = its price trail's points (AC.Trail), at = its last answer's time
+local TRAIL_EVERY = 0.1
+local trailedAt = 0
 
 ---------------------------------------------------------------------------
 -- The list
@@ -66,7 +80,7 @@ end
 
 local function Remove(i)
     table.remove(List(), i)
-    editing = nil
+    editing, waiting, clicked = nil, nil, nil
 end
 
 function WL.Toggle(itemID)
@@ -110,10 +124,30 @@ local function Result(e)
     return { itemKey = AH.MakeItemKey(e.id), entry = e }
 end
 
+local function Hit(e)
+    return e.on and select(3, Cheap(e)) > 0
+end
+
+-- A press on it: bought, or with nothing at its max yet held till it is let go
 local function Buy(e)
+    waiting = nil
     if not e.max then return DT.Say("Set a max buy-in first") end
+    if not e.on then return DT.Say("Turn its search on first") end
+    if not Hit(e) then
+        waiting = e
+        return
+    end
     local result = Result(e)
     DT.BuyDeal(result, Deal(result))
+end
+
+-- The held press let go: bought if there is something at its max now
+local function LetGo()
+    local e = waiting
+    waiting = nil
+    if not (e and e.max and Hit(e)) then return end
+    local result = Result(e)
+    DT.BuyDeal(result, Deal(result), true)
 end
 
 ---------------------------------------------------------------------------
@@ -170,7 +204,7 @@ end
 ---------------------------------------------------------------------------
 local function Column(parent, x, width, size, color)
     local text = K.ChatText(parent, size, color)
-    text:SetPoint("RIGHT", -x, 0)
+    text:SetPoint("RIGHT", -x, MID)
     text:SetWidth(width)
     text:SetJustifyH("RIGHT")
     text:SetWordWrap(false)
@@ -187,16 +221,16 @@ local function MakeRow(box, i)
     r.focus = BY.FocusStroke(r)
     r.tick = r:CreateTexture(nil, "ARTWORK")
     r.tick:SetSize(22, 22)
-    r.tick:SetPoint("LEFT", 10, 0)
+    r.tick:SetPoint("LEFT", 10, MID)
     r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
     r.check = r:CreateTexture(nil, "OVERLAY")
     r.check:SetAllPoints(r.tick)
     r.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
     r.icon = BY.ItemIcon(r, 28)
-    r.icon:SetPoint("LEFT", 40, 0)
+    r.icon:SetPoint("LEFT", 40, MID)
     r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    r.name:SetPoint("LEFT", 78, 0)
-    r.name:SetPoint("RIGHT", -(LOWEST_X + LOWEST_W + 8), 0)
+    r.name:SetPoint("LEFT", 78, MID)
+    r.name:SetPoint("RIGHT", -(LOWEST_X + LOWEST_W + 8), MID)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r.lowest = Column(r, LOWEST_X, LOWEST_W, 13, KC.cream2)
@@ -205,20 +239,28 @@ local function MakeRow(box, i)
     for part, at in pairs({ max = { MAX_X, MAX_W }, buy = { BUY_X, BUY_W } }) do
         local b = K.NewFrame("Frame", nil, r)
         b:SetSize(at[2], 30)
-        b:SetPoint("RIGHT", -at[1], 0)
+        b:SetPoint("RIGHT", -at[1], MID)
         b:EnableMouse(false)
         BY.SlotArt(b)
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         b.text:SetPoint("CENTER")
         r[part] = b
     end
+    r.trail = IF.AuctionChart.Trail(r)
+    r.trail:SetSize(ROW_W - 78 - 46, 20)
+    r.trail:SetPoint("BOTTOMLEFT", 78, 6)
+    r.span = K.ChatText(r, 10, KC.dimGold)
+    r.span:SetPoint("LEFT", r.trail, "RIGHT", 8, 0)
+    r.span:SetText(IF.AuctionChart.TRAIL .. " s")
     r:SetScript("OnMouseDown", function(self, button)
         local e = self.entry
         if button ~= "LeftButton" or not e or IsModifierKeyDown() then return end
         sel = self.index
         DT.DropPress()
         if self.buy:IsMouseOver() then
+            clicked, clickedAt = e, GetTime()
             Buy(e)
+            if waiting then return end
         elseif self.max:IsMouseOver() then
             return Edit(e)
         elseif self.tick:IsMouseOver() then
@@ -226,8 +268,14 @@ local function MakeRow(box, i)
         end
         BY.Render()
     end)
-    r:SetScript("OnMouseUp", function(_, button)
-        if button == "LeftButton" then BY.MouseUp() end
+    r:SetScript("OnMouseUp", function(self, button)
+        if button ~= "LeftButton" then return end
+        if waiting then
+            clickedAt = GetTime()
+            if not self.buy:IsMouseOver() then waiting = nil end
+            return LetGo()
+        end
+        BY.MouseUp()
     end)
     BY.Hover(r, function(self)
         if not self.entry then return false end
@@ -266,7 +314,11 @@ function WL.Build(parent)
     how:SetText("A name opens the search in Buy: Watch there adds it. Shift + click an item adds it at once.")
     status = K.ChatText(box, 11, KC.help)
     status:SetPoint("TOPLEFT", 14, -42)
-    status:SetPoint("RIGHT", -14, 0)
+    -- (the prices' age in a place of its own: no message covers it)
+    age = K.ChatText(box, 11, KC.help)
+    age:SetPoint("TOPRIGHT", -14, -42)
+    age:SetJustifyH("RIGHT")
+    status:SetPoint("TOPRIGHT", age, "TOPLEFT", -12, 0)
     status:SetJustifyH("LEFT")
     status:SetWordWrap(false)
 
@@ -300,11 +352,12 @@ function WL.Show()
 end
 
 function WL.Hide()
-    editing = nil
+    editing, waiting, clicked = nil, nil, nil
     f:Hide()
 end
 
 local function Select(i)
+    waiting = nil
     sel = math.max(1, math.min(i, #List()))
     if sel < top then top = sel end
     if sel > top + ROWS - 1 then top = sel - ROWS + 1 end
@@ -336,15 +389,17 @@ local function RenderRow(r, e, i)
         money:Show()
     end
     r.units:SetText(e.on and up > 0 and up or "")
-    r.buy:SetShown(busy or e.on and up > 0)
-    r.buy.text:SetText(busy and "Buying..." or units == 0 and "Not enough money"
-        or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost))
+    r.buy:SetShown(busy or e.on and e.max ~= nil)
+    r.buy.text:SetText(busy and "Buying..." or up == 0 and "Waiting" or units == 0 and "Not enough money"
+        or (waiting == e and "Let go to buy " or "Buy ") .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost))
     if r.buy.text.SetTextScale then
         r.buy.text:SetTextScale(1)
         r.buy.text:SetTextScale(math.min(1, (BUY_W - 16) / math.max(1, r.buy.text:GetStringWidth())))
     end
     r.buy:SetAlpha((busy or units > 0) and 1 or 0.5)
     r:SetAlpha(e.on and 1 or 0.6)
+    r.trail:SetShown(e.on and true or false)
+    r.span:SetShown(e.on and true or false)
     local fr, fg, fb = BY.FocusColor()
     r.focus:SetShown(i == sel)
     r.focus:SetVertexColor(fr, fg, fb)
@@ -378,12 +433,35 @@ local function RenderStatus()
     local text = on .. " of " .. #List() .. " searched"
     -- (live while the round's newest answer is young)
     local live = oldest and GetTime() - newest < A.LIVE_STALE and oldest or nil
-    local badge = A.AgeBadge(live)
-    if badge then text = text .. "   ·   " .. badge end
+    local badge = A.AgeBadge(live) or ""
+    if badge ~= age.shown then
+        age.shown = badge
+        age:SetText(badge)
+    end
     text = DT.Said() or text
     if text ~= status.shown then
         status.shown = text
         status:SetText(text)
+    end
+end
+
+-- The answers since the last look added to their items' trails, the rows' drawn
+local function Trails(now)
+    if now - trailedAt < TRAIL_EVERY then return end
+    trailedAt = now
+    for _, e in ipairs(List()) do
+        local all = e.on and A.Listed(e.id)
+        local points = trails[e.id] or {}
+        trails[e.id] = points
+        if all and all.at ~= points.at then
+            local lowest = Listed(e)[1]
+            points.at = all.at
+            points[#points + 1] = { all.at, lowest and lowest[1] }
+        end
+        IF.AuctionChart.TrimTrail(points, now)
+    end
+    for _, r in ipairs(rows) do
+        if r:IsShown() and r.entry.on then r.trail:Draw(trails[r.entry.id] or {}, now, r.entry.max) end
     end
 end
 
@@ -430,6 +508,7 @@ function WL.StickStep(dir)
 end
 
 function WL.Press(name, fast)
+    if name ~= "A" and name ~= "RT" then waiting = nil end
     if name == "B" then return false end
     local e = Entry()
     if name == "BACK" then
@@ -449,7 +528,9 @@ function WL.Press(name, fast)
             DT.Press("RT")
         end
     elseif name == "A" and BY.armed then
+        -- (drawn by the buy itself: a press too many costs nothing)
         Buy(e)
+        return true
     elseif name == "A" then
         e.on = not e.on
     elseif name == "X" then
@@ -461,10 +542,26 @@ function WL.Press(name, fast)
     return true
 end
 
+-- A or R2 let go (whichever comes first: both mean the held press)
+function WL.Release(name)
+    if name == "A" or name == "RT" then LetGo() end
+end
+
 ---------------------------------------------------------------------------
 -- The searches: the row about to be bought from in front (the mouse on one
--- with something to buy, the pad's pick with R2 held), the others in turn
+-- with something to buy, the pad's pick with R2 held), the others in turn;
+-- an item being pressed for (Pressed) alone, the others wait
 ---------------------------------------------------------------------------
+local function Pressed(now)
+    local e
+    if not Mouse() then
+        e = BY.armed and Entry()
+    elseif waiting or clicked and now - clickedAt < CLICK_LASTS then
+        e = waiting or clicked
+    end
+    return e and e.on and e.max and Info(e) and e or nil
+end
+
 local function Next()
     local best
     for _, e in ipairs(List()) do
@@ -476,6 +573,9 @@ end
 function WL.Update(now)
     -- (the age badge counts up, and falls back to the scan's when the answers stop; text only)
     RenderStatus()
+    Trails(now)
+    -- (the pad taken away with R2 down, by the keyboard or the Wiki: no release comes)
+    if waiting and not Mouse() and not BY.armed then waiting = nil end
     if editing then
         local typing = false
         for _, b in ipairs(money.boxes) do typing = typing or b:HasFocus() end
@@ -484,14 +584,17 @@ function WL.Update(now)
             BY.Render()
         end
     end
-    local e
+    local pressed = Pressed(now)
+    local e = pressed
     if not Mouse() then
         e = BY.armed and Entry()
-    elseif BY.Hovering() and BY.hover.watched then
+    elseif not e and BY.Hovering() and BY.hover.watched then
         e = BY.hover.entry
     end
     BY.InFront(e and e.on and Cheap(e) > 0 and Result(e) or nil, Deal, now)
-    e = A.Quiet() and Next()
+    -- (at its max: the house is the press's, the deal in front keeps it fresh)
+    if pressed and Cheap(pressed) > 0 then return end
+    e = A.Quiet(nil, pressed ~= nil) and (pressed or Next())
     if not e then return end
     local commodity = Info(e).isCommodity
     lookedAt[e.id], BY.backAt = now, now

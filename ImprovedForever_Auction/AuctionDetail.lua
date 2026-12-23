@@ -884,8 +884,10 @@ end
 
 -- A press on a deal's row (R2 + Cross, the mouse down): bought up to its
 -- limit; its auctions not in yet: the press held, its release buying once
--- they are
-function DT.BuyDeal(result, deal)
+-- they are. released: the event is a held press let go, no release follows:
+-- what the house doesn't take yet is kept for R2's (PRESS_LASTS), with the
+-- mouse dropped
+function DT.BuyDeal(result, deal, released)
     if IF.AuctionConfirm.IsShown() then return end
     if not (D and D.deal and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
         if D and D.deal and DT.Busy() then
@@ -896,11 +898,19 @@ function DT.BuyDeal(result, deal)
         if not D then return BY.Render() end
     end
     if D.searching and #D.listings == 0 then
-        D.holdStart, D.quick = GetTime(), true
+        if released then D.message = NotReady() else D.holdStart, D.quick = GetTime(), true end
         return BY.Render()
     end
     if not DT.Busy() then D.row = 1 end
     BuyStart()
+    if not (released and D and D.holdStart) then return end
+    if Mouse() then
+        EndPress()
+        D.message = NotReady()
+        BY.Render()
+    else
+        D.letGo = true
+    end
 end
 
 -- n units bought out of the listings: an auction's, else the cheapest not our own
@@ -1073,6 +1083,13 @@ local function ShowAmounts()
     dQtyRightButton:SetShown(mouse)
 end
 
+-- The age badge at the front of the info: alone when only it changed
+-- (ten times a second while live)
+local function ShowBadge()
+    D.badge = A.WatchBadge(D.watch, D.itemID)
+    dInfo:SetText(A.BadgeLine(D.badge, D.infoLine) .. D.infoRest)
+end
+
 local function RenderDetail()
     if not D then return end
     if D.deal then return end
@@ -1109,8 +1126,7 @@ local function RenderDetail()
         pay = a and a.unit
     end
     dChart:Draw({ itemID = D.itemID, lowestNow = lowest, price = pay, searching = D.searching })
-    D.badge = A.WatchBadge(D.watch, D.itemID)
-    local parts = { D.badge }
+    local parts = {}
     if lowest then
         parts[#parts + 1] = "Lowest " .. A.Money(lowest)
     end
@@ -1119,8 +1135,9 @@ local function RenderDetail()
     if buy and IF.GameData.SoldByVendor(D.itemID) then parts[#parts + 1] = "a vendor sells it for " .. A.Money(buy) end
     local sales = A.SaleText(D.itemID, nil, { listings = D.listings, price = lowest })
     local elsewhere = A.ElsewhereText(D.itemID)
-    dInfo:SetText(table.concat(parts, "   ·   ") .. (sales and ("|n" .. sales) or "")
-        .. (elsewhere and ("|n" .. elsewhere) or ""))
+    D.infoLine = table.concat(parts, "   ·   ")
+    D.infoRest = (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")
+    ShowBadge()
 
     local fr, fg, fb = FocusColor()
     dBuy:SetShown(D.commodity)
@@ -1267,7 +1284,7 @@ end
 function DT.Update(now)
     if not D then return end
     -- (the age badge counts up, and falls back to the scan's when the answers stop)
-    if not D.deal and A.WatchBadge(D.watch, D.itemID) ~= D.badge then DT.Render() end
+    if D.infoLine and A.WatchBadge(D.watch, D.itemID) ~= D.badge then ShowBadge() end
     if D.state == "confirm" and not D.holdStart and AH.GetQuoteDurationRemaining
         and AH.GetQuoteDurationRemaining() == 0 then
         D.state, D.quote, D.message = nil, nil, D.buyOnQuote and "The price ran out: press again" or nil

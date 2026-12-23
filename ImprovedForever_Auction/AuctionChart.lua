@@ -211,7 +211,7 @@ end
 -- The cheapest price steps as bars, one row each, cheapest on top
 -- (IF.AuctionChart.Offers(parent) -> frame; place it, then
 -- offers:Draw(A.OfferSteps(...), { left = units a buyer takes, mark = fn(unit) -> text, status = text }))
--- A status is text in a row of its own after the last step.
+-- A status is text in a row of its own after the last step; offers:SetStatus(text) changes it alone.
 local ROW_H, PAD, PRICE_W, COUNT_W = 13, 4, 84, 80
 AC.OFFER_MAX = 10
 
@@ -233,6 +233,8 @@ function AC.Offers(parent, opts)
     local counts = Pool(function() return K.ChatText(f, 11, KC.cream2) end)
     local bars = Pool(function() return f:CreateTexture(nil, "ARTWORK") end)
     local statusText = K.ChatText(f, 11, KC.help)
+
+    function f:SetStatus(text) statusText:SetText(text) end
 
     function f:Height(n, withStatus) return AC.OffersHeight(n, withStatus, pad) end
 
@@ -274,6 +276,65 @@ function AC.Offers(parent, opts)
             statusText:SetPoint("LEFT", f, "TOPLEFT", 4, -(y + ROW_H / 2))
             statusText:SetText(opts.status)
             statusText:Show()
+        end
+    end
+    return f
+end
+
+-- An item's lowest price over the last seconds (IF.AuctionChart.Trail(parent) ->
+-- frame; place and size it, then trail:Draw(points, now, max)).
+-- points: { { at, unit (nil: none up) } }, oldest first, one an answer: a
+-- dot, its price held as a line till the next, TRAIL seconds at most.
+-- max: the most to pay (nil: none), dashed; at it or less the line is green.
+AC.TRAIL = 30
+
+-- Points too old to show dropped: the one before the window's start stays, its price held into it
+function AC.TrimTrail(points, now)
+    while points[1] and (now - points[1][1] > 2 * AC.TRAIL or points[2] and now - points[2][1] > AC.TRAIL) do
+        table.remove(points, 1)
+    end
+end
+
+function AC.Trail(parent)
+    local f = K.NewFrame("Frame", nil, parent)
+    local parts = Pool(function() return f:CreateTexture(nil, "ARTWORK") end)
+    local function Box(x, y, w, h, c)
+        local t = parts:Get()
+        t:ClearAllPoints()
+        t:SetSize(w, h)
+        t:SetPoint("LEFT", f, "BOTTOMLEFT", x, y)
+        Color(t, c)
+    end
+
+    function f:Draw(points, now, max)
+        parts:Reset()
+        local lo, hi
+        for _, p in ipairs(points) do
+            if p[2] then lo, hi = math.min(lo or p[2], p[2]), math.max(hi or p[2], p[2]) end
+        end
+        if not lo then return end
+        -- (a max far off the prices would flatten them: left out)
+        local dashed = max and max >= lo / 2 and max <= hi * 2
+        if dashed then lo, hi = math.min(lo, max), math.max(hi, max) end
+        local w, h = f:GetWidth(), f:GetHeight() - 6
+        local function X(at) return math.max(0, w * (1 - (now - at) / AC.TRAIL)) end
+        local function Y(unit) return 3 + (hi > lo and h * (unit - lo) / (hi - lo) or h / 2) end
+        if dashed then
+            for x = 0, w - 10, 20 do Box(x, Y(max), 10, 1, COLORS.grid) end
+        end
+        for i, p in ipairs(points) do
+            local after = points[i + 1]
+            local c = max and p[2] and p[2] <= max and COLORS.price or COLORS.lowest
+            local till = math.min(after and after[1] or now, p[1] + AC.TRAIL)
+            if p[2] and now - till < AC.TRAIL then
+                local x, y = X(p[1]), Y(p[2])
+                Box(x, y, math.max(1, X(till) - x), 2, c)
+                if now - p[1] <= AC.TRAIL then Box(math.min(x, w - 4), y, 4, 4, c) end
+                if after and after[2] and till == after[1] and after[2] ~= p[2] then
+                    local to = Y(after[2])
+                    Box(math.min(X(till), w - 1), (y + to) / 2, 1, math.abs(to - y), c)
+                end
+            end
         end
     end
     return f
