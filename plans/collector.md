@@ -92,9 +92,20 @@ Depends on: S-247, ImprovedForever/plans/finances-diary-damage.md S-231
 
 ## Phase 3: Webseite
 
-### S-250 Suche, Item-Seite, Kategorien, Merkliste
+### S-345 Übersicht, Item-Seite und Suche mit den Daten aus dem Testlauf
+Decided (23.12., Nutzer): Die Oberfläche entsteht vor der Datenbank. Sie liest direkt aus `hearthmarket/data` und läuft nur auf diesem PC. Verkäufe schätzt sie mit der Regel aus S-247 und weist sie als geschätzt aus.
+- [x] Übersicht: Items nach Umsatz der letzten 24 Stunden mit Preis, Angebot, neu und verkauft (sicher und wahrscheinlich), umschaltbar zwischen den drei Häusern
+- [x] Item-Seite: Preis in allen drei Häusern, die drei Graphen, Link zum Item in der Forever-Datenbank von Wowhead
+- [x] Suche nach deutschem und englischem Namen
+- [x] Check: auf PC und in Handybreite nichts abgeschnitten, Schrift am Handy mindestens 14 px
+- [x] Check: Tests für die Regel aus S-247 an kleinen, nachgebauten Ständen
 
-Depends on: S-247, S-249
+Depends on: S-244, S-249
+
+### S-250 Kategorien, Merkliste, Anbindung an die Datenbank
+Die Seiten aus S-345 lesen aus der Datenbank von S-246 statt aus den Rohständen; dazu kommen Kategorien und Merkliste.
+
+Depends on: S-247, S-345
 
 ### S-251 Signale günstig, knapp, Überangebot, Hausunterschied
 Schwellen sind einstellbar. Startwerte: üblicher Preis als gewichteter Schnitt über 14 Tage, dazu ein Mindestabsatz pro Tag.
