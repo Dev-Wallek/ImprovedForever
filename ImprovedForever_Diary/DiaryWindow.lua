@@ -162,7 +162,8 @@ function view:Render()
             end
         end
     end
-    if focused and pad then
+    -- (with the mouse: its buttons, whichever window has the pad)
+    if focused or not pad then
         local defs = {
             { glyph = "DPAD_UD", text = "Choose" },
             { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "Page" },

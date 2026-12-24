@@ -5856,6 +5856,65 @@ local CHECKS = {
         D.Fights()
         assert(ok, e)
     end },
+    -- (S-365: without the pad the window's own buttons show with the mouse; with the pad they follow its focus)
+    { name = "finances: buttons with the mouse, the pad's with its focus", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Finances and IF.Finances.Window) then return end
+        local view, win = IF.Finances.Window, rawget(_G, "ImprovedForeverFinances")
+        local padWas, shownWas, detailWas, focusWas = IF.Input.Pad, win.__shown, view.detail, view.focus
+        local ok, e = pcall(function()
+            local legend = Up(view.Render, "legend", 0)
+            local function Legend(key)
+                for _, def in ipairs(legend.defs or {}) do if def[1] == key then return def[3] end end
+            end
+            local function check(ok2, msg) if not ok2 then error(msg, 0) end end
+            win.__shown = true
+            view.detail = nil
+            IF.Input.Pad = function() return false end
+            view.focus = "window"
+            view:Render()
+            check(Legend("PAD4") == "Filter" and Legend("PAD3") and Legend("PAD1") == "Bookings"
+                and Legend("PAD2") == "Close", "no mouse buttons with the pad off")
+            check(legend.row:IsShown(), "the mouse buttons are not shown")
+            IF.Input.Pad = function() return true end
+            view:Render()
+            check(not legend:IsShown(), "the legend shows with the pad on the game's window")
+            view.focus = "ours"
+            view:Render()
+            check(Legend("PAD4") == "Filter" and Legend("PAD2") == "Close", "the pad's legend lost")
+        end)
+        IF.Input.Pad, win.__shown, view.detail, view.focus = padWas, shownWas, detailWas, focusWas
+        if not ok then error(e, 0) end
+    end },
+    -- (S-365: the Diary's Close shows with the mouse too, and with the pad only while it has the pad)
+    { name = "diary: close with the mouse, the pad's with its focus", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Diary and IF.Diary.Window) then return end
+        local view, win = IF.Diary.Window, rawget(_G, "ImprovedForeverDiary")
+        local padWas = IF.Input.Pad
+        local ok, e = pcall(function()
+            local legend = Up(view.Render, "legend", 0)
+            local function Legend(key)
+                for _, def in ipairs(legend.defs or {}) do if def[1] == key then return def[3] end end
+            end
+            local function check(ok2, msg) if not ok2 then error(msg, 0) end end
+            IF.Input.Pad = function() return false end
+            IF.Diary.Open()
+            view.focus = "window"
+            view:Render()
+            check(Legend("PAD2") == "Close", "no Close with the mouse")
+            check(legend.row:IsShown(), "the mouse's Close is not shown")
+            IF.Input.Pad = function() return true end
+            view:Render()
+            check(not legend:IsShown(), "the legend shows with the pad on the game's window")
+            view.focus = "ours"
+            view:Render()
+            check(Legend("PAD2") == "Close", "the pad's Close lost")
+        end)
+        IF.Input.Pad = padWas
+        win:Hide()
+        if not ok then error(e, 0) end
+    end },
     -- (S-233: the ledger's bookings of two characters over days, one compacted, read by Finances)
     { name = "finances: head, sources and bookings equal the ledger", fn = function()
         local IF = rawget(_G, "ImprovedForever")
