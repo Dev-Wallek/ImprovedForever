@@ -37,6 +37,9 @@ Depends on: S-2
 ### S-4 Compendium-Knopf nach dem Kampf
 
 Ein im Kampf geschlossener Dialog lässt den Compendium-Knopf für das D-Pad ausgeblendet (`FadeSubtitle` überspringt das Freigeben im Kampf, `NpcDialog.lua:1323`).
+Decided: In ImprovedForever_Immersion/NpcDialog.lua the clearing FadeSubtitle(false) skips in combat is made up at PLAYER_REGEN_ENABLED, only when our dialog is not shown and giverIgnored is still set; no timer and no polling.
+Decided: SmartNavigation_ClearIgnoreStatus is called on the button that was marked (giverIgnored), never in combat.
+Decided: A check in tools/loadcheck.lua closes the dialog in combat, ends the combat and expects exactly one SmartNavigation_ClearIgnoreStatus on that button; a dialog open at the end of combat keeps the mark.
 
 - [ ] Bei `PLAYER_REGEN_ENABLED` nachgeholt
 

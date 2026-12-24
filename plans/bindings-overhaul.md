@@ -42,6 +42,13 @@ Depends on: S-105
 
 ### S-107 Gesperrte Tasten mit Grund im Editor
 `GameOwns` und `Override.Refusal` nennen schon einen Grund. Wo der Bindings-Tab noch nur „… can't go on that press“ sagt (`BindEditor.lua` `reject`), nennt er den Grund (Leiste, Rad, Touchpad, Modifikator).
+Decided: One function next to B.GameOwns in ImprovedForever/Binds.lua returns why a press can't be bound; it covers every case in which B.KeyOf(spec) returns nil and starts with B.GameOwns(spec). BindEditor.lua, SettingsPage.lua and Recorder.lua use it; no second list of reasons.
+Decided: Order of the reasons: B.GameOwns, IF.Override.Refusal (actions only), the def's own refuse, then the new function.
+Decided: The texts are English, name the press with B.Text and give the cause: a crossbar slot of the game, a trigger that pages the crossbar, R3 that opens the wheels, a button the game uses as a modifier, the PlayStation touchpad (pick a corner instead), a held button that is no modifier.
+Decided: Bindings with an accepts of their own and no refuse (ChatKeyboard.lua, Touchpad.lua, Wiki.lua, MyWheels.lua, Junk.lua, Binds.lua) get a refuse text saying what they do take, where the shared reason does not already say it.
+Decided: The touchpad corner refused in ComposeSave (BindEditor.lua) says which of its two causes it was: the held button is no touchpad layer, or this entry takes no corner.
+Decided: No text says only "can't go on that press" or "can't be used for this" any more; what is allowed on a press does not change.
+Decided: A check in tools/loadcheck.lua goes through one press for each cause above and fails when the message is empty or lacks its cause.
 - [ ] jede gesperrte Taste im Bindings-Tab nennt einen Grund, keine nur „can't go on that press“
 - [ ] loadcheck grün
 Depends on: S-106
