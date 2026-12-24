@@ -13,12 +13,12 @@ Question: Wie sieht der Hinweis neben der Spiel-Legende aus: eigenes Feld direkt
 
 Depends on: none
 
-### S-364 „Add Task“ am Platz des Task-Fensters
-„Add Task“ (`ImprovedForeverTask`, `TaskCraft.lua`) steht bei offenem Task-Fenster (`ProfessionTasks.lua`) rechts davon, weit weg vom Rezept, weil `IF.Focus.Dock` jedes früher geöffnete eigene Fenster mitzählt.
-Question: Nimmt „Add Task“ den Platz des Task-Fensters ein (dieses geht solange zu), oder steht es darunter?
-- [ ] Check in `tools/loadcheck.lua`: bei offenem Task-Fenster geöffnet, steht „Add Task“ am gewählten Platz; beim Schließen (angelegt, abgebrochen) steht das Task-Fenster wieder da, mit der neuen Task, und das Berufsfenster hat das Pad
-- [ ] Check in `tools/loadcheck.lua`: hatte der Spieler das Task-Fenster selbst geschlossen, bleibt es nach „Add Task“ zu; ändert sich die Task-Liste, während „Add Task“ offen ist, liegen nie beide übereinander
-- [ ] Check in `tools/loadcheck.lua`: Kampfbeginn und Schließen des Berufsfensters schließen beide
+### S-364 „Add Task“ unter dem Task-Fenster
+„Add Task“ (`ImprovedForeverTask`, `ImprovedForever_Auction/TaskCraft.lua`) steht bei offenem Task-Fenster (`ImprovedForeverProfessionTasks`, `ImprovedForever_Auction/ProfessionTasks.lua`) rechts davon, weit weg vom Rezept, weil `IF.Focus.Dock` jedes früher geöffnete eigene Fenster mitzählt (`TakenRight`). Es soll unter dem Task-Fenster stehen, das offen bleibt; ohne Task-Fenster steht es an dessen Platz neben dem Berufsfenster, wie heute.
+Der Platz kommt aus `ImprovedForever/Focus.lua` (`F.Dock` mit einer Option `below`, ausgewertet in `F.Place`), nicht aus einem Anker im Modul.
+- [ ] Check in `tools/loadcheck.lua`: bei offenem Task-Fenster steht „Add Task“ mit gleicher linker Kante 10 unter dessen Unterkante; wächst das Task-Fenster, rückt es nach; beide überlappen nie
+- [ ] Check in `tools/loadcheck.lua`: ohne Task-Fenster steht „Add Task“ neben dem Berufsfenster; passt es nicht unter ein langes Task-Fenster, steht es rechts davon
+- [ ] Check in `tools/loadcheck.lua`: geht das Task-Fenster erst auf, während „Add Task“ offen ist, steht es trotzdem direkt neben dem Berufsfenster
 - [ ] `luajit tools/loadcheck.lua each` grün
 
 Depends on: none

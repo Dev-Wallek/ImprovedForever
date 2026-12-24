@@ -40,4 +40,4 @@ Ein im Kampf geschlossener Dialog lässt den Compendium-Knopf für das D-Pad aus
 
 - [ ] Bei `PLAYER_REGEN_ENABLED` nachgeholt
 
-Depends on: S-3
+Depends on: none
