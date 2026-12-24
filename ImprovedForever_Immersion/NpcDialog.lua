@@ -1921,6 +1921,18 @@ IN.Script(events, "OnEvent", "NpcDialog events", function(_, event)
     dirty = true
 end)
 
+-- (a dialog closed in combat leaves the game's mark on its giver: cleared once
+-- out of combat, unless the dialog is open again; out of combat only, one of the
+-- exceptions in docs/taint.md)
+local combatEnd = CreateFrame("Frame")
+combatEnd:RegisterEvent("PLAYER_REGEN_ENABLED")
+IN.Script(combatEnd, "OnEvent", "NpcDialog combat end", function()
+    if giverIgnored and not panel:IsShown() then
+        _G.SmartNavigation_ClearIgnoreStatus(giverIgnored)
+        giverIgnored = nil
+    end
+end)
+
 IF.Input.OnChange(function() dirty = true end)
 -- (an item's data arrives late: the upgrade arrows are asked again)
 if IF.Upgrades and IF.Upgrades.OnChange then IF.Upgrades.OnChange(function() dirty = true end) end

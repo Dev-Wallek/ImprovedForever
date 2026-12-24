@@ -182,3 +182,4 @@
 | ImprovedForever/plans/feedback-dez.md | S-364 | „Add Task“ unter dem Task-Fenster | ✅ | 2026-12-24 |
 | ImprovedForever/plans/feedback-dez.md | S-365 | Finanzen und Tagebuch: Knöpfe mit der Maus | ✅ | 2026-12-24 |
 | ImprovedForever/plans/bindings-overhaul.md | S-107 | Gesperrte Tasten mit Grund im Editor | ✅ | 2026-12-24 |
+| ImprovedForever/plans/immersion-quest-rewards.md | S-4 | Compendium-Knopf nach dem Kampf | ✅ | 2026-12-24 |

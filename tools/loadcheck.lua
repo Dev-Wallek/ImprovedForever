@@ -795,6 +795,56 @@ local CHECKS = {
         if turned ~= "" then error("the last page's line still there: " .. turned, 0) end
         if closed ~= "zone" then error("left after closing: " .. closed, 0) end
     end },
+    -- (S-4: a dialog closed in combat leaves the game's mark on its giver; it is cleared
+    -- once combat ends, and a dialog open at that point keeps it)
+    { name = "npc dialog: giver's mark cleared after combat", fn = function()
+        local IN = rawget(_G, "ImprovedForever") and ImprovedForever.Interface
+        if not (IN and IN.NpcDialog) then return end
+        local Tick = DialogTick()
+        local giver, gossip, combat = Frame(), Frame(), false
+        local marked, cleared = {}, {}
+        local stubs = {
+            Spoken = { IsCompatible = function() return true end, GetCurrent = function() return nil end,
+                GetNowPlaying = function() return nil end, IsPaused = function() return false end,
+                GetQueue = function() return {} end, Skip = function() end },
+            GossipFrame = gossip,
+            QuestFrame = false,
+            UnitName = function() return "Hilda" end,
+            C_GossipInfo = { GetText = function() return "Page" end, GetAvailableQuests = function() return {} end,
+                GetActiveQuests = function() return {} end, GetOptions = function() return {} end },
+            VoiceOver = { QuestsTab = { giverButton = giver } },
+            InCombatLockdown = function() return combat end,
+            SmartNavigation_MarkFrameIgnored = function(b) marked[#marked + 1] = b end,
+            SmartNavigation_ClearIgnoreStatus = function(b) cleared[#cleared + 1] = b end,
+        }
+        local saved = {}
+        for k, v in pairs(stubs) do saved[k] = rawget(_G, k) rawset(_G, k, v) end
+        local S = IN.Settings()
+        local on = S.npcDialog
+        S.npcDialog = true
+        local ok, err = pcall(function()
+            Tick()
+            assert(#marked == 1 and marked[1] == giver, "the giver is marked with the dialog open")
+            combat = true
+            gossip:Hide()
+            Tick()
+            assert(#cleared == 0, "the mark cleared in combat")
+            combat = false
+            fire("PLAYER_REGEN_ENABLED")
+            assert(#cleared == 1 and cleared[1] == giver, "cleared once after combat, got " .. #cleared)
+            gossip:Show()
+            Tick()
+            assert(#marked == 2, "the giver marked again")
+            fire("PLAYER_REGEN_ENABLED")
+            assert(#cleared == 1, "a dialog open after combat keeps the mark, got " .. #cleared)
+            gossip:Hide()
+            Tick()
+            assert(#cleared == 2, "closed out of combat clears the kept mark, got " .. #cleared)
+        end)
+        S.npcDialog = on
+        for k in pairs(stubs) do rawset(_G, k, saved[k]) end
+        if not ok then error(err, 0) end
+    end },
     { name = "Spoken's actions only with Spoken", fn = function()
         local AC = rawget(_G, "ImprovedForever") and ImprovedForever.Actions
         if not AC then return end
