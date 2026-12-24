@@ -508,6 +508,9 @@ local function TakenRight(win)
     local m = F.Manager()
     for _, f in ipairs(m and m.shownFrames or {}) do edge(f) end
     for f in pairs(alongTop) do edge(f) end
+    -- (the window placed under win, opened after it: right of that one when win has no room under)
+    local under = docked[win] and docked[win].below and docked[win].below()
+    if under then edge(under) end
     local mine = docked[win] and docked[win].order or math.huge
     for f, d in pairs(docked) do
         if d.order and d.order < mine and not (d.below and d.below() == win) then edge(f) end

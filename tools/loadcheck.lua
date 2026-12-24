@@ -8847,6 +8847,20 @@ do
             assert(x == 532, "the task window not beside the profession window: " .. tostring(x))
         end)
     end }
+
+    CHECKS[#CHECKS + 1] = { name = "add task: a task window too long to go over opened after it, it stands right of that one", fn = function()
+        Rig(function(R)
+            local win, panel, prof = R.win, R.panel, R.prof
+            R.Put(prof, { GetLeft = 300, GetBottom = 500, GetTop = 600, GetRight = 500 })
+            rawset(_G, "GamepadMode", { FrameControlsManager = { shownFrames = { prof } } })
+            Show(panel)
+            R.Put(win, { GetLeft = 300, GetBottom = 150, GetTop = 600, GetRight = 588 })
+            win:Show()
+            R.IF.Focus.Place(panel)
+            local _, _, _, x, y = panel:GetPoint(1)
+            assert(x == 620 and y == -116, "not right of the task window: " .. tostring(x) .. ", " .. tostring(y))
+        end)
+    end }
 end
 
 CHECKS[#CHECKS + 1] = { name = "profession tasks: only the open profession's, the last removed closes it", fn = function()
