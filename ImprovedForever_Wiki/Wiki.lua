@@ -1127,6 +1127,7 @@ B.Add({
         .. " on the item. Watched, not taken: the button keeps"
         .. " its own action.",
     accepts = B.Single,
+    refuse = "Wiki: one button alone, not held with another and not pressed twice",
     specs = function() return B.One(LB.Key()) end,
     set = function(spec) LB.Settings().holdKey = spec or false end,
     reset = function() LB.Settings().holdKey = nil end,

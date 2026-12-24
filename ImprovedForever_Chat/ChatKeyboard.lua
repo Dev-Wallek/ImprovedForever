@@ -881,6 +881,7 @@ IF.Binds.Add({
         .. "channel (LT / RT), Start sends it. Watched only, not taken, so the buttons keep their own actions too ({A} "
         .. "still jumps): pick a combination you don't mind.",
     accepts = IF.Binds.NotDouble,
+    refuse = "The chat keyboard: one press, at most one button held, not twice",
     specs = function() return IF.Binds.One(CK.Key()) end,
     set = function(spec) CK.Settings().openKey = spec or false end,
     reset = function() CK.Settings().openKey = nil end,

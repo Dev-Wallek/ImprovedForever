@@ -195,12 +195,41 @@ local PAD = { PAD1 = true, PAD2 = true, PAD3 = true, PAD4 = true,
 function B.GameOwns(spec)
     local held, pressed = B.Parse(spec)
     if not pressed then return nil end
+    if pressed == "PADBACK" and IF.PadStyle() == "Shapes" then
+        return B.Text(spec) .. " is the PlayStation touchpad: pick a corner instead"
+    end
     if SYSTEM[pressed] then return IF.ButtonName(pressed) .. " is the game's (" .. SYSTEM[pressed] .. ")" end
     if PAD[pressed] then
         for _, key in ipairs(B.HeldList(held)) do
             if SHOULDERS[key] then return B.Text(B.Spec(held, pressed)) .. " is the game's (its targeting)" end
         end
     end
+end
+
+-- Why B.KeyOf(spec) gives no key for a press, in words (the Bindings tab,
+-- Recorder, SettingsPage): the game's first, then the crossbar, the wheels,
+-- a modifier of the game, a held button that is no modifier
+function B.NoKeyWhy(spec)
+    local why = B.GameOwns(spec)
+    if why then return why end
+    local held, pressed, double = B.Parse(spec)
+    if not pressed then return "Pick a button first" end
+    local N = IF.Native
+    if N and N.SlotOf(spec) then return B.Text(spec) .. " is a crossbar slot of the game: its slot holds what it runs" end
+    if double and N and N.SlotOf(B.Spec(held, pressed)) then
+        return B.Text(spec) .. " is a crossbar slot of the game: pressed twice, the slot can't be shared out"
+    end
+    if N and N.IsModifier(pressed) then
+        return B.Text(spec) .. " is a trigger that pages the crossbar: taking it would stop the paging"
+    end
+    if pressed == "PADRSTICK" then return B.Text(spec) .. " opens the wheels: their combos are theirs" end
+    if ModifierOf(pressed) then return B.Text(spec) .. " is a button the game uses as a modifier" end
+    for _, key in ipairs(B.HeldList(held)) do
+        if not ModifierOf(key) then
+            return IF.ButtonName(key) .. " held is no modifier: only a button the game uses as one can be held"
+        end
+    end
+    return B.Text(spec) .. " can't take an action: no key of its own"
 end
 
 -- The key an override binding for a press goes on ("PADLSTICK",
@@ -322,6 +351,7 @@ B.Add({
     desc = "Opens this settings panel",
     tip = "Pressed twice quickly, opens this panel. Once still opens the game's own menu.",
     accepts = function(spec) return spec == "PADFORWARD:double" end,
+    refuse = "The panel goes on the game's menu button, pressed twice only",
     specs = function() return IF.db.menuDouble ~= false and { "PADFORWARD:double" } or {} end,
     set = function(spec) IF.db.menuDouble = spec ~= nil end,
     reset = function() IF.db.menuDouble = nil end,

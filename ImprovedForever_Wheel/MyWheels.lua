@@ -421,6 +421,7 @@ B.AddSource(function()
                 return B.SpecCombo(spec) ~= nil or IF.Native.SlotOf(spec) ~= nil
                     or (not double and B.KeyOf(spec) ~= nil)
             end,
+            refuse = "A wheel: R3 (with L1, L2, R1 or R2 held), a crossbar slot, or one press an action can take",
             specs = function()
                 local specs = {}
                 for _, combo in ipairs(IF.COMBOS) do

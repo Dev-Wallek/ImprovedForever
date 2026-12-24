@@ -709,6 +709,7 @@ B.Add({
     tip = "Clicking the touchpad runs what its corner holds (set on its corners here). PlayStation controllers only:"
         .. " the touchpad's corners are not a button, so no other press can take one.",
     accepts = function(spec) return spec == "PADBACK" and IF.PadStyle() == "Shapes" end,
+    refuse = "The touchpad corners go on the PlayStation touchpad click only",
     specs = function()
         local on = IF.Touch.GetSettings().enabled ~= false and IF.PadStyle() == "Shapes"
         return on and { "PADBACK" } or {}
@@ -727,6 +728,7 @@ B.Add({
     tip = "Does what the game's own touchpad click does: puts the pad on its panels, the party panel on the left "
         .. "among them. For when the touchpad click is taken by the corners.",
     accepts = function(spec) return B.Overridable(spec) end,
+    refuse = "Focus panels: a single press, not pressed twice",
     specs = function() return IF.db.focusKey and B.One(IF.db.focusKey) or {} end,
     set = function(spec)
         IF.db.focusKey = spec

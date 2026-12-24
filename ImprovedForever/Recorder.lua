@@ -165,7 +165,7 @@ local function FinishKey(s)
         local ok, why = true, nil
         if o.acceptKey then ok, why = o.acceptKey(s) end
         if not ok then
-            menu.Toast(why or (IF.Binds.KeyText(s) .. " can't be used for this"), true, 3)
+            menu.Toast(why or (IF.Binds.KeyText(s) .. " has no keyboard press here"), true, 3)
             if o.onCancel then o.onCancel() end
         else
             o.onKey(s)
@@ -313,7 +313,7 @@ function R.Finish(cancel)
             if o.onCancel then o.onCancel() end
         elseif o.accept and not o.accept(s, i) then
             local reject = type(o.reject) == "function" and o.reject(s) or o.reject
-            menu.Toast(reject or (IF.Binds.Text(s) .. " can't be used for this"), true, 3)
+            menu.Toast(reject or IF.Binds.NoKeyWhy(s), true, 3)
             if o.onCancel then o.onCancel() end
         else
             o.onDone(s, i)

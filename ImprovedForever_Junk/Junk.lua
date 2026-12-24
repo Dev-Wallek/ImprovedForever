@@ -432,6 +432,7 @@ B.Add({
         .. " Junk, offered first by the Destroy panel. Remembered for this character. Only while a bag is open;"
         .. " watched, not taken: the button keeps its own action.",
     accepts = B.NotDouble,
+    refuse = "Mark Junk: one press, at most one button held, not twice",
     specs = function() return J.Settings().mark and B.One(J.MarkKey()) or {} end,
     set = function(spec)
         J.Settings().mark = spec ~= nil
@@ -472,6 +473,7 @@ B.Add({
         .. " does, 12 items at most a press unless Keep it buyable is off. Watched, not taken: the button"
         .. " keeps its own action.",
     accepts = B.NotDouble,
+    refuse = "Sell All Junk: one press, at most one button held, not twice",
     specs = function() return B.One(J.SellKey()) end,
     set = function(spec) J.Settings().sellKey = spec or false end,
     reset = function() J.Settings().sellKey = nil end,

@@ -1096,6 +1096,33 @@ local CHECKS = {
         assert(other == 0, "an unrelated CVar set the bindings again")
         assert(applied == (O and 1 or 0) + (MW and 1 or 0) + (T and 1 or 0), "a modifier CVar left the bindings as they were")
     end },
+    -- (a press the Bindings tab refuses names its cause: one press for each)
+    { name = "refused presses name their cause", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local B, N = IF and IF.Binds, IF and IF.Native
+        if not (B and N) then return end
+        local savedSlot, savedMod, savedStyle, savedGet = N.SlotOf, N.IsModifier, IF.PadStyle, C_CVar.GetCVar
+        N.SlotOf = function(spec) return spec == "PAD1" and 1 or nil end
+        N.IsModifier = function(key) return key == "PADLTRIGGER" end
+        IF.PadStyle = function() return "Shapes" end
+        C_CVar.GetCVar = function(name) return name == "GamePadEmulateShift" and "PADLSHOULDER" or "0" end
+        local cases = {
+            { "PAD1", "crossbar slot" },
+            { "PAD1:double", "crossbar slot" },
+            { "PADLTRIGGER", "pages the crossbar" },
+            { "PADRSTICK", "wheels" },
+            { "PADBACK", "touchpad" },
+            { "PADLSHOULDER", "modifier" },
+            { "PAD1+PAD2", "no modifier" },
+            { "PAD3", "take an action" },
+        }
+        for _, case in ipairs(cases) do
+            local why = B.NoKeyWhy(case[1])
+            assert(type(why) == "string" and why ~= "", case[1] .. " names no reason")
+            assert(why:find(case[2], 1, true), case[1] .. " says \"" .. why .. "\", not " .. case[2])
+        end
+        N.SlotOf, N.IsModifier, IF.PadStyle, C_CVar.GetCVar = savedSlot, savedMod, savedStyle, savedGet
+    end },
     { name = "config panel presses", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Menu and #IF.Menu.TABS > 0) then return end

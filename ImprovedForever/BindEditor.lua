@@ -1056,7 +1056,7 @@ function P:BindEntry(e)
         end,
         reject = function(spec)
             return B.GameOwns(spec) or (not def and IF.Override.Refusal(spec, e.action))
-                or (def and def.refuse) or ((e.name or "It") .. " can't go on that press")
+                or (def and def.refuse) or B.NoKeyWhy(spec)
         end,
         onDone = function(spec, info)
             local held, pressed, double = B.Parse(spec)
@@ -1230,15 +1230,18 @@ function P:ComposeSave()
         local heldStr = #held > 0 and table.concat(held, "+") or nil
         local layer = heldStr and touch.LayerOf(heldStr)
         local def = e.def
-        if (heldStr and not layer) or (def and not (def.corner or IF.Actions.IsWindow(def.id))) then
-            return menu.Toast((e.name or "It") .. " can't go on that press", true, 3)
+        if heldStr and not layer then
+            return menu.Toast(B.Text(spec) .. ": the held button is no touchpad layer", true, 3)
+        end
+        if def and not (def.corner or IF.Actions.IsWindow(def.id)) then
+            return menu.Toast((e.name or "It") .. " takes no corner of the touchpad", true, 3)
         end
         self.compose = nil
         return self:BindCorner(region, e, nil, c.double and true or nil, layer)
     end
     if o.accept and not o.accept(spec) then
         local reject = type(o.reject) == "function" and o.reject(spec) or o.reject
-        return menu.Toast(reject or (B.Text(spec) .. " can't be used for this"), true, 3)
+        return menu.Toast(reject or B.NoKeyWhy(spec), true, 3)
     end
     self.compose = nil
     o.onDone(spec, {})
