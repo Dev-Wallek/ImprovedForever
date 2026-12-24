@@ -51,8 +51,9 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Kleinere
 
-- Fenster Finanzen und Tagebuch: Knöpfe mit der Maus, S-365 (`feedback-dez.md`).
-- S-140: `new-features-nov.md` nennt „Name over the interact target“ und „Interact range“ gebaut, im Code gibt es beide nicht (nur „All interact icons“ und „Track your gathering“ im Minimap-Tab). Bauen oder streichen?
+- „Add Task“ unter dem Task-Fenster (S-364): wechselt das Pad mit L2/R2 ins Task-Fenster, während „Add Task“ offen ist, liegt dessen Legende (6 unter dem Fenster) über dem oberen Rand von „Add Task“ (10 darunter). Vorschlag: die Legende steht dann unter „Add Task“. Wartet auf Test 294 und die Wahl des Nutzers.
+- S-363 bis S-365, S-107 und S-4 gebaut, warten auf Tests 294, 324 bis 327.
+- S-140 (`new-features-nov.md`): Markieren in der Spielwelt, Wünsche gesammelt; die Auswahl folgt nach Test 323.
 - Auktionshaus-Tage in UTC (`Today()` in `Auction.lua`), Journal-Tage in Ortszeit: ein AH-Tag beginnt um 01:00 MEZ. Umstellen bräuchte eine Migration aller gespeicherten Tage; erst bei echtem Bedarf (`review-auction-2026-11-30.md` #10).
 - Einstellungsfenster hängt (Elemente übereinander, kein Weg hinaus): Ursache offen, Test 136 liefert die Fehlerzeile. Verdacht: eine Seite scheitert beim Aufbau (Junk-Tab zuletzt offen).
 - Rare-NPCs (Rang 2 und 4 in `WorldData.lua`, 507 mit Spawnpunkten): Wiki-Liste je Zone mit „Show on Map“, Pins auf Welt- und Peek-Karte, beim Mouseover/Ziel erkannt hervorgehoben auf der Minimap und dezent gemeldet. Entschieden: Karten-Pins standardmäßig an, Schalter im Map-Tab; Fund in der Mitte der Panel-Leiste (wenn an), auffällig im Chat, kurzer Ton nur beim ersten Fund; Minimap-Pin am nächsten Spawnpunkt, bis angezielt oder Zone verlassen. a + b gebaut in `feat/rares`, in `test/all` (Test 141); Erkennung nach Sonde `rares` (Test 140).
@@ -67,7 +68,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Gebaut, wartet auf Test (Branch in `test/all`)
 
-- `new-features-nov.md`: Bedrohungsmesser (`feat/threat`, S-137/S-138), Lootbares und Sammel-Ortung (`feat/loot-highlight`, S-140), Rested-Erinnerungen (`feat/xp-reminder`, S-143), überwachte Tasten (`refactor/key-watch`, S-146); Tests 144–154.
+- `new-features-nov.md`: Bedrohungsmesser (`feat/threat`, S-137/S-138), Symbole und Sammel-Ortung im Minimap-Tab (`feat/loot-highlight`), Rested-Erinnerungen (`feat/xp-reminder`, S-143), überwachte Tasten (`refactor/key-watch`, S-146); Tests 144–154.
 
 - Berufskarte (`feat/professions`, `professions.md`; Tests 107–108).
 - Taschen-Modul Bags & Bank (`feat/bags`, S-82 bis S-85; Tests 100–102, 105); Ausrüstung (S-186, 5a967a0, nur in `test/all`, noch nicht in `feat/bags`; Tests 211–212).

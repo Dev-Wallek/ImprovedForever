@@ -54,7 +54,7 @@ Decided: A check in tools/loadcheck.lua goes through one press for each cause ab
 Depends on: S-106
 
 ### S-109 Tests im Spiel eintragen
-Tests zu S-106, S-107, S-114 und S-116 in `ForeverTestPad/tests/tests.md`, `next-tests.md` nachziehen (S-104: 117, S-105: 119–122, S-108: 118, S-114: 123, S-116: 124 stehen schon). Dazu `docs/appboost/features.md` und `CHANGELOG.md` für alles, was der Plan neu bringt.
-- [ ] jeder Schritt hat einen Test in `tests.md`, Generator gelaufen
-- [ ] `features.md` und `CHANGELOG.md` nennen Autorun-Aktion, Peek map ohne Fokus, Gründe im Editor
+Tests in `ForeverTestPad/tests/tests.md` und `next-tests.md`: S-104: 117, S-105: 119–122, S-106: 313, S-107: 325, S-108: 118, S-114: 123, S-116: 124. Dazu `CHANGELOG.md` beim nächsten Release des Kerns.
+- [x] jeder Schritt hat einen Test in `tests.md`, Generator gelaufen
+- [ ] `CHANGELOG.md` nennt Autorun-Aktion, Peek map ohne Fokus, Gründe im Editor
 Depends on: S-107, S-114, S-116

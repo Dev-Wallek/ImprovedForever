@@ -16,7 +16,7 @@ Decided: The prompt is not laid out anew each frame: only when the game's box is
 - [ ] Check in `tools/loadcheck.lua`: beim Händler und im Berufsfenster setzt unser Code nie Breite, Größe oder Anker der Spiel-Legende (`promptContainerFrame`); der Hinweis bleibt sichtbar und am selben Platz, wenn das Spiel die Legende mehrmals auf ihre Breite zurücksetzt
 - [ ] Check in `tools/loadcheck.lua`: der Hinweis verschwindet mit der Spiel-Legende, beim Öffnen unseres Fensters und im Kampf, und kommt danach wieder; Y öffnet die Tasks beim Händler, R2 gehalten + A „Add Task“
 - [x] `setWidth`, `baseWidth`, `GiveBackWidth` und die drei eigenen Hinweis-Rahmen sind weg
-- [ ] `luajit tools/loadcheck.lua each` grün
+- [x] `luajit tools/loadcheck.lua each` grün
 
 Depends on: none
 
@@ -31,7 +31,7 @@ Decided: The comment block over F.Dock and the Placement section of CLAUDE.md ea
 - [ ] Check in `tools/loadcheck.lua`: bei offenem Task-Fenster steht „Add Task“ mit gleicher linker Kante 10 unter dessen Unterkante; wächst das Task-Fenster, rückt es nach; beide überlappen nie
 - [ ] Check in `tools/loadcheck.lua`: ohne Task-Fenster steht „Add Task“ neben dem Berufsfenster; passt es nicht unter ein langes Task-Fenster, steht es rechts davon
 - [ ] Check in `tools/loadcheck.lua`: geht das Task-Fenster erst auf, während „Add Task“ offen ist, steht es trotzdem direkt neben dem Berufsfenster
-- [ ] `luajit tools/loadcheck.lua each` grün
+- [x] `luajit tools/loadcheck.lua each` grün
 
 Depends on: none
 

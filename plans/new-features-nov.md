@@ -88,14 +88,32 @@ Depends on: S-137
 
 ## Glitzern
 
-### S-140 Einstellung „Lootbares hervorheben“
-Setzt die Werte aus S-132 beim Einschalten und nach jedem Wechsel der Eingabe neu, stellt die alten beim Ausschalten wieder her (wie `Touchpad.lua` `SetCVarSafe`); dazu die Ortung der eigenen Sammelberufe auf der Minikarte. Die Einstellung sagt, was sie zeigt: Symbole über dem Ziel in Reichweite, kein Leuchten über allem.
-Gebaut in `feat/loot-highlight`, in `test/all`. Symbole, Name und Reichweite im Kern (`ImprovedForever/InteractIcons.lua`, `IF.db.interact`), Einstellungen im Immersion-Tab (Body → „Interact icons“), ohne Immersion unter General; alter Wert aus `minimap.interactIcons` übernommen. Temporäre CVars über den gespeicherten (wie Forevers Pad-Modus, der selbst Reichweite 20, `SoftTargetInteractArc` 1 = nur vorne setzt), neu gesetzt nach Login und `GAME_PAD_ACTIVE_CHANGED`. Ortung bleibt im Minimap-Tab „Gathering“ (`Highlight.lua`), auch bei `SKILL_LINES_CHANGED`.
-- [ ] „All interact icons“: Symbole über Leichen, Truhen, Kräutern, Erz, Quest-Objekten; nach Maus ↔ Pad noch an; aus stellt die alten Werte her; alter Minimap-Wert übernommen
-- [ ] „Name over the interact target“: Name über Spielobjekten sichtbar (unbekannt, ob `SoftTargetNameplateInteract` bei Objekten wirkt)
-- [ ] „Interact range“ 30/40: Symbol erscheint weiter weg (Höchstwert unbekannt); „The game's“ stellt 20 (Pad) / 10 her
-- [ ] Ohne Immersion: Felder unter General → Gamepad; mit Immersion nur dort
-- [ ] „Track your gathering“: Kräuter- bzw. Erzsuche an, nur für eigene Berufe
+### S-140 In der Welt markieren, was nicht von sich aus glitzert
+Kind: decision
+Ziel des Nutzers: Dinge, mit denen man interagieren kann und die nicht von sich aus glitzern, in der Spielwelt markieren, nicht auf der Karte. Truhen und Leichen zum Häuten ja, Leichen zum Looten nein (die glitzern schon). Nach Test 323 entscheidet der Nutzer, welche Wünsche gebaut werden.
+
+Heute im Code: `ImprovedForever_Minimap/Highlight.lua` mit „All interact icons“ (Symbole des Spiels über dem Ziel in Reichweite) und „Track your gathering“ (Ortung der eigenen Sammelberufe).
+
+Wünsche:
+- [ ] Truhen, Kräuter und Erz
+- [ ] Leichen zum Häuten, sobald sie gelootet sind
+- [ ] Questgegenstände und Questobjekte
+- [ ] Türen, Hebel, Bücher und andere Objekte, geheime Stellen eingeschlossen, soweit das Spiel sie als Ziel meldet; Stühle nicht
+- [ ] Briefkästen
+- [ ] je Art ein Schalter
+- [ ] in Städten und Gasthäusern automatisch aus: nur die Markierung, die Interaktionstaste bleibt unberührt (Vorschlag: an)
+- [ ] in Dungeons an, abschaltbar; Truhen dort am Symbol erkennen, falls das Spiel ihre Namen versteckt (Questkisten zählen dann mit)
+- [ ] im Kampf aus, abschaltbar
+- [ ] alle Einstellungen mit dem Pad bedienbar
+- [ ] Markierung rund um die Figur, nicht nur in Blickrichtung
+
+Befund (Quellcode und Beschreibungen fremder Addons, im Spiel ungeprüft):
+- Alles in Sicht zu markieren geht nicht: ein Addon erfährt nur von Objekten in der Nähe, laut Node Sight etwa 15 Meter; `SoftTargetInteractRange` 30 oder 40 hilft darüber nicht hinaus. Ob mehrere Objekte zugleich gehen, ist offen; bei Leichen wohl nur die, welche die Interaktionstaste trifft.
+- Node Sight Sparkles hängt sein Glitzern an die Namensplakette des Objekts und liest die Art am Symbol des Spiels ab. Leichen haben nur mit `SoftTargetNameplateInteract` 1 und gezeigten gegnerischen Plaketten eine. `SoftTargetInteractArc` 2 trifft rundum.
+- Risiko: Zugriffe auf Namensplaketten können die Interaktionstaste am Pad blockieren (`CLAUDE.md`, `docs/taint.md`). Blockiert Test 323 etwas, bleibt nur das Symbol des Spiels über dem Ziel, ohne Plaketten.
+- Eine geheime Stelle ohne eigenes Objekt bleibt unsichtbar.
+
+Question: Welche Wünsche werden gebaut, selbst oder mit dem fertigen Addon? Erst nach Test 323; vor dem Bau das Aussehen als ASCII zur Wahl.
 Depends on: S-132
 
 ## Bank-Post
