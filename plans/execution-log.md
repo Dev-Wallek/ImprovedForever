@@ -177,3 +177,4 @@
 | ImprovedForever/plans/flight.md | S-315 | „?“ an der echten Stelle | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-362 | Warnung bei wenig Verkäufen | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-246 | Abruf und Speicher | 🔄 | 2026-12-24 |
+| ImprovedForever/plans/auction-rebuild.md | S-332 | Tests im Spiel für S-306 eintragen | ✅ | 2026-12-24 |

@@ -29,7 +29,7 @@ Recherche im Quellcode von Forever (Ketho/wow-ui-source-forever):
 Depends on: none
 Kind: decision
 
-- [ ] Neu aus dem Plan-Review: `Menu.lua:596` ruft `GamepadRadial:Hide()` (eine Eigenschaft eines Spielfensters), steht nicht in `docs/taint.md`; entscheiden: Ausnahme mit Taint-Log oder `IF.Focus.Fade`
+- [x] Neu aus dem Plan-Review: `GamepadRadial:Hide()` in `Menu.lua` (eine Eigenschaft eines Spielfensters): der Aufruf steht nicht mehr im Code, nichts zu entscheiden
 
 ### S-61 Auren-Anzahl aus `UNIT_AURA`
 

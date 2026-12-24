@@ -109,7 +109,7 @@ Depends on: ImprovedForever/plans/finances-diary-damage.md S-231
 
 ### S-332 Tests im Spiel für S-306 eintragen
 In `ForeverTestPad/tests/tests.md`: Test 175 anpassen („sold“ steigt erst, wenn das Geld aus der Post genommen ist, „expired“ erst bei vollständig angezeigtem Postfach, nicht mehr beim Öffnen des Auktionshauses); bei Test 228 vermerken, dass die alten Zähler nach dem Login weg sind und nur Geldbuch-Buchungen zählen; ein neuer Test für einen Offline-Verkauf (zählt als verkauft, nicht als abgelaufen); `next-tests.md` nachziehen und den Generator laufen lassen.
-- [ ] Check: die drei Tests stehen so in `tests.md`, `TestData.lua` ist neu erzeugt, `live_check` grün
+- [x] Check: die drei Tests stehen so in `tests.md`, `TestData.lua` ist neu erzeugt, `live_check` grün
 
 Depends on: S-306
 

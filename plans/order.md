@@ -2,6 +2,15 @@
 
 Schritte, die hier fehlen, kommen danach. `controller-addons.md` ruht ohne Priorität.
 
+Rückmeldungen Dezember (`feedback-dez.md`)
+
+- S-363 to S-365
+
+Belegung (`bindings-overhaul.md`)
+
+- S-107
+- S-109
+
 Nur der letzte niedrigste Preis (`lowest-price.md`)
 
 - S-333 to S-340
