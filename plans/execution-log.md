@@ -180,3 +180,4 @@
 | ImprovedForever/plans/auction-rebuild.md | S-332 | Tests im Spiel für S-306 eintragen | ✅ | 2026-12-24 |
 | ImprovedForever/plans/feedback-dez.md | S-363 | Hinweise neben der Legende des Spiels ohne Flackern | ✅ | 2026-12-24 |
 | ImprovedForever/plans/feedback-dez.md | S-364 | „Add Task“ unter dem Task-Fenster | ✅ | 2026-12-24 |
+| ImprovedForever/plans/feedback-dez.md | S-365 | Finanzen und Tagebuch: Knöpfe mit der Maus | ✅ | 2026-12-24 |

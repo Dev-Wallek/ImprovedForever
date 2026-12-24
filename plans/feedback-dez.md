@@ -41,6 +41,6 @@ Decided: Exactly as ImprovedForever_Damage/DamageWindow.lua does it: the defs ar
 Decided: The buttons are what IF.InputLegend makes of the existing defs: Finances shows Filter, the characters switch, Bookings (only outside the detail view) and Back or Close; Diary shows Close. No new buttons, no new layout.
 - [ ] Check in `tools/loadcheck.lua`: ohne Pad zeigen beide Fenster ihre Knöpfe; in Finanzen wechseln Filter, Charaktere und Zurück per Klick, im Tagebuch schließt Close
 - [ ] Check in `tools/loadcheck.lua`: mit dem Pad bleibt die Legende wie vorher
-- [ ] `luajit tools/loadcheck.lua each` grün
+- [x] `luajit tools/loadcheck.lua each` grün
 
 Depends on: none

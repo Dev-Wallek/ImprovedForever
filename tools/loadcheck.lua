@@ -5862,6 +5862,7 @@ local CHECKS = {
         if not (IF and IF.Finances and IF.Finances.Window) then return end
         local view, win = IF.Finances.Window, rawget(_G, "ImprovedForeverFinances")
         local padWas, shownWas, detailWas, focusWas = IF.Input.Pad, win.__shown, view.detail, view.focus
+        local modeWas, allWas = view.mode, view.all
         local ok, e = pcall(function()
             local legend = Up(view.Render, "legend", 0)
             local function Legend(key)
@@ -5876,14 +5877,42 @@ local CHECKS = {
             check(Legend("PAD4") == "Filter" and Legend("PAD3") and Legend("PAD1") == "Bookings"
                 and Legend("PAD2") == "Close", "no mouse buttons with the pad off")
             check(legend.row:IsShown(), "the mouse buttons are not shown")
+            -- (a click: the button's mouse down and up, as the game sends them)
+            local function Click(label)
+                for _, ps in pairs(Up(legend.Set, "mouseBuilt", 0)) do
+                    for _, p in ipairs(ps) do
+                        if p:IsShown() and p.__text == label then
+                            p.__scripts.OnMouseDown(p, "LeftButton")
+                            p.__scripts.OnMouseUp(p, "LeftButton")
+                            return
+                        end
+                    end
+                end
+                error("no mouse button " .. label, 0)
+            end
+            local mode, all = view.mode, view.all
+            Click("Filter")
+            check(view.mode ~= mode, "Filter by mouse does nothing")
+            Click(view.all and "This character" or "All characters")
+            check(view.all ~= all, "the characters switch by mouse does nothing")
+            view.detail = "x"
+            view:Render()
+            Click("Back")
+            check(view.detail == nil, "Back by mouse does nothing")
             IF.Input.Pad = function() return true end
             view:Render()
             check(not legend:IsShown(), "the legend shows with the pad on the game's window")
             view.focus = "ours"
             view:Render()
             check(Legend("PAD4") == "Filter" and Legend("PAD2") == "Close", "the pad's legend lost")
+            IF.Input.Pad = function() return false end
+            view.focus = "window"
+            view:Render()
+            Click("Close")
+            check(not win:IsShown(), "Close by mouse does nothing")
         end)
         IF.Input.Pad, win.__shown, view.detail, view.focus = padWas, shownWas, detailWas, focusWas
+        view.mode, view.all = modeWas, allWas
         if not ok then error(e, 0) end
     end },
     -- (S-365: the Diary's Close shows with the mouse too, and with the pad only while it has the pad)
@@ -5904,12 +5933,30 @@ local CHECKS = {
             view:Render()
             check(Legend("PAD2") == "Close", "no Close with the mouse")
             check(legend.row:IsShown(), "the mouse's Close is not shown")
+            -- (a click: the button's mouse down and up, as the game sends them)
+            local function Click(label)
+                for _, ps in pairs(Up(legend.Set, "mouseBuilt", 0)) do
+                    for _, p in ipairs(ps) do
+                        if p:IsShown() and p.__text == label then
+                            p.__scripts.OnMouseDown(p, "LeftButton")
+                            p.__scripts.OnMouseUp(p, "LeftButton")
+                            return
+                        end
+                    end
+                end
+                error("no mouse button " .. label, 0)
+            end
             IF.Input.Pad = function() return true end
             view:Render()
             check(not legend:IsShown(), "the legend shows with the pad on the game's window")
             view.focus = "ours"
             view:Render()
             check(Legend("PAD2") == "Close", "the pad's Close lost")
+            IF.Input.Pad = function() return false end
+            view.focus = "window"
+            view:Render()
+            Click("Close")
+            check(not win:IsShown(), "Close by mouse does nothing")
         end)
         IF.Input.Pad = padWas
         win:Hide()
