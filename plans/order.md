@@ -25,6 +25,7 @@ Sammler: klären und sammeln (`collector.md`), läuft parallel in eigenem Repo
 - S-345 to S-348
 - S-353 to S-358
 - S-244 to S-247
+- S-256
 
 Webseite und Daten-Addon (`collector.md`)
 
@@ -38,4 +39,4 @@ Auktionshaus: Marktdaten des Sammlers (`auction-rebuild.md`)
 
 Zuletzt (`collector.md`)
 
-- S-255 to S-256
+- S-255

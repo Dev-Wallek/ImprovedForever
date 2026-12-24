@@ -29,7 +29,7 @@ Der Nutzer legt die `.env` an und startet ein kleines Testprogramm, das Antworte
 - [x] Anteil der Items ohne Namen in der API, und woher der Name sonst kommt
 - [x] Gibt es den Endpunkt für NPC-Aussehen in Forever?
 
-Befund (22.12., Testprogramm `hearthmarket/cmd/probe`, zwei Stände um 20:02 und 21:03 UTC):
+Befund (22.12., ein Testprogramm, seit S-246 ersetzt, zwei Stände um 20:02 und 21:03 UTC):
 - Alle drei Häuser liefern, zusammen rund 772.000 Auktionen, 74 MB (gepackt 7,7 MB) in etwa 1,6 s. Neue Daten kamen nach 60 Minuten, sie waren beim Abruf 10 bis 20 Minuten alt.
 - Die Nummer bleibt gleich: rund 616.600 Auktionen standen in beiden Ständen, keine mit anderem Item, anderer Variante oder anderem Preis. In der Stunde kamen 188.000 dazu, 155.500 verschwanden.
 - Bei 1.126 Auktionen sank die Menge (91.000 Stück), bei keiner stieg sie. Das gibt es nur bei Stapelware (`commodities`); in `auctions` hat jede Auktion Menge 1.
@@ -53,10 +53,14 @@ Decided (22.12., Nutzer): Auktionen stehen nur einzeln in der Datenbank, solange
 | Archiv je Stunde: neue und verschwundene Auktionen, Mengenänderungen | 30 Tage | 0,2 bis 0,4 GB |
 
 Eine Variante ist die Item-Nummer mit ihren `bonus_lists`. Die Byte je Zeile sind gemessen, die Mengen aus einem Stand hochgerechnet.
-- [ ] Größe jedes Teils nach 24 Stunden, hochgerechnet auf 30 Tage, zusammen höchstens 1 GB
-- [ ] Dauer der Abfrage für eine Item-Seite und die Übersicht
+- [x] Größe jedes Teils nach 24 Stunden, hochgerechnet auf 30 Tage, zusammen höchstens 1 GB
+- [x] Dauer der Abfrage für eine Item-Seite und die Übersicht
 - [ ] Beeinflussen `context` und `modifiers` den Preis? Wenn nicht, werden sie nicht gespeichert
 - [ ] Stimmen die Laufzeiten aus S-247? Bei stündlichen Ständen steht eine Auktion, die mit `MEDIUM` auftaucht, in höchstens 2 Ständen, mit `LONG` in höchstens 8, mit `VERY_LONG` in höchstens 24
+
+Decided (24.12., Nutzer): höchstens 1 GB Arbeitsspeicher und 1 GB Daten; Verlauf aller Items je Stunde über 30 Tage, Archiv 7 Tage.
+
+Befund (24.12., ein echter Tag 29-mal wiederholt): 424 MB, davon Archiv 242, Stundenwerte 134, Bewegungen je Preis 14, laufende Auktionen 5. Arbeitsspeicher 0,17 GB, beim Abruf kurz 0,33 GB. Übersicht 0,09 s, Item-Seite unter 0,01 s, Auswertung aller Häuser nach neuen Daten 2,4 s. Die Stundenwerte liegen gepackt in einer Zeile je Tag und Item statt in einer je Stunde.
 
 Depends on: S-244
 Kind: spike
@@ -64,10 +68,11 @@ Kind: spike
 ## Phase 2: Sammeln
 
 ### S-246 Abruf und Speicher
-Holt, sobald neue Daten da sind, und löscht alles über 30 Tage. Ein ausgefallener Abruf hinterlässt eine erkennbare Lücke statt falscher Verkäufe. Speichert in der Form von S-245: laufende Auktionen, Summen je Stunde und Tag, Archiv.
-- [ ] Check: aus dem Archiv entsteht jeder Stand wieder mit denselben Auktionen, Preisen und Mengen
-- [ ] Check: aus dem Archiv neu berechnete Summen sind gleich den gespeicherten
-- [ ] Check: Stundenwerte von Ausrüstung über 7 Tage und alles über 30 Tage sind gelöscht, auch im Archiv
+Holt, sobald neue Daten da sind, und löscht alles über 30 Tage. Ein ausgefallener Abruf hinterlässt eine erkennbare Lücke statt falscher Verkäufe. Speichert in der Form von S-245: laufende Auktionen, Summen je Stunde, Archiv.
+- [x] Check: aus dem Archiv entsteht jeder Stand wieder mit denselben Auktionen, Preisen und Mengen
+- [x] Check: aus dem Archiv neu berechnete Summen sind gleich den gespeicherten
+- [x] Check: Archiv über 8 Tage und alles über 30 Tage sind gelöscht
+- [ ] Check: läuft mit der echten API mehrere Tage ohne Lücke
 
 Depends on: S-245
 
@@ -80,8 +85,8 @@ Decided (22.12., Nutzer): Ob eine verschwundene Auktion abgelaufen sein kann, fo
 - Verschwunden heißt: im letzten Stand noch da, im nächsten nicht mehr. Liegt der nächste Stand vor dem Beginn des Fensters, war es kein Ablauf, und Preis und neue Angebote entscheiden; sonst zählt sie nicht. Bis 5 Minuten nach dem Beginn gilt noch als davor: die Stände kommen nicht auf die Sekunde stündlich (20:02:54, 21:03:02), sonst fiele jede 2-Stunden-Auktion heraus.
 - Fehlt ein Abruf, wird das Fenster von selbst breiter. Fehlen Stände über 6 Stunden, ist die Laufzeit unbekannt.
 - Bei unbekannter Laufzeit, auch bei allen Auktionen des allerersten Stands, gilt das Ende der letzten Restzeit: frühester Ablauf ist der letzte Stand plus 2 Stunden bei `LONG`, plus 12 bei `VERY_LONG`; `SHORT` und `MEDIUM` zählen nicht.
-- [ ] Check je Laufzeit: verschwunden im letzten Stand vor dem Fenster zählt, im Fenster nicht, auch wenn die Stände um einige Sekunden schwanken
-- [ ] Check: Lücke im Abruf und Auktion aus dem allerersten Stand
+- [x] Check je Laufzeit: verschwunden im letzten Stand vor dem Fenster zählt, im Fenster nicht, auch wenn die Stände um einige Sekunden schwanken
+- [x] Check: Lücke im Abruf und Auktion aus dem allerersten Stand
 
 Depends on: S-246
 
@@ -246,7 +251,7 @@ Decided: Grundlage ist ein Tag Daten: nach 0, 1, 2 und 10 oder mehr Verkäufen i
 Depends on: S-359, S-361
 
 ### S-250 Merkliste, Anbindung an die Datenbank
-Die Seiten lesen aus der Datenbank von S-246 statt aus den Rohständen; dazu kommt eine Merkliste.
+Die Seiten lesen aus der Datenbank von S-246 statt aus den Rohständen (gebaut am 24.12. mit S-246); offen ist die Merkliste.
 
 Depends on: S-247, S-345
 
@@ -292,6 +297,8 @@ Depends on: S-350, S-251
 ### S-254 Daten-Addon erzeugen
 Schreibt je Item und Haus erzielbaren Preis, Absatz pro Tag, Trend und Stand als kleine Lua-Datei, ersetzt sie in einem Zug. Das Spiel liest sie bei Login und `/reload`. Nur für den eigenen Gebrauch: die Datei wird nie veröffentlicht.
 
+Dabei klären, wie Daten-Addon und SavedVariables zwischen Server, PC und Steam Deck wandern.
+
 Depends on: S-247
 
 ### S-255 Trefferquote je Signal
@@ -300,6 +307,13 @@ Prüft nach einigen Tagen, ob der erwartete Gewinn erreichbar war. Nur innerhalb
 Depends on: S-251, S-361
 
 ### S-256 Umzug auf den Heimserver
-Dabei klären, wie Daten-Addon und SavedVariables zwischen Server, PC und Steam Deck wandern.
+Sammler und Oberfläche laufen im Container; sie brauchen das Daten-Addon nicht.
 
-Depends on: S-254
+Vorbereitet (24.12.): `hearthmarket/deploy/` mit Anleitung, Dienst und `deploy.sh`, für einen Container mit 512 MB Arbeitsspeicher und 2 GB Platte.
+
+Decided (24.12., Nutzer): Gesammelt wird erst wieder, wenn der Server eingerichtet ist, nicht auf dem PC. Er beginnt mit leerer Datenbank, die ersten 25 Stunden sind gelöscht. Der Umzug kommt vor S-248 bis S-254.
+
+- [ ] Proxmox und Container eingerichtet, der Dienst übersteht einen Neustart
+- [ ] Der Server sammelt einen Tag ohne Lücke
+
+Depends on: S-246
