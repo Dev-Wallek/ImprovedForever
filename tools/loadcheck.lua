@@ -1360,6 +1360,71 @@ local CHECKS = {
         IF.Input.Pad = padWas
         if not ok then error(e, 0) end
     end },
+    -- (a prompt of ours joins the game's legend box: the box is only read, the prompt is laid out
+    -- only when the box is another one or the prompt was hidden, and hidden with no box)
+    { name = "legend prompt joins a box", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        check(IF and IF.LegendPrompt and IF.Input, "no IF.LegendPrompt: the prompts can't join the game's legend")
+        local box = CreateFrame("Frame")
+        box.GetFrameStrata = function() return "HIGH" end
+        box.GetFrameLevel = function() return 5 end
+        local touched = false
+        for _, name in ipairs({ "SetWidth", "SetHeight", "SetSize", "SetPoint", "ClearAllPoints",
+            "SetFrameStrata", "SetFrameLevel", "SetAlpha", "Show", "Hide", "SetShown" }) do
+            box[name] = function() touched = true end
+        end
+        local padWas = IF.Input.Pad
+        local ok, e = pcall(function()
+            IF.Input.Pad = function() return true end
+            local prompt = IF.LegendPrompt({ { "PAD4", nil, "Tasks" } })
+            local sets, strata, level = 0, nil, 0
+            local set = prompt.Set
+            prompt.Set = function(self, defs) sets = sets + 1 return set(self, defs) end
+            prompt.SetFrameStrata = function(_, s) strata = s end
+            prompt.SetFrameLevel = function(_, l) level = l end
+            prompt:Join(box)
+            check(prompt:IsShown(), "no prompt beside a box")
+            check(strata == "HIGH" and level > 5, "not the box's strata, or not above its level")
+            local _, relative, relativePoint, x = prompt:GetPoint(1)
+            check(relative == box and relativePoint == "TOPRIGHT" and x == -6, "not joined to the box's right edge, top")
+            local _, below, belowPoint, belowX = prompt:GetPoint(2)
+            check(below == box and belowPoint == "BOTTOMRIGHT" and belowX == -6, "not joined to the box's right edge, bottom")
+            -- (the game lays its box out again: the prompt stays where it is, it is not laid out again)
+            for _ = 1, 5 do prompt:Join(box) end
+            check(sets == 1, "laid out again for the same box")
+            local _, now, nowPoint, nowX = prompt:GetPoint(1)
+            check(prompt:IsShown() and now == box and nowPoint == "TOPRIGHT" and nowX == -6,
+                "the prompt moved or hid on the box's reset")
+            prompt:Hide()
+            prompt:Join(box)
+            check(sets == 2 and prompt:IsShown(), "a hidden prompt not shown again")
+            prompt:Join(nil)
+            check(not prompt:IsShown(), "no box, prompt shown")
+            check(not touched, "the game's box was set")
+        end)
+        IF.Input.Pad = padWas
+        if not ok then error(e, 0) end
+    end },
+    -- (the old prompts' width juggling and fallback box are gone from the modules: the game's legend
+    -- box is only read, the prompts join it through IF.LegendPrompt)
+    { name = "no width juggling of the game's legend", fn = function()
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        local gone = { "setWidth", "baseWidth", "GiveBackWidth", "PlacePrompt", "PlaceInLegend", "PlaceLootPrompt",
+            "HidePrompt", "HideLootPrompt", "InPrompt", "addLegend", "addPrompts", "local function Prompt(", "local function LootPrompt(" }
+        local found = {}
+        for _, file in ipairs({ "ImprovedForever/Pad.lua", "ImprovedForever_Auction/TaskCraft.lua",
+            "ImprovedForever_Auction/VendorTasks.lua", "ImprovedForever_Junk/Destroy.lua" }) do
+            local n = 0
+            for line in io.lines(ROOT .. file) do
+                n = n + 1
+                for _, name in ipairs(gone) do
+                    if line:find(name, 1, true) then found[#found + 1] = file .. ":" .. n .. ": " .. name end
+                end
+            end
+        end
+        check(#found == 0, "the old prompt code is back:\n" .. table.concat(found, "\n"))
+    end },
     -- (a switch's legend entry: the same table while it stays the same, a new one when it changes)
     { name = "switch hint kept", fn = function()
         local IF = rawget(_G, "ImprovedForever")

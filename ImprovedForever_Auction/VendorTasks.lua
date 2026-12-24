@@ -401,8 +401,6 @@ end)
 ---------------------------------------------------------------------------
 -- "Tasks" in the merchant window's legend, Triangle watched
 ---------------------------------------------------------------------------
-local LEGEND_PAD, PROMPT_GAP = 10, 15   -- the game's legend layout (InputLegendPromptGroup.lua)
-
 local function LegendBox()
     local footer = _G.MerchantFrame and _G.MerchantFrame.footer
     local legendFrame = footer and footer.isShown and footer.inputLegend
@@ -410,51 +408,7 @@ local function LegendBox()
     return box and box:IsVisible() and box or nil
 end
 
-local prompt
-local function Prompt()
-    if prompt == nil then
-        prompt = false
-        local merchant = _G.MerchantFrame
-        if not merchant then return nil end
-        local holder = K.NewFrame("Frame", nil, merchant)
-        local made, p = pcall(function()
-            local x = K.NewFrame("Frame", nil, holder, "InputPromptOneIconWithTextTemplate")
-            x:SetPromptInputIconKey(1, _G.GAMEPAD_FACE_TOP or KEY)
-            x:SetPromptText("Tasks")
-            x:EnablePrompt()
-            return x
-        end)
-        if made and p then
-            holder.prompt = p
-            holder:Hide()
-            prompt = holder
-        end
-    end
-    return prompt or nil
-end
-
-local function PlacePrompt(holder, box)
-    local width = box:GetWidth()
-    if holder.box ~= box or not holder.setWidth or math.abs(width - holder.setWidth) > 0.5 then
-        holder.box, holder.baseWidth = box, width
-        holder.prompt:ClearAllPoints()
-        holder.prompt:SetPoint("TOPLEFT", box, "TOPLEFT", width - LEGEND_PAD + PROMPT_GAP, -LEGEND_PAD)
-    end
-    holder:SetFrameLevel(box:GetFrameLevel() + 2)
-    holder.setWidth = holder.baseWidth + PROMPT_GAP + holder.prompt:GetWidth()
-    box:SetWidth(holder.setWidth)
-end
-
-local function HidePrompt()
-    local holder = prompt
-    if not holder or not holder:IsShown() then return end
-    holder:Hide()
-    local box = holder.box
-    if box and holder.setWidth and math.abs(box:GetWidth() - holder.setWidth) <= 0.5 then
-        box:SetWidth(holder.baseWidth)
-    end
-    holder.box, holder.setWidth = nil, nil
-end
+local prompt = IF.LegendPrompt({ { KEY, nil, "Tasks" } })
 
 -- With the mouse: a Tasks button of ours under the merchant's window (our
 -- own frame, only placed against the game's)
@@ -493,16 +447,10 @@ watch:SetScript("OnUpdate", function()
         open:Hide()
     end
     local box = can and LegendBox()
-    local holder = box and Prompt()
-    if holder then
-        PlacePrompt(holder, box)
-        holder:Show()
-    else
-        HidePrompt()
-    end
+    prompt:Join(box)
     local down = IsKeyDown and IsKeyDown(KEY) or false
     -- (only while the merchant's window has the pad: its legend up)
-    if down and not wasDown and holder then VT.Open() end
+    if down and not wasDown and box then VT.Open() end
     wasDown = down
 end)
 
@@ -517,7 +465,7 @@ events:SetScript("OnEvent", function(_, event)
     elseif event == "MERCHANT_CLOSED" then
         watch:Hide()
         open:Hide()
-        HidePrompt()
+        prompt:Hide()
         VT.Close()
     elseif event == "PLAYER_REGEN_DISABLED" then
         VT.Close()

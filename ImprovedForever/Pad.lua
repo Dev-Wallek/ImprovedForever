@@ -245,6 +245,7 @@ end
 -- press-and-hold ring round it, in legend.rings; pad = true: no button
 -- for it with the mouse), or { glyph = "DPAD_LR",
 -- text } (one glyph for a pair: the D-pad's left / right, up / down).
+-- (a pair's prompt: the slash between, unless plus = true: the game's big "+").
 -- Placed by the caller. legend.vertical = true stacks the prompts, one a line.
 local LEGEND_PAD, PROMPT_GAP, LINE_GAP = 10, 15, 4
 local legends = setmetatable({}, { __mode = "k" })
@@ -295,7 +296,7 @@ function IF.InputLegend(parent)
         local out = {}
         for i, def in ipairs(defs) do
             out[i] = table.concat({ Part(def[1]), Part(def[2]), Part(def[3]), tostring(def.glyph),
-                tostring(def.text), tostring(def.hold), tostring(def.pad) }, "\0")
+                tostring(def.text), tostring(def.hold), tostring(def.pad), tostring(def.plus) }, "\0")
         end
         return table.concat(out, "\1")
     end
@@ -315,7 +316,7 @@ function IF.InputLegend(parent)
                     x:SetPromptInputIconKey(1, def[1][1])
                     x:SetPromptInputIconKey(2, def[1][2])
                     -- (either of the pair: the game's "/" between, not its big "+")
-                    if _G.GAMEPAD_PROMPT_DIVIDER_SLASH then x:SetDividerType(_G.GAMEPAD_PROMPT_DIVIDER_SLASH) end
+                    if _G.GAMEPAD_PROMPT_DIVIDER_SLASH and not def.plus then x:SetDividerType(_G.GAMEPAD_PROMPT_DIVIDER_SLASH) end
                 else
                     x:SetPromptInputIconKey(1, def[1])
                 end
@@ -477,6 +478,29 @@ function IF.InputLegend(parent)
     end
 
     legends[legend] = true
+    return legend
+end
+
+-- A prompt of ours joined to the right edge of the game's legend box, in
+-- IF.InputLegend's look: legend:Join(box) lays it out beside box, the same
+-- top and bottom, the borders merged by LEGEND_JOIN (a gap: a positive
+-- number); Join(nil) hides it. The box is only read, never set.
+local LEGEND_JOIN = -6
+function IF.LegendPrompt(defs)
+    local legend = IF.InputLegend(UIParent)
+    legend:SetClampedToScreen(false)
+    function legend:Join(box)
+        if not box then return self:Hide() end
+        -- (laid out again only when the box is another one, or the prompt was hidden)
+        if self.box == box and self:IsShown() then return end
+        self.box = box
+        self:SetFrameStrata(box:GetFrameStrata())
+        self:SetFrameLevel(box:GetFrameLevel() + 2)
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", box, "TOPRIGHT", LEGEND_JOIN, 0)
+        self:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", LEGEND_JOIN, 0)
+        self:Set(defs)
+    end
     return legend
 end
 

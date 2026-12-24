@@ -389,9 +389,7 @@ end
 -- Menu.ModifyMenu, sat in the game's menu data and tainted the window's
 -- closing: ADDON_ACTION_FORBIDDEN).
 local ADD_KEY, ADD_HELD = "PAD1", "PADRTRIGGER"
-local addPrompts                   -- (in our own box: made at first use, the glyphs the pad's)
-local addLegend = IF.InputLegend(UIParent)
-addLegend:SetFrameStrata("HIGH")
+local addPrompt = IF.LegendPrompt({ { ADD_HELD, ADD_KEY }, nil, "Add Task", plus = true })
 local addWasDown, addShown = false, false   -- (the prompt up last frame: a press that closed the panel isn't one here)
 
 -- The profession window's legend, while it shows (its crafting page's)
@@ -415,70 +413,6 @@ local function CursorRecipe()
         return info and info.recipeID
     end)
     return ok and id or nil
-end
-
--- The prompt inside the game's own legend, as the Destroy panel's in the
--- loot window's (Destroy.lua): a holder of ours on the profession window,
--- the game's prompt template in it, set after the last of the game's
--- prompts inside the legend box, the box widened to hold it (its width
--- given back after); the legend is read, never handed anything
-local LEGEND_PAD, PROMPT_GAP = 10, 15   -- the game's legend layout (InputLegendPromptGroup.lua)
-local inPrompt
-local function InPrompt()
-    if inPrompt == nil then
-        inPrompt = false
-        local frame = _G.ProfessionsFrame
-        if not frame then
-            inPrompt = nil
-            return nil
-        end
-        local holder = K.NewFrame("Frame", nil, frame)
-        local ok, x = pcall(function()
-            local x = K.NewFrame("Frame", nil, holder, "InputPromptTwoIconWithTextTemplate")
-            x:SetPromptInputIconKey(1, _G.GAMEPAD_TRIGGER_RIGHT or ADD_HELD)
-            x:SetPromptInputIconKey(2, _G.GAMEPAD_FACE_BOTTOM or ADD_KEY)
-            x:SetPromptText("Add Task")
-            x:EnablePrompt()
-            return x
-        end)
-        if ok and x then
-            holder.prompt = x
-            holder:Hide()
-            inPrompt = holder
-        end
-    end
-    return inPrompt or nil
-end
-
--- Puts it after the last of the game's prompts, the box widened to hold it
-local function PlaceInLegend(legend)
-    local holder = InPrompt()
-    local box = legend.promptContainerFrame
-    if not (holder and box) then return false end
-    local width = box:GetWidth()
-    -- The game laid its legend out again (or a new box): that's its width
-    if holder.box ~= box or not holder.setWidth or math.abs(width - holder.setWidth) > 0.5 then
-        holder.box, holder.baseWidth = box, width
-        holder.prompt:ClearAllPoints()
-        holder.prompt:SetPoint("TOPLEFT", box, "TOPLEFT", width - LEGEND_PAD + PROMPT_GAP, -LEGEND_PAD)
-    end
-    holder:SetFrameLevel(box:GetFrameLevel() + 2)
-    holder.setWidth = holder.baseWidth + PROMPT_GAP + holder.prompt:GetWidth()
-    box:SetWidth(holder.setWidth)
-    holder:Show()
-    return true
-end
-
-local function GiveBackWidth()
-    local holder = inPrompt
-    if not holder or not holder:IsShown() then return end
-    holder:Hide()
-    -- The box's own width back, unless the game has set it since
-    local box = holder.box
-    if box and holder.setWidth and math.abs(box:GetWidth() - holder.setWidth) <= 0.5 then
-        box:SetWidth(holder.baseWidth)
-    end
-    holder.box, holder.setWidth = nil, nil
 end
 
 -- An Add Task button of ours at the bottom right of the recipe shown, else
@@ -507,9 +441,8 @@ local watch = CreateFrame("Frame")
 watch:SetScript("OnUpdate", function()
     local frame = _G.ProfessionsFrame
     if not (frame and frame:IsShown()) then
-        if addLegend:IsShown() then addLegend:Hide() end
+        addPrompt:Hide()
         if addButton:IsShown() then addButton:Hide() end
-        GiveBackWidth()
         addWasDown, addShown = false, false
         return
     end
@@ -535,20 +468,7 @@ watch:SetScript("OnUpdate", function()
     local recipe = not panel:IsShown() and not IF.InCombat() and (CursorRecipe() or shown)
     local legend = recipe and ProfessionLegend() or nil
     addShown = legend ~= nil
-    if not legend then
-        addLegend:Hide()
-        return GiveBackWidth()
-    end
-    -- (in the game's legend, else in our own box under it)
-    if PlaceInLegend(legend) then
-        addLegend:Hide()
-    else
-        GiveBackWidth()
-        addPrompts = addPrompts or { { glyph = "RT", text = "+ " .. IF.GlyphText("A", 22) .. " Add Task" } }
-        addLegend:Set(addPrompts)
-        addLegend:ClearAllPoints()
-        addLegend:SetPoint("TOPRIGHT", legend, "BOTTOMRIGHT", 0, -4)
-    end
+    addPrompt:Join(legend and legend.promptContainerFrame)
     if press and IsKeyDown(ADD_HELD) then
         -- (the window's amount is the recipe's it shows)
         TC.Open(recipe, recipe == shown and CurrentAmount() or 1)
@@ -559,7 +479,6 @@ end)
 function TC.Probe()
     local frame = _G.ProfessionsFrame
     local legend = ProfessionLegend()
-    local x = inPrompt
     IF.Print("addprobe: window " .. tostring(frame and frame:IsShown()) .. ", recipe " .. tostring(IF.Recipes.Shown())
         .. ", cursor on list " .. tostring(CursorRecipe()) .. ", legend " .. tostring(legend ~= nil)
         .. (legend and (", wrap " .. tostring(legend.wrapAroundRowWidth)) or ""))
@@ -569,15 +488,8 @@ function TC.Probe()
             .. tostring(box and box:GetRight() and math.floor(box:GetRight())) .. ", strata "
             .. tostring(box and box:GetFrameStrata()) .. " level " .. tostring(box and box:GetFrameLevel()))
     end
-    if x then
-        local pr = x.prompt
-        IF.Print("addprobe: prompt shown " .. tostring(x:IsShown()) .. " visible " .. tostring(pr:IsVisible())
-            .. ", width " .. math.floor(pr:GetWidth()) .. ", left " .. tostring(pr:GetLeft() and math.floor(pr:GetLeft()))
-            .. ", strata " .. x:GetFrameStrata() .. " level " .. x:GetFrameLevel() .. ", alpha " .. x:GetEffectiveAlpha())
-    else
-        IF.Print("addprobe: prompt " .. (inPrompt == false and "couldn't be made (template)" or "not made yet"))
-    end
-    IF.Print("addprobe: fallback box shown " .. tostring(addLegend:IsShown()))
+    IF.Print("addprobe: prompt shown " .. tostring(addPrompt:IsShown()) .. ", strata " .. addPrompt:GetFrameStrata()
+        .. ", level " .. addPrompt:GetFrameLevel() .. ", alpha " .. addPrompt:GetEffectiveAlpha())
 end
 
 local events = CreateFrame("Frame")

@@ -935,14 +935,10 @@ end
 -- panel; there, Cross loots in the junk's place. The game's legend and
 -- its bindings are never handed anything of ours (that would carry our
 -- taint into its binding stack): the prompt
--- is a frame of our own in the game's prompt template, set after Close
--- inside the legend, whose box is only widened to hold it (and given back
--- its width after). Triangle is watched, not taken.
+-- is a frame of our own, joined to the right edge of the game's legend box
+-- (the box itself is only read). Triangle is watched, not taken.
 ---------------------------------------------------------------------------
 local LOOT_KEY = "PAD4"
--- The game's legend layout (InputLegendPromptGroup.lua)
-local LEGEND_PAD = 10         -- between the prompts and the box's edge
-local PROMPT_GAP = 15         -- between two prompts
 
 local function FreeSlots()
     local free = 0
@@ -961,49 +957,8 @@ local function LootLegendBox()
     return box and box:IsVisible() and box or nil
 end
 
--- Ours, made the first time it is needed (false: the client has no prompts)
-local lootPrompt
-local function LootPrompt()
-    if lootPrompt == nil then
-        lootPrompt = false
-        local loot = _G.LootFrame
-        if not loot then return nil end
-        -- (ours, not a child of the game's loot window: a frame of ours in it, or its legend box
-        -- resized from here, taints the window, and closing it then gets
-        -- SetPreferredGamepadInteractTarget forbidden)
-        local holder = K.NewFrame("Frame", nil, UIParent)
-        holder:SetFrameStrata("FULLSCREEN_DIALOG")
-        local ok, prompt = pcall(function()
-            local p = K.NewFrame("Frame", nil, holder, "InputPromptOneIconWithTextTemplate")
-            p:SetPromptInputIconKey(1, _G.GAMEPAD_FACE_TOP or LOOT_KEY)
-            p:SetPromptText("Destroy")
-            p:EnablePrompt()
-            return p
-        end)
-        if ok and prompt then
-            holder.prompt = prompt
-            holder:Hide()
-            lootPrompt = holder
-        end
-    end
-    return lootPrompt or nil
-end
-
--- Puts it just past the game's legend box, level with its prompts (the box itself left as it is)
-local function PlaceLootPrompt(holder, box)
-    if holder.box ~= box then
-        holder.box = box
-        holder.prompt:ClearAllPoints()
-        holder.prompt:SetPoint("TOPLEFT", box, "TOPRIGHT", PROMPT_GAP - LEGEND_PAD, -LEGEND_PAD)
-    end
-end
-
-local function HideLootPrompt()
-    local holder = lootPrompt
-    if not holder or not holder:IsShown() then return end
-    holder:Hide()
-    holder.box = nil
-end
+-- Ours, on the game's legend box's right edge (the box itself left as it is)
+local lootPrompt = IF.LegendPrompt({ { LOOT_KEY, nil, "Destroy" } })
 
 local lootFull, freeAtError = false, 0
 local triangleWasDown = false
@@ -1087,16 +1042,10 @@ lootWatch:SetScript("OnUpdate", function()
     local mouse = room and not IF.Input.Pad() and LootButton()
     if mouse then mouse:Show() elseif lootButton then lootButton:Hide() end
     local box = room and IF.Input.Pad() and LootLegendBox()
-    local holder = box and LootPrompt()
-    if holder then
-        PlaceLootPrompt(holder, box)
-        holder:Show()
-    else
-        HideLootPrompt()
-    end
+    lootPrompt:Join(box)
     -- The moment Triangle goes down, with the prompt up
     local down = IsKeyDown and IsKeyDown(LOOT_KEY) or false
-    if down and not triangleWasDown and holder then DS.Open("loot") end
+    if down and not triangleWasDown and box then DS.Open("loot") end
     triangleWasDown = down
 end)
 
@@ -1114,7 +1063,7 @@ lootEvents:SetScript("OnEvent", function(_, event, ...)
     elseif event == "LOOT_CLOSED" then
         lootFull, failedSlot, lootAfter = false, nil, nil
         lootWatch:Hide()
-        HideLootPrompt()
+        lootPrompt:Hide()
         if lootButton then lootButton:Hide() end
         -- Nothing left to swap for
         if DS.origin == "loot" then DS.Close() end
