@@ -40,9 +40,10 @@ panel:EnableMouse(true)
 panel:SetClampedToScreen(true)
 panel:Hide()
 ImprovedForever.Focus.EscapeClose(panel)
--- Where it sits: as the game's own panels, along the top beside the open
--- windows, again as they come and go (ImprovedForever's Focus.lua)
-IF.Focus.Dock(panel)
+-- Where it sits: under the task window while that is shown, else as the
+-- game's own panels, along the top beside the open windows, again as they
+-- come and go (ImprovedForever's Focus.lua)
+IF.Focus.Dock(panel, { below = function() return _G.ImprovedForeverProfessionTasks end })
 local titleText = panel.TitleContainer and panel.TitleContainer.TitleText
 if not titleText then
     titleText = K.Text(panel, 13, KC.title)
@@ -356,13 +357,14 @@ panel:SetScript("OnUpdate", function()
         Step(held.name)
     end
 end)
-panel:SetScript("OnShow", function()
+-- (hooked, not set: Dock's OnShow / OnHide on the panel stay)
+panel:HookScript("OnShow", function()
     -- (R2 that opened it is still down: its release comes here, harmless)
     TC.switch:Take()
     TakePad(true)
     IF.Focus.DimNative(panel, true)
 end)
-panel:SetScript("OnHide", function()
+panel:HookScript("OnHide", function()
     TC.switch.focus = "ours"
     TakePad(false)
     IF.Focus.DimNative(panel, false)

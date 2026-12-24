@@ -8771,6 +8771,84 @@ local function ProfCatcher()
     end
 end
 
+-- S-364: Add Task under the task window while there's room, else beside the
+-- profession window; a task window opened after it still stands beside that.
+-- The screen and the windows' places are set for each check, and put back.
+do
+    local function Fake(f, place)
+        for k, v in pairs(place) do rawset(f, k, function() return v end) end
+        return function() for k in pairs(place) do rawset(f, k, nil) end end
+    end
+    local function Show(f) f:Show() f.__scripts.OnShow(f) end
+    local function Hide(f) f:Hide() f.__scripts.OnHide(f) end
+
+    local function Rig(body)
+        local panel = rawget(_G, "ImprovedForeverTask")
+        if not panel then return end
+        ProfRig(function(IF, TK, PT, prof)
+            local gamepadMode, undo = rawget(_G, "GamepadMode"), {}
+            local function Put(f, place) undo[#undo + 1] = Fake(f, place) end
+            rawset(UIParent, "GetTop", function() return 1000 end)
+            rawset(UIParent, "GetWidth", function() return 1600 end)
+            local ok, e = pcall(body, { IF = IF, win = PT.win, prof = prof, panel = panel, Put = Put })
+            if panel:IsShown() then Hide(panel) end
+            if PT.win:IsShown() then PT.win:Hide() end
+            -- (the profession window closing clears the task window's "closed by the player", as in game)
+            prof:Hide()
+            for _, u in ipairs(undo) do u() end
+            rawset(_G, "GamepadMode", gamepadMode)
+            rawset(UIParent, "GetTop", nil)
+            rawset(UIParent, "GetWidth", nil)
+            if not ok then error(e, 0) end
+        end)
+    end
+
+    CHECKS[#CHECKS + 1] = { name = "add task: under the task window 10 down, following it as it grows", fn = function()
+        Rig(function(R)
+            local win, panel = R.win, R.panel
+            R.Put(win, { GetLeft = 300, GetBottom = 500, GetTop = 600, GetRight = 588 })
+            win:Show()
+            Show(panel)
+            local _, _, _, x, y = panel:GetPoint(1)
+            assert(x == 300 and y == -510, "not under the task window: " .. tostring(x) .. ", " .. tostring(y))
+            R.Put(win, { GetBottom = 450 })
+            R.IF.Focus.Place(panel)
+            _, _, _, x, y = panel:GetPoint(1)
+            assert(x == 300 and y == -560, "did not follow the task window down: " .. tostring(y))
+            assert(1000 + y <= 450 - 10, "overlaps the task window")
+        end)
+    end }
+
+    CHECKS[#CHECKS + 1] = { name = "add task: beside the profession window without a task window, right of a long one", fn = function()
+        Rig(function(R)
+            local win, panel, prof = R.win, R.panel, R.prof
+            R.Put(prof, { GetLeft = 300, GetBottom = 500, GetTop = 600, GetRight = 500 })
+            rawset(_G, "GamepadMode", { FrameControlsManager = { shownFrames = { prof } } })
+            Show(panel)
+            local _, _, _, x, y = panel:GetPoint(1)
+            assert(x == 532 and y == -116, "not beside the profession window: " .. tostring(x) .. ", " .. tostring(y))
+            Hide(panel)
+            R.Put(win, { GetLeft = 300, GetBottom = 150, GetTop = 600, GetRight = 588 })
+            win:Show()
+            Show(panel)
+            _, _, _, x, y = panel:GetPoint(1)
+            assert(x == 620 and y == -116, "not right of the long task window: " .. tostring(x) .. ", " .. tostring(y))
+        end)
+    end }
+
+    CHECKS[#CHECKS + 1] = { name = "add task: a task window opened after it still stands beside the profession window", fn = function()
+        Rig(function(R)
+            local win, panel, prof = R.win, R.panel, R.prof
+            R.Put(prof, { GetLeft = 300, GetBottom = 500, GetTop = 600, GetRight = 500 })
+            rawset(_G, "GamepadMode", { FrameControlsManager = { shownFrames = { prof } } })
+            Show(panel)
+            win:Show()
+            local _, _, _, x = win:GetPoint(1)
+            assert(x == 532, "the task window not beside the profession window: " .. tostring(x))
+        end)
+    end }
+end
+
 CHECKS[#CHECKS + 1] = { name = "profession tasks: only the open profession's, the last removed closes it", fn = function()
     ProfRig(function(IF, TK, PT)
         PT.Update()

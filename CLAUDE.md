@@ -110,6 +110,9 @@ focus the way Forever's native windows do. The shared code is
   `IF.Focus.Dock(win, { beside = fn })`, `fn` returning the frames. It goes on
   the side with room, tops level, and falls back to the top row when none is
   shown.
+- **Under a window:** `IF.Focus.Dock(win, { below = fn })`, `fn` returning a
+  frame: while it is shown and keeps 50 above the screen's bottom, `win` sits
+  under it (same left edge, 10 below); else the horizontal rule applies.
 - Don't hand placement to the game's panel manager: an addon panel there
   taints it.
 - This includes the Improved Forever config window. Center only

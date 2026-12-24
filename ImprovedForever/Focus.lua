@@ -430,6 +430,7 @@ end
 --   F.Dock(win, opts?): placed so while shown (ours opened earlier first);
 --     opts.beside() -> frames: beside those instead while any is shown (the
 --     bags, the loot window: on the side with room, tops level)
+--     opts.below() -> frame: under it while shown, if there's room (Add Task)
 --   F.AlongTop(win): ours placed otherwise but counted (the auction window)
 ---------------------------------------------------------------------------
 local PANEL_X, BOTTOM_CLAMP, MIN_Y = 35, 140, -10
@@ -509,7 +510,7 @@ local function TakenRight(win)
     for f in pairs(alongTop) do edge(f) end
     local mine = docked[win] and docked[win].order or math.huge
     for f, d in pairs(docked) do
-        if d.order and d.order < mine then edge(f) end
+        if d.order and d.order < mine and not (d.below and d.below() == win) then edge(f) end
     end
     return right
 end
@@ -550,23 +551,38 @@ local function Beside(win, left, right, top)
     return math.max(0, math.min(x, screen - w)), top - (UIParent:GetTop() or 0)
 end
 
+-- Under the frame: its left edge, BESIDE_GAP below its bottom, if the window
+-- then keeps UNDER_MIN above the screen's bottom; else nil
+local UNDER_MIN = 50
+local function Under(win, below)
+    if not (below and below:IsShown() and below:GetLeft() and below:GetBottom()) then return end
+    local ui = UIParent:GetEffectiveScale()
+    local k = below:GetEffectiveScale() / ui
+    local top = UIParent:GetTop() or 0
+    local y = below:GetBottom() * k - BESIDE_GAP - top
+    if top + y - win:GetHeight() * win:GetScale() < (UIParent:GetBottom() or 0) + UNDER_MIN then return end
+    return below:GetLeft() * k, y
+end
+
 function F.Place(win)
     local d = docked[win]
     if not d then return end
     local scale = win:GetScale()
-    local x, y
-    local left, right, top = Box(d.beside and d.beside())
-    if left then
-        x, y = Beside(win, left, right, top)
-    else
-        local taken = TakenRight(win)
-        x = taken and (taken + Layout("PANEl_SPACING_X", 32)) or (Layout("LEFT_OFFSET", 16) + PANEL_X)
-        -- (no room past them: as far right as it fits)
-        x = math.min(x, (UIParent:GetWidth() or x) - win:GetWidth() * scale)
-        y = Layout("TOP_OFFSET", -116)
+    local x, y = Under(win, d.below and d.below())
+    if not x then
+        local left, right, top = Box(d.beside and d.beside())
+        if left then
+            x, y = Beside(win, left, right, top)
+        else
+            local taken = TakenRight(win)
+            x = taken and (taken + Layout("PANEl_SPACING_X", 32)) or (Layout("LEFT_OFFSET", 16) + PANEL_X)
+            -- (no room past them: as far right as it fits)
+            x = math.min(x, (UIParent:GetWidth() or x) - win:GetWidth() * scale)
+            y = Layout("TOP_OFFSET", -116)
+        end
+        local bottom = (UIParent:GetTop() or 0) + y - win:GetHeight() * scale
+        if bottom < BOTTOM_CLAMP then y = y + (BOTTOM_CLAMP - bottom) end
     end
-    local bottom = (UIParent:GetTop() or 0) + y - win:GetHeight() * scale
-    if bottom < BOTTOM_CLAMP then y = y + (BOTTOM_CLAMP - bottom) end
     y = math.min(y, MIN_Y)
     if d.at and math.abs(d.at[1] - x) < 0.5 and math.abs(d.at[2] - y) < 0.5 then return end
     d.at = { x, y }
@@ -592,7 +608,7 @@ end)
 
 function F.Dock(win, opts)
     if docked[win] then return end
-    docked[win] = { beside = opts and opts.beside }
+    docked[win] = { beside = opts and opts.beside, below = opts and opts.below }
     win:HookScript("OnShow", function()
         local d = docked[win]
         shownOrder = shownOrder + 1
