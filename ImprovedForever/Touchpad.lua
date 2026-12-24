@@ -728,7 +728,10 @@ B.Add({
     tip = "Does what the game's own touchpad click does: puts the pad on its panels, the party panel on the left "
         .. "among them. For when the touchpad click is taken by the corners.",
     accepts = function(spec) return B.Overridable(spec) end,
-    refuse = "Focus panels: a single press, not pressed twice",
+    refuse = function(spec)
+        local _, _, double = B.Parse(spec)
+        return double and "Focus panels: a single press, not pressed twice" or nil
+    end,
     specs = function() return IF.db.focusKey and B.One(IF.db.focusKey) or {} end,
     set = function(spec)
         IF.db.focusKey = spec

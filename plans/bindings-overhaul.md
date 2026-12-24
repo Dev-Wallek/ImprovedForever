@@ -50,7 +50,7 @@ Decided: The touchpad corner refused in ComposeSave (BindEditor.lua) says which 
 Decided: No text says only "can't go on that press" or "can't be used for this" any more; what is allowed on a press does not change.
 Decided: A check in tools/loadcheck.lua goes through one press for each cause above and fails when the message is empty or lacks its cause.
 - [ ] jede gesperrte Taste im Bindings-Tab nennt einen Grund, keine nur „can't go on that press“
-- [ ] loadcheck grün
+- [x] loadcheck grün
 Depends on: S-106
 
 ### S-109 Tests im Spiel eintragen

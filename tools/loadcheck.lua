@@ -1121,6 +1121,22 @@ local CHECKS = {
             assert(type(why) == "string" and why ~= "", case[1] .. " names no reason")
             assert(why:find(case[2], 1, true), case[1] .. " says \"" .. why .. "\", not " .. case[2])
         end
+        local held = B.NoKeyWhy("PAD1+PAD2")
+        assert(held:find(B.Text("PAD1+PAD2"), 1, true), "a held button's refusal does not name the press: " .. held)
+        -- (a def's own refuse names only what it takes; the shared reason gives the rest)
+        local focus = B.Get("focuspanels")
+        if focus then
+            assert(B.Refusal(focus, "PADRSTICK"):find("wheels", 1, true), "Focus panels on R3 names no wheels")
+            assert(B.Refusal(focus, "PAD1:double"):find("twice", 1, true), "Focus panels twice names no double press")
+        end
+        local wheel
+        for _, def in ipairs(B.All()) do
+            if def.id:find("^wheel:") then wheel = def break end
+        end
+        if wheel then
+            assert(B.Refusal(wheel, "PADLTRIGGER"):find("pages the crossbar", 1, true), "a wheel on L2 names no paging")
+            assert(B.Refusal(wheel, "PAD1+PADRSTICK"):find("R3 with one of", 1, true), "a wheel on R3 with a button held names no R3")
+        end
         N.SlotOf, N.IsModifier, IF.PadStyle, C_CVar.GetCVar = savedSlot, savedMod, savedStyle, savedGet
     end },
     { name = "config panel presses", fn = function()

@@ -1056,7 +1056,7 @@ function P:BindEntry(e)
         end,
         reject = function(spec)
             return B.GameOwns(spec) or (not def and IF.Override.Refusal(spec, e.action))
-                or (def and def.refuse) or B.NoKeyWhy(spec)
+                or B.Refusal(def, spec)
         end,
         onDone = function(spec, info)
             local held, pressed, double = B.Parse(spec)

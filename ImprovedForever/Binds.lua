@@ -226,10 +226,20 @@ function B.NoKeyWhy(spec)
     if ModifierOf(pressed) then return B.Text(spec) .. " is a button the game uses as a modifier" end
     for _, key in ipairs(B.HeldList(held)) do
         if not ModifierOf(key) then
-            return IF.ButtonName(key) .. " held is no modifier: only a button the game uses as one can be held"
+            return B.Text(spec) .. ": " .. IF.ButtonName(key)
+                .. " held is no modifier, only a button the game uses as one can be held"
         end
     end
     return B.Text(spec) .. " can't take an action: no key of its own"
+end
+
+-- Why a binding def refuses a press: its own refuse (a text, or a function of
+-- the press that gives one only where the shared reason would not say it),
+-- else B.NoKeyWhy
+function B.Refusal(def, spec)
+    local refuse = def and def.refuse
+    if type(refuse) == "function" then refuse = refuse(spec) end
+    return refuse or B.NoKeyWhy(spec)
 end
 
 -- The key an override binding for a press goes on ("PADLSTICK",
@@ -291,7 +301,7 @@ end
 -- The bindings: { id, label, icon, group, tab (where else it is set), desc
 -- (what it does, a short line under its name), context ("world": while the game has the gamepad's focus, or "bags":
 -- while a bag is open), accepts(spec), refuse (optional: why a press it doesn't
--- accept can't go), specs() (what it is bound to now), set(spec)
+-- accept can't go: a text, or function(spec) giving one or nil), specs() (what it is bound to now), set(spec)
 -- (nil: unbound), unbind(spec) (optional: just that one) }
 ---------------------------------------------------------------------------
 local ICON = "Interface\\Icons\\"
