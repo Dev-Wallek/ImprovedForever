@@ -465,7 +465,7 @@ events:SetScript("OnEvent", function(_, event)
     elseif event == "MERCHANT_CLOSED" then
         watch:Hide()
         open:Hide()
-        prompt:Hide()
+        prompt:Join(nil)
         VT.Close()
     elseif event == "PLAYER_REGEN_DISABLED" then
         VT.Close()

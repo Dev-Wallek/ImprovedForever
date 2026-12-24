@@ -1401,6 +1401,8 @@ local CHECKS = {
             check(sets == 2 and prompt:IsShown(), "a hidden prompt not shown again")
             prompt:Join(nil)
             check(not prompt:IsShown(), "no box, prompt shown")
+            -- (rawget: a stand-in frame answers an unset field with a stub, not nil)
+            check(rawget(prompt, "defs") == nil, "a prompt with no box keeps its defs: the input's relayout shows it")
             check(not touched, "the game's box was set")
         end)
         IF.Input.Pad = padWas
@@ -1424,6 +1426,23 @@ local CHECKS = {
             end
         end
         check(#found == 0, "the old prompt code is back:\n" .. table.concat(found, "\n"))
+    end },
+    -- (each prompt of ours gives its defs as the module shows them: the profession's a pair with
+    -- its text, the vendor's and the loot window's one key; a prompt with no box has none to relay)
+    { name = "legend prompt defs", fn = function()
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        local want = {
+            { "ImprovedForever_Auction/TaskCraft.lua", 'IF.LegendPrompt({ { { ADD_HELD, ADD_KEY }, nil, "Add Task", plus = true } })' },
+            { "ImprovedForever_Auction/VendorTasks.lua", 'IF.LegendPrompt({ { KEY, nil, "Tasks" } })' },
+            { "ImprovedForever_Junk/Destroy.lua", 'IF.LegendPrompt({ { LOOT_KEY, nil, "Destroy" } })' },
+        }
+        for _, w in ipairs(want) do
+            local found = false
+            for line in io.lines(ROOT .. w[1]) do
+                if line:find(w[2], 1, true) then found = true end
+            end
+            check(found, w[1] .. " doesn't give its prompt: " .. w[2])
+        end
     end },
     -- (a switch's legend entry: the same table while it stays the same, a new one when it changes)
     { name = "switch hint kept", fn = function()

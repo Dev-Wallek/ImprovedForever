@@ -333,9 +333,10 @@ function IF.InputLegend(parent)
             if not ok or not p then
                 -- (no prompt template: the glyphs and the words)
                 p = legend:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+                local keys = type(def[1]) == "table" and def[1] or type(def[2]) == "table" and def[2] or { def[2] or def.glyph }
                 local glyphs = ""
-                for _, g in ipairs(type(def[2]) == "table" and def[2] or { def[2] or def.glyph }) do
-                    glyphs = glyphs .. IF.GlyphText(g, 26)
+                for i, g in ipairs(keys) do
+                    glyphs = glyphs .. (i > 1 and (def.plus and " + " or " / ") or "") .. IF.GlyphText(g, 26)
                 end
                 p:SetText(glyphs .. " " .. (def[3] or def.text))
             end
@@ -484,13 +485,14 @@ end
 -- A prompt of ours joined to the right edge of the game's legend box, in
 -- IF.InputLegend's look: legend:Join(box) lays it out beside box, the same
 -- top and bottom, the borders merged by LEGEND_JOIN (a gap: a positive
--- number); Join(nil) hides it. The box is only read, never set.
+-- number); Join(nil) hides it for good (its defs go, so the input's relayout
+-- leaves it be). The box is only read, never set.
 local LEGEND_JOIN = -6
 function IF.LegendPrompt(defs)
     local legend = IF.InputLegend(UIParent)
     legend:SetClampedToScreen(false)
     function legend:Join(box)
-        if not box then return self:Hide() end
+        if not box then return self:Set(nil) end
         -- (laid out again only when the box is another one, or the prompt was hidden)
         if self.box == box and self:IsShown() then return end
         self.box = box

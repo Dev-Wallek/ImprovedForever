@@ -389,7 +389,7 @@ end
 -- Menu.ModifyMenu, sat in the game's menu data and tainted the window's
 -- closing: ADDON_ACTION_FORBIDDEN).
 local ADD_KEY, ADD_HELD = "PAD1", "PADRTRIGGER"
-local addPrompt = IF.LegendPrompt({ { ADD_HELD, ADD_KEY }, nil, "Add Task", plus = true })
+local addPrompt = IF.LegendPrompt({ { { ADD_HELD, ADD_KEY }, nil, "Add Task", plus = true } })
 local addWasDown, addShown = false, false   -- (the prompt up last frame: a press that closed the panel isn't one here)
 
 -- The profession window's legend, while it shows (its crafting page's)
@@ -441,7 +441,7 @@ local watch = CreateFrame("Frame")
 watch:SetScript("OnUpdate", function()
     local frame = _G.ProfessionsFrame
     if not (frame and frame:IsShown()) then
-        addPrompt:Hide()
+        addPrompt:Join(nil)
         if addButton:IsShown() then addButton:Hide() end
         addWasDown, addShown = false, false
         return

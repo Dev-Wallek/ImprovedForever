@@ -1063,7 +1063,7 @@ lootEvents:SetScript("OnEvent", function(_, event, ...)
     elseif event == "LOOT_CLOSED" then
         lootFull, failedSlot, lootAfter = false, nil, nil
         lootWatch:Hide()
-        lootPrompt:Hide()
+        lootPrompt:Join(nil)
         if lootButton then lootButton:Hide() end
         -- Nothing left to swap for
         if DS.origin == "loot" then DS.Close() end
