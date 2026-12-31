@@ -301,6 +301,15 @@ Dabei klären, wie Daten-Addon und SavedVariables zwischen Server, PC und Steam 
 
 Depends on: S-247
 
+### S-371 Verkäufe und Preise je Version von Ausrüstung
+Der Sammler erkennt Verkäufe an der festen Auktionsnummer und trennt dabei Versionen schon nach `bonus_lists`, summiert sie aber je Item; Ausrüstung mit verschiedenen Boni bekommt weder Gewinn noch Rating. Das Daten-Addon braucht Preis und Absatz je Version für Bargains (`auction-rebuild.md` S-372).
+Zuerst klären: ob `bonus_lists` in Forever das Suffix enthält und wie es sich dem Suffix im Spiel zuordnen lässt; ohne Zuordnung bleibt es bei S-366.
+- [ ] Ergebnis der Klärung steht hier, mit 10 Auktionen gegen das Spiel geprüft
+- [ ] Speicherbedarf je Version für 30 Tage steht hier, vor dem Bau gemessen
+- [ ] Check: zwei Versionen eines Items ergeben je eigenen Preis und Absatz im Daten-Addon
+
+Depends on: S-254, S-256
+
 ### S-255 Trefferquote je Signal
 Prüft nach einigen Tagen, ob der erwartete Gewinn erreichbar war. Nur innerhalb der 30 Tage. Gilt auch für die Tipps von S-361: aus den Schnappschüssen nachgerechnet, ohne sie zu speichern, ab 14 Tagen Daten. Danach die Schwellen aus S-359 anpassen.
 

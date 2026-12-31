@@ -79,13 +79,13 @@ Depends on: ImprovedForever/plans/collector.md S-254
 ### S-285 Sonde: Versionen von Ausrüstung
 29 der 37 Schnäppchen am 18.12. sind Ausrüstung; „now“, „üblich“ und „now von heute“ mischen dort verschiedene Versionen eines Items (Zufallswerte, Stufen). Das Abbild und die Tagespreise speichern nur die itemID. Eine Sonde in ForeverTestPad (`/tp probe`) schreibt für etwa 20 Ausrüstungs-Auktionen weniger Items Link und itemKey (itemLevel, itemSuffix) ins Log.
 - [x] Sonde gebaut und als Test in `ForeverTestPad/tests/tests.md` eingetragen (`/tp probe versions`, Test 265)
-- [ ] Im Spiel gelaufen; Ergebnis hier: woran Forever Versionen trennt
+- [ ] Im Spiel gelaufen; Ergebnis hier: woran Forever Versionen trennt, getrennt für Vollscan und Liste im Kaufen-Tab
 
 Depends on: S-284
 Kind: spike
 
 ### S-297 Ausrüstung: Versionen eines Items getrennt
-Nur Items mit mehreren Versionen werden nach itemID:Suffix(:Stufe) getrennt, je nach Ergebnis von S-285; Speicherbedarf vorher messen.
+Nur Items mit mehreren Versionen werden nach itemID:Suffix(:Stufe) getrennt, je nach Ergebnis von S-285; Speicherbedarf vorher messen. Getrennt werden Abbild des Scans, Tagespreise und Verkäufe, damit Bargains (S-367) darauf rechnen kann. Ausgangswert am 31.12.: 327.900 Auktionen, davon 121.958 auf 3.693 Ausrüstungen ab grüner Qualität; das Abbild belegt 5,5 MB.
 - [ ] Check: zwei Versionen eines Items mit verschiedenen Preisen ergeben je einen eigenen niedrigsten Preis
 - [ ] Speicherbedarf bei einem vollen Haus steht hier
 - [ ] Die Preisstufen (`A.OfferSteps`, Balken in Kaufen und Verkaufen) je Version getrennt
@@ -119,3 +119,64 @@ Sobald Hearthmarket die Preisdaten liefert (`collector.md` S-254: Preis, Absatz 
 - [ ] Check: Graph, Verkaufstempo und Preisvorschlag nennen dieselben Werte wie vorher, wenn die Datei die Tage davor enthält; ohne Datei zeigen sie nur heute, ohne Fehler
 
 Depends on: ImprovedForever/plans/collector.md S-254
+
+## Phase 5: Bargains je Version (Zufallswerte)
+
+Ziel: Bargains findet Ausrüstung, deren Version („of the Monkey“) unter ihrem eigenen Preis steht, und ordnet nach dem Gewinn, der wirklich zu erwarten ist. Bargains wird erweitert, kein eigener Tab.
+
+Non-goal: Preis aus Item-Durchschnitt mal Faktor je Suffix, Beobachtung stapelbarer Ware unter einem Marktpreis, Kapitalanzeige, Kaufen per Mausrad. Der Entzauberwert wartet auf `collector.md` S-350.
+
+### S-366 Neu eingestellt ist nicht verkauft
+Am 31.12. nennt der Vollscan bei 4 von 327.900 Auktionen einen Verkäufer. `SoldBetween` erkennt Abbrechen und Neueinstellen nur am Verkäufer, zählt es hier also als Verkauf: 8.000 bis 14.000 verkaufte Ausrüstungen pro Stunde bei 122.000 angebotenen. Ohne Verkäufer gilt eine verschwundene Auktion als neu eingestellt, wenn zugleich eine neue derselben Version und Menge auftaucht; jede neue deckt genau eine verschwundene. Dieselbe Regel nutzt hearthmarket (`replacements` in `internal/market/book.go`).
+Decided (31.12.): Das ist die Näherung, solange der Sammler keine Verkäufe je Version liefert (`collector.md` S-371, gelesen in S-372). Der Vollscan kennt keine feste Auktionsnummer, deshalb bleibt sie ungenauer: ein echter Verkauf fällt weg, wenn jemand anderes gerade das Gleiche einstellt.
+- [ ] Check: verschwunden und dieselbe Version zu anderem Preis neu ergibt keinen Verkauf; verschwunden ohne neue ergibt einen
+- [ ] Check: zwei verschwundene und eine neue ergeben einen Verkauf; eine neue einer anderen Version zählt nicht als Ersatz
+- [ ] Die nach der alten Regel gezählten Verkäufe sind gelöscht
+- [ ] Verkaufte Ausrüstungen pro Stunde vorher und nachher stehen hier
+
+Depends on: S-297
+
+### S-367 Bargains je Version
+`Bargain` rechnet üblichen Preis, Verkäufe und nächstes Angebot je Version statt je Item; die Zeile nennt das Suffix.
+Decided (31.12., Nutzer): Eine Version mit zu wenig Daten (unter 3 Tagen Preise oder 5 Verkäufen) erscheint nicht. Der Durchschnitt des Items ist kein Ersatz.
+Fehlt das Suffix nach S-285 in der Liste des Kaufen-Tabs, entstehen Treffer nur aus dem Vollscan (alle 15 Minuten), und die Zeile nennt ihr Alter.
+- [ ] Check: eine billige Version unter dem Preis einer teuren, aber nicht unter ihrem eigenen, ist kein Schnäppchen
+- [ ] Check: Kauf und Limit gelten nur für die gezeigte Version, auch wenn eine andere billiger ist
+- [ ] Check: Items mit nur einer Version und stapelbare Ware ergeben dieselben Schnäppchen wie vorher
+
+Depends on: S-297, S-366
+
+### S-368 Erwarteter Gewinn mit Verkaufschance und Einstellgebühr
+Erwartet = Chance × Verkaufspreis × (1 − Anteil des Hauses) − (1 − Chance) × Einstellgebühr − Kaufpreis. Danach ordnet Bargains.
+Decided (31.12., Nutzer): Die Reihenfolge gilt für alle Bargains, nicht nur für Ausrüstung.
+Startwert der Chance, nicht gemessen: Verkäufe in 24 beobachteten Stunden durch diese Verkäufe plus das heutige Angebot. S-369 prüft ihn.
+Zuerst klären: wie hoch die Einstellgebühr für ein Item ist, das noch nicht in der Tasche liegt (`CalculateItemDeposit` braucht den Platz in der Tasche; das Geldbuch kennt gezahlte Gebühren).
+- [ ] Darstellung in der Zeile als ASCII-Varianten gezeigt, Nutzer hat gewählt
+- [ ] Check: ein Item mit hohem Gewinn und seltenen Verkäufen steht hinter einem mit kleinerem Gewinn und sicherem Absatz
+- [ ] Check: ein erwarteter Verlust erscheint nicht
+
+Depends on: S-367
+
+### S-369 Trefferquote im Spiel prüfen
+20 Treffer mit erwartetem Preis und Chance notieren, kaufen und einstellen; nach 48 Stunden mit den Verkäufen im Geldbuch vergleichen.
+- [ ] Test steht in `ForeverTestPad/tests/tests.md` und `next-tests.md`
+- [ ] Ergebnis steht hier: Anteil verkauft gegen erwartete Chance, erzielter gegen erwarteten Preis
+
+Depends on: S-368
+Kind: human
+
+### S-370 Hinweise gegen Ladenhüter
+Zwei Hinweise: In Bargains, wenn die Version schon in der Tasche liegt oder eingestellt ist, mit Anzahl. Bei den eigenen Auktionen, wenn eine unterboten ist, der neue Preis aber unter dem Mindestpreis läge: behalten statt abbrechen.
+Zuerst klären, woraus der Mindestpreis folgt (Kaufpreis plus Anteil des Hauses oder Händlerpreis).
+- [ ] Beide Hinweise als ASCII-Varianten gezeigt, Nutzer hat gewählt
+- [ ] Check: der Hinweis in Bargains zählt nur dieselbe Version
+- [ ] Check: unterboten über dem Mindestpreis zeigt weiter „Undercut“, darunter den Hinweis zum Behalten
+
+Depends on: S-367
+
+### S-372 Bargains mit Verkäufen des Sammlers
+Bargains nimmt Preis, Absatz und Verkaufschance je Version aus dem Daten-Addon statt aus den eigenen Scans. Die Angebote selbst kommen weiter aus Scan und Liste.
+- [ ] Check: Werte des Sammlers gelten, wenn sie da und aktuell sind, sonst die eigenen Scans
+- [ ] Check: ohne Daten-Addon kein Fehler
+
+Depends on: S-223, S-368, ImprovedForever/plans/collector.md S-371
