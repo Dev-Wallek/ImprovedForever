@@ -2,6 +2,11 @@
 
 ## Auction 0.11.0
 
+- Bargains: only what is listed well under what the item sells for: the lowest of its usual low, the average it sold for and the next offer. Items with too few days or sales known are left out.
+- Bargains: each row shows a price scale (what it costs, what it sells for, the listings between) and what a buy gains, in money and percent.
+- Below vendor price: each row shows the price, what a vendor pays and the gain; {X} sorts by gain or by return.
+- Both lists open and update without a stutter.
+- New setting "Watchlist sound" (off by default): a sound when an item on the open Watchlist reaches your max buy-in.
 - Watchlist: each item shows its lowest price over the last 30 seconds. Hold or tap the buy button while waiting: that item alone is searched, and letting go buys once a price is at your max.
 - The age of the prices shows tenths of a second, and in the Watchlist and the Buy tab no message covers it.
 - Task lists at the auction house and a vendor: hold {X} removes a task, {Y} opens its menu (quantity, remove), a right-click too.
@@ -9,6 +14,11 @@
 - Removed: the Tasks panel on top of the quest tracker; tasks show in the profession window, the auction house and at a vendor.
 - Removed: the usual and now prices; the auction house shows the latest lowest price, a saved "usual" start becomes Undercut.
 - Tooltips, the Wiki, the profession card and Add Task show the latest lowest price with its time.
+
+## Wiki 0.10.1
+
+- Fixed: in a dungeon a page opened from the bags could stay empty. A page that can't be drawn now says so.
+- New: in a dungeon or raid, `/if wiki rares` shows all that lives there, each with its own page; a target the game hides from addons opens it too.
 
 ## Loot 0.1.0
 

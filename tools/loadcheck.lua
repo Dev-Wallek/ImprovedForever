@@ -291,6 +291,8 @@ function debugprofilestop() return 0 end
 NUM_BAG_SLOTS = 4
 MAX_ACCOUNT_MACROS = 120
 SOUNDKIT = setmetatable({}, { __index = function() return 1 end })
+-- (an error an addon caught and handed on: a failure here)
+function geterrorhandler() return function(e) error(e, 0) end end
 ITEM_QUALITY_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, hex = "|cffffffff" } end })
 RAID_CLASS_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, colorStr = "ffffffff" } end })
 SlashCmdList = {}
@@ -2080,69 +2082,81 @@ local CHECKS = {
         assert(A.TrendText(1) == nil, "too few days")
         A.History = history
     end },
-    -- (bargains: a listing at least the share under the next dearer one of the same item)
+    -- (bargains: listings at least the share under the lowest of the usual low, the average sold and the next one)
     { name = "auction bargains", fn = function()
-        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        local IF = rawget(_G, "ImprovedForever")
+        local A = IF and IF.Auction
         if not A then return end
         local prices, s = A.Store(), A.Settings()
-        local share = s.bargainShare
+        local share, history, sold = s.bargainShare, A.History, prices.sold
         s.bargainCut = 90
         assert(A.Settings().bargainCut == nil, "an old save's bargainCut is dropped")
+        local at, today, lows = 0, A.Today(), nil
+        A.History = function()
+            local list = {}
+            for i, low in ipairs(lows) do list[i] = { day = today - #lows + i, lowest = low } end
+            return list
+        end
+        -- (image: its listings; days: the lowest of the days, today's last; units and copper sold yesterday)
+        local function Known(image, days, units, copper)
+            at, lows = at + 1, days
+            prices.sold = { [-9] = { [today - 1] = units .. ":" .. copper } }
+            prices.image = { at = at, owners = {}, items = { [-9] = image } }
+            return A.Bargains()
+        end
         local ok, err = pcall(function()
             s.bargainShare = 30
-            -- (a first scan: the 1c listings a bargain against the next, 9000)
-            prices.image = { at = 1, owners = {}, items = {
-                [-8] = "0,1,1,1,3;0,1,1,1,3;0,5,1,50000,3;0,2,1,18000,3;0,5,1,50000,3" } }
-            local b = A.Bargains()
-            prices.image = nil
-            assert(#b == 1 and b[1].against == "next" and b[1].ref == 9000 and b[1].minPrice == 1 and b[1].totalQuantity == 2,
-                "a bargain against the next offer")
-            -- (the listings after it, the cheapest first, beside it in the list)
-            local after = {}
-            for _, l in ipairs(b[1].after) do after[#after + 1] = l[1] .. "x" .. l[2] end
-            assert(table.concat(after, " ") == "9000x2 10000x5 10000x5", "after the bargain: " .. table.concat(after, " "))
-            -- (its ladder: bars left to right by price, heights by count against the axis' top, the line at the reference)
-            local BY = rawget(_G, "ImprovedForever").AuctionBuy
-            if BY and BY.Ladder then
-                local l = BY.Ladder(b[1].under, b[1].after, 10000)
-                assert(l.top == 5 and #l.bars == 5, "ladder: top " .. l.top .. ", bars " .. #l.bars)
-                assert(l.bars[2].good and not l.bars[3].good and l.bars[4].h == 26 and l.bars[3].h == 10 and l.bars[1].h == 5, "bar heights by count")
-                assert(l.bars[1].x < l.bars[3].x and l.bars[3].x < l.bars[4].x and l.bars[4].x == l.ref and l.ref <= 160, "x by price, the line at the reference")
+            local up = "0,2,0,100,3;0,3,0,180,3;0,1,0,95,3;0,4,0,480,3"      -- 2 at 50, 3 at 60, 1 at 95, 4 at 120
+            local b = Known(up, { 110, 100, 130, 1 }, 10, 900)
+            assert(#b == 1 and b[1].against == "sold" and b[1].sells == 90 and b[1].usual == 110 and b[1].soldUnits == 10,
+                "not by the average sold")
+            assert(b[1].minPrice == 50 and b[1].totalQuantity == 5 and b[1].next == 95 and #b[1].after == 2, "its listings")
+            assert(b[1].limit == 63 and A.BargainLimit(-9) == 63 and A.BargainAgainst(-9, 63) == 90
+                and not A.BargainAgainst(-9, 64), "limit")
+            assert(b[1].gain == math.floor(90 * 5 * (1 - A.Cut()) - 280), "gain: " .. b[1].gain)
+            b = Known(up, { 80, 88, 90, 1 }, 10, 900)
+            assert(b[1].against == "usual low" and b[1].sells == 88, "not by the usual low")
+            b = Known("0,1,0,20,3;0,1,0,80,3", { 90, 90, 90, 1 }, 10, 900)
+            assert(b[1].against == "next" and b[1].sells == 80 and b[1].totalQuantity == 1, "not by the next listing")
+            assert(#Known("0,1,0,20,3", { 90, 90, 90, 1 }, 10, 900) == 1, "one listing alone, its price known")
+            -- (30% under is one, 29% not; too little known is none)
+            assert(#Known("0,1,0,70,3", { 100, 100, 100, 1 }, 10, 1000) == 1, "30% under")
+            assert(#Known("0,1,0,71,3", { 100, 100, 100, 1 }, 10, 1000) == 0 and not A.BargainAgainst(-9, 71)
+                and not A.BargainLimit(-9), "29% under is a bargain")
+            assert(#Known("0,1,0,20,3;0,1,0,100,3", { 100, 100, 1 }, 10, 1000) == 0, "two days known")
+            assert(#Known("0,1,0,20,3;0,1,0,100,3", { 100, 100, 100, 1 }, 4, 400) == 0, "four seen sold")
+            -- (its lowest browsed since: made again)
+            Known(up, { 110, 100, 130, 1 }, 10, 900)
+            A.BrowseHouse({ { itemKey = { itemID = -9 }, minPrice = 80, totalQuantity = 1 } })
+            assert(#A.Bargains() == 0, "dearer in the browse, still a bargain")
+            prices.browsed, prices.browsedAll = nil, nil
+            -- (the scale: what it costs and sells for always named, no two texts over each other, all inside)
+            local BY = IF.AuctionBuy
+            if BY and BY.Scale then
+                for _, case in ipairs({ { 50, 90, 110, 95 }, { 1, 3, 3, 3 }, { 85, 90, 90, 90 }, { 1, 1000, 1000000, 1001 },
+                    { 60, 90, 88, 91 }, { 1, 100, 199, 150 } }) do
+                    local r = { minPrice = case[1], sells = case[2], against = "sold", sold = case[2], usual = case[3], next = case[4],
+                        under = { { case[1], 9 } }, after = { { case[4], 1 } } }
+                    for _, width in ipairs({ 30, 70 }) do
+                        local scale = BY.Scale(r, function() return width end)
+                        assert(scale.marks[1].left and scale.marks[2].left and scale.marks[1].x <= scale.marks[2].x, "a mark unnamed")
+                        assert(scale.bars[1].good and scale.bars[1].h == 14, "the bargain's bar")
+                        local last
+                        for _, m in ipairs(scale.marks) do assert(m.x >= 0 and m.x <= 188, "a mark outside") end
+                        table.sort(scale.marks, function(x, y) return (x.left or 999) < (y.left or 999) end)
+                        for _, m in ipairs(scale.marks) do
+                            if m.left then
+                                assert(m.left >= (last or 0) and m.left + m.w <= 190, "texts over each other or outside")
+                                last = m.left + m.w
+                            end
+                        end
+                    end
+                end
             end
-            prices.image = { at = 1, owners = {}, items = {
-                [-8] = "0,1,1,1,3;0,1,1,1,3;0,2,1,18000,3;0,5,1,50000,3;0,5,1,50000,3" } }
-            A.BargainsChanged()
-            assert(A.BargainAgainst(-8, 9000) == nil, "9000 is 10% under the next: no bargain")
-            -- (30% under the next offer is one, 29% not; the limit is the 30%)
-            A.BargainsChanged()
-            prices.image = { at = 2, owners = {}, items = { [-9] = "0,1,0,70,3;0,1,0,100,3" } }
-            assert(A.BargainAgainst(-9, 70) == 100 and A.BargainAgainst(-9, 71) == nil, "30% yes, 29% no")
-            assert(A.BargainLimit(-9) == 70, "limit: " .. tostring(A.BargainLimit(-9)))
-            b = A.Bargains()
-            assert(#b == 1 and b[1].minPrice == 70 and b[1].totalQuantity == 1 and b[1].saving == 30, "the 70 is the bargain")
-            A.BargainsChanged()
-            prices.image = { at = 3, owners = {}, items = { [-9] = "0,1,0,71,3;0,1,0,100,3" } }
-            assert(#A.Bargains() == 0 and A.BargainAgainst(-9, 71) == nil and A.BargainLimit(-9) == nil, "29% under is no bargain at 30%")
-            -- (a dearer listing a bargain, the cheapest not: the limit reaches it)
-            A.BargainsChanged()
-            prices.image = { at = 3, owners = {}, items = { [-9] = "0,1,0,50,3;0,1,0,60,3;0,1,0,100,3" } }
-            assert(A.BargainLimit(-9) == 70 and #A.Bargains() == 1 and A.Bargains()[1].minPrice == 60, "limit: " .. tostring(A.BargainLimit(-9)))
-            A.BargainsChanged()
-            prices.image = { at = 3, owners = {}, items = { [-9] = "0,1,0,1,3;0,1,0,100,3;0,1,0,1000,3" } }
-            assert(A.BargainLimit(-9) == 700, "limit: " .. tostring(A.BargainLimit(-9)))
-            -- (one listing alone is none)
-            A.BargainsChanged()
-            prices.image = { at = 4, owners = {}, items = { [-9] = "0,1,0,1,3" } }
-            assert(#A.Bargains() == 0 and A.BargainAgainst(-9, 1) == nil and A.BargainLimit(-9) == nil, "one listing alone")
-            -- (equal prices: all of the cheap ones against the next dearer)
-            A.BargainsChanged()
-            prices.image = { at = 5, owners = {}, items = { [-9] = "0,1,0,1,3;0,1,0,1,3;0,1,0,1,3;0,1,0,100,3" } }
-            b = A.Bargains()
-            assert(#b == 1 and b[1].totalQuantity == 3, "three at 1 against the 100")
         end)
-        s.bargainShare = share
-        prices.image = nil
-        A.BargainsChanged()
+        s.bargainShare, A.History, prices.sold, prices.image = share, history, sold, nil
+        prices.browsed, prices.browsedAll = nil, nil
+        prices.items[-9] = nil
         if not ok then error(err, 0) end
     end },
     -- (a saved "market" start becomes "undercut")
@@ -3160,7 +3174,7 @@ local CHECKS = {
             BY.searching, BY.backAt = false, 0
             IF.Input.Pad = function() return true end
             local deal = { limit = function() return 100 end, most = function() end, none = "none" }
-            local row = { { itemKey = key, minPrice = 50, totalQuantity = 1, under = { { 50, 1 } }, ref = 100, against = "now" } }
+            local row = { { itemKey = key, minPrice = 50, totalQuantity = 1, under = { { 50, 1 } }, sell = 100 } }
             BY.results, BY.index = row, 1
             DT.OpenDeal({ itemKey = key }, deal)
             fire("ITEM_SEARCH_RESULTS_UPDATED", key)
@@ -3355,8 +3369,8 @@ local CHECKS = {
         IF.Input.Pad = function() return false end
         rawset(_G, "AuctionCategories", { { name = "Weapons" } })
         BY.main, BY.search = 1, ""
-        local list = { { itemKey = keys[1], minPrice = 50, totalQuantity = 1, under = { { 50, 1 } }, ref = 100, against = "now" },
-            { itemKey = keys[2], minPrice = 60, totalQuantity = 1, under = { { 60, 1 } }, ref = 100, against = "now" } }
+        local list = { { itemKey = keys[1], minPrice = 50, totalQuantity = 1, under = { { 50, 1 } }, sell = 100 },
+            { itemKey = keys[2], minPrice = 60, totalQuantity = 1, under = { { 60, 1 } }, sell = 100 } }
         BY.results = list
         local function click(i)
             row.index = i
@@ -3403,14 +3417,18 @@ local CHECKS = {
                 says(A.Money(270), 5, 1000)
                 says("Buy 4", "all", 220)
                 says("Not enough money", "all", 49)
-                -- (under a vendor's pay: no ladder; a bargain: its ladder before the button, the name making room)
+                -- (what it gains shown with too little money too; under a vendor's pay both prices, a bargain its scale)
                 local r = BY.listRows[1]
-                assert(not r.ladder:IsShown(), "a vendor deal has no ladder")
-                local inset = r.inset
-                BY.results[1].sell, BY.results[1].ref, BY.results[1].against = nil, 100, "next"
-                BY.results[1].after = { { 90, 2 }, { 110, 9 } }
+                assert(r.gainText:GetText():find(A.Money(310), 1, true) and r.percent:GetText() == "+79%", "the gain: "
+                    .. r.gainText:GetText() .. " " .. r.percent:GetText())
+                assert(not r.scale:IsShown() and r.mid:IsShown() and r.mid:GetText():find("Vendor " .. A.Money(100), 1, true),
+                    "a vendor deal's prices")
+                local item = BY.results[1]
+                item.sell, item.sells, item.against, item.usual, item.sold, item.soldUnits = nil, 100, "sold", 120, 100, 8
+                item.after = { { 90, 2 }, { 110, 9 } }
                 says("Buy 7", "all", 1000)
-                assert(r.ladder:IsShown() and r.inset > inset and r.ladder.top:GetText() == 9, "a bargain's ladder")
+                assert(r.scale:IsShown() and not r.mid:IsShown() and r.qty:GetText():find("8 sold", 1, true), "a bargain's scale")
+                assert(r.gainText:GetText():find(A.Money(math.floor(700 * (1 - A.Cut()) - 390)), 1, true), "a bargain's gain")
             end)
             s.dealAmount = amount
             rawset(_G, "GetMoney", money)
@@ -3558,11 +3576,20 @@ local CHECKS = {
                 "5%: the 2% listing still counted")
             A.Settings().belowPct = 25
             assert(not Row(), "25%: listed though nothing returns it")
+            -- (by the whole gain, or by what it returns)
+            A.Settings().belowPct = 0
+            A.Store().image = { at = 2, owners = {}, items = { [-3] = "0,9,0,810,3", [-4] = "0,1,0,50,3" } }
+            local function First() return A.BelowVendor()[1].itemKey.itemID end
+            assert(First() == -3, "not by the gain")
+            A.Settings().belowSort = "percent"
+            assert(First() == -4, "not by the return")
+            A.Settings().belowSort = "gain"
             assert(A.UnderVendor(100, 101, 1) and not A.UnderVendor(101, 102, 1), "1%: not a copper per silver")
         end)
         CI.GetItemInfo, AH.MakeItemKey, A.Settings().belowPct = getInfo, makeKey, pct
         fire("AUCTION_HOUSE_CLOSED")
-        A.Store().image, A.Store().items[-3] = nil, nil
+        A.Settings().belowSort = "gain"
+        A.Store().image, A.Store().items[-3], A.Store().items[-4] = nil, nil, nil
         if not ok then error(err, 0) end
     end },
     -- (the item screen: two auctions alike, R2 + Cross buys the first, its
@@ -4556,6 +4583,30 @@ local CHECKS = {
             page.Update(rig.now + 1)
             assert(#asked == 4, "searched while the house is busy")
             A.Quiet, A.Search = quiet, searchItem
+            -- (a sound as one that is on, picked or not, comes to its max, once until that is gone; off: none)
+            local play, plays, heard = rawget(_G, "PlaySound"), 0, {}
+            rawset(_G, "PlaySound", function() plays = plays + 1 end)
+            A.Quiet = function() return true end
+            local prices = { 100, 80, 80, 100, 80 }
+            for _, on in ipairs({ true, false }) do
+                A.Settings().watchSound, list[1].max = on, 90
+                for _, price in ipairs(prices) do
+                    A.Search = function(id, commodity, _, fn)
+                        if id ~= -41 then return end
+                        rig.rows = { { 1, price, 5 } }
+                        searchItem(id, commodity, nil, fn)
+                        rig.answer()
+                    end
+                    for _ = 1, 2 do
+                        rig.now = rig.now + 5
+                        page.Update(rig.now)
+                    end
+                    heard[#heard + 1] = plays
+                end
+            end
+            rawset(_G, "PlaySound", play)
+            A.Quiet, A.Search, list[1].max = quiet, searchItem, nil
+            assert(table.concat(heard, " ") == "0 1 1 1 2 2 2 2 2 2", "the sound: " .. table.concat(heard, " "))
             -- (its listings in: the max starts at the lowest price, a step up or down)
             rig.rows = { { 1, 100, 5 }, { 2, 150, 4 }, { 3, 300, 9 } }
             A.Search(-41, true, nil, function() end)
@@ -4702,7 +4753,7 @@ local CHECKS = {
         if not A then return end
         local CI, getInfo = C_Item, C_Item.GetItemInfo
         local s = A.Settings()
-        local pct, share = s.belowPct, s.bargainShare
+        local pct, share, history, sold = s.belowPct, s.bargainShare, A.History, A.Store().sold
         local ok, err = pcall(function()
             for _, sell in ipairs({ 1, 2, 99, 100, 101, 12345 }) do
                 CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, sell end
@@ -4716,14 +4767,17 @@ local CHECKS = {
             CI.GetItemInfo = getInfo
             s.bargainShare = 30
             A.Store().image = { at = 1, owners = {}, items = { [-62] = "0,1,0,10,3;0,50,0,5000,3;0,50,0,5050,3;0,50,0,5100,3;0,50,0,5150,3" } }
+            A.History = function(id)
+                return id == -62 and { { day = 1, lowest = 101 }, { day = 2, lowest = 101 }, { day = 3, lowest = 101 } } or {}
+            end
+            A.Store().sold = { [-62] = { [A.Today() - 1] = "9:900" } }
             local limit = A.BargainLimit(-62)
             assert(limit == 70 and A.BargainAgainst(-62, limit) and not A.BargainAgainst(-62, limit + 1),
-                "against the next offer: " .. tostring(limit))
+                "against what it sells for: " .. tostring(limit))
             assert(A.BargainLimit(-63) == nil, "no listing known")
         end)
         CI.GetItemInfo, s.belowPct, s.bargainShare = getInfo, pct, share
-        A.Store().image = nil
-        A.BargainsChanged()
+        A.History, A.Store().sold, A.Store().image = history, sold, nil
         if not ok then error(err, 0) end
     end },
     { name = "auction sell buttons", fn = function()
@@ -5156,7 +5210,7 @@ local CHECKS = {
                 seen = seen + #G:Fields()
                 page.Press("RB")
             end
-            assert(seen == 19, "settings not in a group: " .. seen .. " of 19 found")
+            assert(seen == 20, "settings not in a group: " .. seen .. " of 20 found")
             -- (Triangle: back to the default)
             s.undercut = "5%"
             page.Press("RB")
@@ -5175,7 +5229,7 @@ local CHECKS = {
             s.buy = true
             assert(#tab:Fields() == 2, "more than the switch and where the rest is")
             s.buy = false
-            assert(#tab:Fields() == 20,"with the window off not all of them: " .. #tab:Fields())
+            assert(#tab:Fields() == 21,"with the window off not all of them: " .. #tab:Fields())
         end)
         s.undercut, s.buy = undercut, buy
         page.Hide()
@@ -9696,6 +9750,70 @@ CHECKS[#CHECKS + 1] = { name = "flight map: a finished quest's ? at its NPC, in 
     CreateFrame = create
     GD.QuestFinisherNpc = finisher
     for k in pairs(want) do rawset(_G, k, was[k]) end
+    if not ok then error(e, 0) end
+end }
+
+-- In an instance the game keeps what its frames say of themselves from addons: ours opens and is placed all the same
+CHECKS[#CHECKS + 1] = { name = "wiki: a page opens with the game's frames secret, and one that can't be drawn says so", fn = function()
+    local IF = rawget(_G, "ImprovedForever")
+    if not (IF and IF.Wiki) then return end
+    local SECRET = setmetatable({}, { __lt = function() error("compared a secret") end, __le = function() error("compared a secret") end,
+        __add = function() error("counted with a secret") end, __mul = function() error("counted with a secret") end })
+    local function Hidden() return SECRET end
+    local child = CreateFrame("Frame")
+    child.GetName, child.IsShown = Hidden, Hidden
+    local bags = CreateFrame("Frame")
+    for _, k in ipairs({ "GetAlpha", "GetCenter", "GetLeft", "GetRight", "GetTop", "GetBottom", "GetHeight" }) do bags[k] = Hidden end
+    bags.GetChildren = function() return child end
+    bags.FrameGlow = bags
+    local keep = {}
+    local want = { issecretvalue = function(v) return v == SECRET end, SmartNavigation = { Pointer = bags },
+        GamepadMode = { FrameControlsManager = { focusedFrame = bags, shownFrames = { bags } } },
+        ContainerFrameCombinedBags = bags, LootFrame = bags, GetUIPanel = function() return bags end, GetUIPanelWidth = Hidden, NUM_CONTAINER_FRAMES = 0 }
+    for k, v in pairs(want) do keep[k] = rawget(_G, k) rawset(_G, k, v) end
+    local pad, note = IF.Input.Pad, IF.NoteError
+    IF.Input.Pad = function() return true end
+    local book = IF.Wiki.book
+    local ok, e = pcall(function()
+        IF.Wiki.Open(2589, "bags")
+        assert(book:IsShown() and #book.stack == 1, "the page isn't open")
+        IF.Focus.Place(book.window or book.panel)
+        local noted
+        IF.NoteError = function(_, err) noted = err end
+        book.stack[1].heading = function() error("no heading") end
+        book:Render()
+        assert(tostring(noted):find("no heading", 1, true), "an error in a page isn't logged")
+    end)
+    IF.Input.Pad, IF.NoteError = pad, note
+    book:Close()
+    for k in pairs(want) do rawset(_G, k, keep[k]) end
+    if not ok then error(e, 0) end
+end }
+
+-- (Wailing Caverns: a hidden target and the rares both open the page of all that lives there)
+CHECKS[#CHECKS + 1] = { name = "wiki: a dungeon's page", fn = function()
+    local IF = rawget(_G, "ImprovedForever")
+    if not (IF and IF.Wiki) or BARE then return end
+    local want = { IsInInstance = function() return true, "party" end, UnitGUID = function() return "hidden" end,
+        GetInstanceInfo = function() return "Die Höhlen des Wehklagens", "party", 1, "", 5, 0, false, 43 end,
+        issecretvalue = function(v) return v == "hidden" end }
+    local keep = {}
+    for k, v in pairs(want) do keep[k] = rawget(_G, k) rawset(_G, k, v) end
+    local book = IF.Wiki.book
+    local ok, e = pcall(function()
+        for _, open in ipairs({ "OpenTarget", "OpenRares" }) do
+            IF.Wiki[open]()
+            local p = book.stack[1]
+            assert(book:IsShown() and p:heading().title == "Die Höhlen des Wehklagens", open .. ": not the dungeon's page")
+            local mutanus
+            for i, l in ipairs(p.lines) do
+                if l.id == 3654 then mutanus = i end
+            end
+            assert(#p.lines > 10 and mutanus and mutanus > #p.lines / 2, open .. ": Mutanus not among the strongest of " .. #p.lines)
+            book:Close()
+        end
+    end)
+    for k in pairs(want) do rawset(_G, k, keep[k]) end
     if not ok then error(e, 0) end
 end }
 
