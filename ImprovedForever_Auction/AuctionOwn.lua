@@ -140,6 +140,26 @@ function A.OwnedTotal(a)
     return perUnit and price * math.max(1, a.quantity or 1) or price
 end
 
+-- What the player has to sell, in the bags or listed (soulbound ones left out): { [itemID] = units,
+-- ["itemID:version"] = units (A.Version) }
+function A.Mine()
+    local mine = {}
+    local function Add(itemID, link, n)
+        local key = itemID .. ":" .. A.Version(link)
+        mine[itemID], mine[key] = (mine[itemID] or 0) + n, (mine[key] or 0) + n
+    end
+    for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID and not info.isBound then Add(info.itemID, info.hyperlink, info.stackCount or 1) end
+        end
+    end
+    for _, a in ipairs(AH.GetOwnedAuctions and AH.GetOwnedAuctions() or {}) do
+        if a.status ~= SOLD then Add(a.itemKey.itemID, a.itemLink, a.quantity or 1) end
+    end
+    return mine
+end
+
 -- Asked as the house opens (after the scan's request), in the background (A.Quiet);
 -- the ledger's OWNED_AUCTIONS_UPDATED handler needs the list while the house is open
 local function AskOwned()

@@ -6,7 +6,9 @@
 - Bargains: gear with random stats ("of the Monkey") is judged version by version, against that version's own prices and sales. A press buys only the version shown.
 - Bargains: sorted by what a buy is expected to bring (the chance to sell, the house's cut, the deposit), not by the largest possible gain. An expected loss is left out.
 - An auction listed again no longer counts as sold. Sales counted before are dropped once.
-- Bargains: each row shows a price scale (what it costs, what it sells for, the listings between) and what a buy gains, in money and percent.
+- Bargains: each row shows a price scale (what it costs, what it sells for, the listings between), the gain to expect with the chance to sell as a bar, and the gain if all of it sells. The tooltip has all the numbers.
+- Bargains: "you have 2" when the same item, in the same version, is already in your bags or listed.
+- Auctions: an undercut auction says "Keep" when going lower would bring less than a vendor pays.
 - Below vendor price: each row shows the price, what a vendor pays and the gain; {X} sorts by gain or by return.
 - Both lists open and update without a stutter.
 - New setting "Watchlist sound" (off by default): a sound when an item on the open Watchlist reaches your max buy-in.

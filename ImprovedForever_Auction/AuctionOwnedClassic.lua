@@ -69,6 +69,11 @@ local function Undercut(a)
     if unit and day == A.Today() and lowest and lowest < unit - 0.5 then return lowest end
 end
 
+-- Undercutting that one brings less than a vendor pays: better left up
+local function Keep(a, lower)
+    return A.BelowFloor(lower, (select(11, C_Item.GetItemInfo(a.itemLink or a.itemKey.itemID))))
+end
+
 function OW.Query()
     if not A.IsOpen() then return end
     loading = true
@@ -201,7 +206,8 @@ function OW.Render()
     for _, a in ipairs(auctions) do
         if a.status == SOLD then sold = sold + 1 else active = active + 1 end
         worth = worth + (Total(a) or 0)
-        if Undercut(a) then undercut = undercut + 1 end
+        local lower = Undercut(a)
+        if lower and not Keep(a, lower) then undercut = undercut + 1 end
     end
     summary:SetText(active .. " up  ·  " .. sold .. " sold" .. (sold > 0 and " |cff9d917a(money in the mail)|r" or "")
         .. "  ·  worth " .. A.Money(worth)
@@ -232,6 +238,8 @@ function OW.Render()
             local lower = Undercut(a)
             if isSold then
                 r.state:SetText("|cff5fd35fSold|r")
+            elseif lower and Keep(a, lower) then
+                r.state:SetText("|cffffd100Keep: " .. A.Money(lower) .. " is under vendor|r")
             elseif lower then
                 r.state:SetText("|cffff7a5cUndercut: " .. A.Money(lower) .. " each|r")
             else

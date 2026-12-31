@@ -487,7 +487,7 @@ end
 -- A row of items (the browse list's, an item's auctions): the icon (the
 -- upgrade arrow on it), the name, a second line (how many, item level) with
 -- the badges after it, the price on the right. row:Fill({ icon, quality,
--- name, line, price, upgrade, gain = { text, color }, deal = { text, color } })
+-- name, line (or parts: its texts, the last ones left out where there is no room), price, upgrade, gain = { text, color }, deal = { text, color } })
 local function ItemRow(parent, width, height, nameW)
     local r = K.NewFrame("Button", nil, parent)
     r:SetSize(width, height)
@@ -524,8 +524,17 @@ local function ItemRow(parent, width, height, nameW)
         self.gain:Set(o.gain and o.gain[1], o.gain and o.gain[2])
         self.deal:Set(o.deal and o.deal[1], o.deal and o.deal[2])
         -- The badges after the second line's text (upgrade, price)
-        self.qty:SetText(o.line or "")
-        local x = (o.line and o.line ~= "") and (self.qty:GetStringWidth() + 8) or 0
+        local line, badges = o.line, 0
+        for _, badge in ipairs({ self.gain, self.deal }) do
+            if badge:IsShown() then badges = badges + badge:GetWidth() + 8 end
+        end
+        for n = #(o.parts or {}), 1, -1 do
+            line = table.concat(o.parts, "  ·  ", 1, n)
+            self.qty:SetText(line)
+            if self.qty:GetStringWidth() + badges <= self.name:GetWidth() then break end
+        end
+        self.qty:SetText(line or "")
+        local x = (line and line ~= "") and (self.qty:GetStringWidth() + 8) or 0
         for _, badge in ipairs({ self.gain, self.deal }) do
             if badge:IsShown() then
                 badge:ClearAllPoints()
@@ -551,9 +560,11 @@ function BY.SlotArt(f)
 end
 
 -- A deal's row: a button at its right says what a press buys, before it what
--- that gains over its return (the press is the whole row's), before those
--- a bargain's price scale or a line of text. row:SetBuy(text, off, gain,
--- percent, mid) (text nil: none; mid: a bargain (A.Bargains) or a text)
+-- that gains over its return (a bargain: over its chance to sell, a bar
+-- beside it; the press is the whole row's), before those a bargain's price
+-- scale or a line of text. row:SetBuy(text, off, gain, percent, mid)
+-- (text nil: none; mid: a bargain (A.Bargains) or a text)
+local CHANCE_W, CHANCE_H = 36, 5
 local DEAL_SIDE = 8 + DEAL_BUY_W + 8 + DEAL_GAIN_W + 8     -- the row's right end up to the middle
 local function DealRow(r)
     r.buy = K.NewFrame("Frame", nil, r)
@@ -567,6 +578,14 @@ local function DealRow(r)
     r.gainText:SetPoint("BOTTOMRIGHT", r, "RIGHT", -16 - DEAL_BUY_W, 1)
     r.percent = K.ChatText(r, 11, KC.help)
     r.percent:SetPoint("TOPRIGHT", r, "RIGHT", -16 - DEAL_BUY_W, -3)
+    r.chance = {}
+    for i, c in ipairs({ { 0.35, 0.29, 0.17 }, { 0.37, 0.83, 0.37 } }) do
+        local t = r:CreateTexture(nil, "ARTWORK", nil, i)
+        t:SetColorTexture(c[1], c[2], c[3], 1)
+        t:SetPoint("TOPLEFT", r, "RIGHT", -16 - DEAL_BUY_W - CHANCE_W, -6)
+        t:SetSize(CHANCE_W, CHANCE_H)
+        r.chance[i] = t
+    end
     r.mid = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     r.mid:SetPoint("RIGHT", -DEAL_SIDE, 0)
     -- (a text shrunk to the room it has)
@@ -581,13 +600,20 @@ local function DealRow(r)
         for _, part in ipairs({ self.buy, self.gainText, self.percent }) do part:SetShown(text ~= nil) end
         self.mid:SetShown(text ~= nil and not bargain)
         self.scale:SetShown(bargain ~= nil)
+        for _, t in ipairs(self.chance) do t:SetShown(bargain ~= nil) end
         self.inset = text and DEAL_SIDE + (bargain and SCALE_W or VENDOR_W) or 0
         if not text then return end
         Fit(self.buy.text, text, DEAL_BUY_W - 16)
         self.buy:SetAlpha(off and 0.5 or 1)
         Fit(self.gainText, gain, DEAL_GAIN_W)
         self.percent:SetText(percent)
-        if bargain then self.scale:Set(bargain) else Fit(self.mid, mid, VENDOR_W) end
+        self.percent:SetPoint("TOPRIGHT", self, "RIGHT", -16 - DEAL_BUY_W - (bargain and CHANCE_W + 5 or 0), -3)
+        if bargain then
+            self.chance[2]:SetWidth(math.max(1, CHANCE_W * bargain.chance))
+            self.scale:Set(bargain)
+        else
+            Fit(self.mid, mid, VENDOR_W)
+        end
     end
 end
 
@@ -1671,7 +1697,9 @@ local function ItemKeyTip(key)
     end
 end
 
--- A row's: a version's own stats, else the group and its versions
+local function ChanceText(r) return math.min(99, math.floor(r.chance * 100 + 0.5)) .. "%" end
+
+-- A row's: a version's own stats, else the group and its versions; a bargain's numbers, of all its cheap ones
 local function RowTip(result)
     if result.version then
         GameTooltip:SetHyperlink(A.VersionLink(result.itemKey.itemID, result.version))
@@ -1679,6 +1707,15 @@ local function RowTip(result)
         ItemKeyTip(result.itemKey)
         AddVersions(result.itemKey)
     end
+    if not (OursShown() and result.chance) then return end
+    local _, cost = A.Cheap(result.under, math.huge, math.huge, math.huge)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine("Chance to sell in a day", ChanceText(result), 0.79, 0.64, 0.35, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Expected gain", A.Money(result.expected), 0.79, 0.64, 0.35, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Gain if all sell", ("%s (%+d%%)"):format(A.Money(result.gain), result.gain / cost * 100),
+        0.79, 0.64, 0.35, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Cheap ones up", result.totalQuantity, 0.79, 0.64, 0.35, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Sold in 14 days", result.soldUnits, 0.79, 0.64, 0.35, 1, 1, 1)
 end
 
 function BY.Tip()
@@ -1971,6 +2008,7 @@ local function RenderResults()
     -- (a row shown again stays shown: hidden in between, its cursor's
     -- intro played anew at every redraw)
     local D = Item()
+    local mine = ours and ours.list == A.Bargains and A.Mine()
     for i, f in ipairs(listRows) do
         local index = BY.top + i - 1
         local result = i <= per and results[index]
@@ -1995,13 +2033,22 @@ local function RenderResults()
                 local poor = units == 0
                 if poor then units, cost = A.Cheap(result.under, math.huge, most, math.huge) end
                 local busy = D and D.deal and DT().Busy() and BY.RowKey(D.result) == BY.RowKey(result)
-                local gain = result.sell and result.sell * units - cost or A.ResaleGain(result, units, cost)
+                local gain = result.sell and result.sell * units - cost or A.ExpectedGain(result, units, cost)
                 f:SetBuy(busy and "Buying..." or poor and "Not enough money"
                     or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost), poor,
                     (gain < 0 and "|cffff5f5f-" or "|cff5fd35f+") .. ShortMoney(math.abs(gain)) .. "|r",
-                    ("%+d%%"):format(gain / cost * 100),
+                    result.sell and ("%+d%%"):format(gain / cost * 100) or ChanceText(result),
                     result.sell and "Buy " .. ShortMoney(price) .. "  ›  Vendor " .. ShortMoney(result.sell) or result)
-                line = Texts(result.totalQuantity .. " up", result.sell and level or result.soldUnits and result.soldUnits .. " sold")
+                if result.sell then
+                    line = Texts(result.totalQuantity .. " up", level)
+                else
+                    -- (the most important first: the last ones go where there is no room)
+                    local most = A.ResaleGain(result, units, cost)
+                    local id = result.itemKey.itemID
+                    local have = mine and mine[result.version and id .. ":" .. result.version or id]
+                    line = Texts(("max +%s (%+d%%)"):format(ShortMoney(most), most / cost * 100),
+                        have and "|cffffd100you have " .. have .. "|r", result.soldUnits .. " sold")
+                end
             else
                 f:SetBuy(nil)
                 line = Texts(result.totalQuantity .. " up", level, A.TrendText(result.itemKey.itemID, true))
@@ -2010,7 +2057,7 @@ local function RenderResults()
                 icon = info and info.iconFileID, quality = info and info.quality,
                 name = name, upgrade = upgrade,
                 price = not ours and (price and price > 0 and A.Money(price) or "bid only") or nil,
-                line = table.concat(line, "  ·  "),
+                line = not ours and table.concat(line, "  ·  ") or nil, parts = ours and line or nil,
                 gain = gainText and { gainText, gainColor },
                 deal = not ours and (VendorBadge(result) or BargainBadge(result)) or nil,
             })

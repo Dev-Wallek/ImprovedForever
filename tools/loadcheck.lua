@@ -3427,10 +3427,31 @@ local CHECKS = {
                     "a vendor deal's prices")
                 local item = BY.results[1]
                 item.sell, item.sells, item.against, item.usual, item.sold, item.soldUnits = nil, 100, "sold", 120, 100, 8
+                item.chance, item.deposit, item.gain, item.expected = 0.8, 5, 300, 200
                 item.after = { { 90, 2 }, { 110, 9 } }
                 says("Buy 7", "all", 1000)
                 assert(r.scale:IsShown() and not r.mid:IsShown() and r.qty:GetText():find("8 sold", 1, true), "a bargain's scale")
-                assert(r.gainText:GetText():find(A.Money(math.floor(700 * (1 - A.Cut()) - 390)), 1, true), "a bargain's gain")
+                assert(r.gainText:GetText():find(A.Money(math.floor(560 * (1 - A.Cut()) - 7 - 390)), 1, true)
+                    and r.percent:GetText() == "80%" and r.chance[2]:IsShown(), "a bargain's expected gain and chance")
+                assert(r.qty:GetText():find("max +" .. A.Money(math.floor(700 * (1 - A.Cut()) - 390)), 1, true), "its gain if all sell")
+                -- (the ones the player has, of its version alone; no room: the last texts left out)
+                local mine, width = A.Mine, r.qty.GetStringWidth
+                A.Mine = function() return { [-31] = 5, ["-31:22"] = 2 } end
+                BY.main = 2
+                item.itemKey, item.version = { itemID = -31 }, "22"
+                says("Buy 7", "all", 1000)
+                local two = r.qty:GetText()
+                item.version = "11"
+                says("Buy 7", "all", 1000)
+                local none = r.qty:GetText()
+                item.version = nil
+                r.qty.GetStringWidth = function(self) return #self:GetText() * 3 end
+                r.name.GetWidth = function() return 150 end
+                says("Buy 7", "all", 1000)
+                local short = r.qty:GetText()
+                A.Mine, r.qty.GetStringWidth, r.name.GetWidth, item.itemKey = mine, width, nil, keys[1]
+                assert(two:find("you have 2", 1, true) and not none:find("you have", 1, true), "not its version's: " .. two .. none)
+                assert(short:find("max", 1, true) and not short:find("sold", 1, true), "a line past its room: " .. short)
             end)
             s.dealAmount = amount
             rawset(_G, "GetMoney", money)
@@ -5185,6 +5206,31 @@ local CHECKS = {
             OW.Press("UP")
             OW.Press("A")
             assert(#gone == 2, "a sold one cancelled")
+            -- (undercut: left up where the new price brings less than a vendor pays)
+            local A, info = IF.Auction, C_Item.GetItemInfo
+            local s = A.Settings()
+            local latest, floor = A.Latest, s.vendorFloor
+            A.Latest = function() return A.Today(), 3 end
+            local rows
+            for i = 1, 60 do
+                local name, value = debug.getupvalue(OW.Render, i)
+                if name == "rows" then rows = value end
+            end
+            local function State(vendor, on)
+                s.vendorFloor = on
+                C_Item.GetItemInfo = function() return "Bar", nil, 1, nil, nil, nil, nil, 1, nil, nil, vendor end
+                OW.Render()
+                local text = ""
+                for _, r in ipairs(rows) do text = text .. (r:IsShown() and r.state:GetText() or "") end
+                return text
+            end
+            local fine, why = pcall(function()
+                assert(State(1, true):find("Undercut", 1, true), "undercut over the floor")
+                assert(State(500, true):find("Keep: ", 1, true) and not State(500, true):find("Undercut", 1, true), "not kept")
+                assert(State(500, false):find("Undercut", 1, true), "kept with the floor off")
+            end)
+            A.Latest, s.vendorFloor, C_Item.GetItemInfo = latest, floor, info
+            assert(fine, why)
         end)
         BY.armed = false
         OW.Hide()
@@ -5407,6 +5453,25 @@ local CHECKS = {
         A.Store()
         assert(prices.sold, "dropped twice")
         prices.sold, prices.items[-7] = nil, nil
+    end },
+    -- (what the player has: bags and own auctions, each version apart; bound and sold ones not)
+    { name = "auction own units", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local C, AH = C_Container, C_AuctionHouse
+        local slots, get, owned = C.GetContainerNumSlots, C.GetContainerItemInfo, rawget(AH, "GetOwnedAuctions")
+        local a, b = A.VersionLink(80, "11"), A.VersionLink(80, "22")
+        local bag = { { itemID = 80, hyperlink = a }, { itemID = 80, hyperlink = b, isBound = true }, { itemID = 81, stackCount = 5 } }
+        C.GetContainerNumSlots = function(i) return i == 0 and 4 or 0 end
+        C.GetContainerItemInfo = function(_, slot) return bag[slot] end
+        AH.GetOwnedAuctions = function()
+            return { { itemKey = { itemID = 80 }, itemLink = b, quantity = 1, status = 0 },
+                { itemKey = { itemID = 80 }, itemLink = b, quantity = 1, status = Enum.AuctionStatus.Sold } }
+        end
+        local ok, mine = pcall(A.Mine)
+        C.GetContainerNumSlots, C.GetContainerItemInfo, AH.GetOwnedAuctions = slots, get, owned
+        assert(ok, mine)
+        assert(mine["80:11"] == 1 and mine["80:22"] == 1 and mine[80] == 2 and mine[81] == 5, "what the player has")
     end },
     -- (gear by its random stats: image, prices, sales and bargains of each version apart)
     { name = "auction gear by version", fn = function()

@@ -897,23 +897,26 @@ local function SoldFor(itemID, version)
     return math.floor(copper / units), units
 end
 
--- What units bought for cost are expected to bring: sold at the bargain's price with a chance (r.chance), else the
--- deposit lost. The chance: its sales in 24 watched hours, by them and what is listed today
+-- A bargain's chance to sell: its sales in 24 watched hours, by them and what is listed today
 -- ponytail: an estimate, not measured; one not sold counts as worth nothing, though it can be listed again
 local DEPOSIT = 0.2             -- of a vendor's pay, as the auction house took for the shortest duration
-local function Expected(r, units, cost, listed, sell)
+local function Chance(soldUnits, listed)
     local watched = 0
     for day, s in pairs(Store().watched or {}) do
         if day > Today() - DEAL_DAYS then watched = watched + s end
     end
-    local aDay = watched > 0 and r.soldUnits * 86400 / watched or 0
-    r.chance = aDay / (aDay + listed)
-    return math.floor(r.chance * r.sells * units * (1 - A.Cut()) - (1 - r.chance) * (sell or 0) * DEPOSIT * units - cost)
+    local aDay = watched > 0 and soldUnits * 86400 / watched or 0
+    return aDay / (aDay + listed)
+end
+
+-- What units of a bargain bought for cost are expected to bring: sold with its chance, else the deposit lost
+function A.ExpectedGain(r, units, cost)
+    return math.floor(r.chance * r.sells * units * (1 - A.Cut()) - (1 - r.chance) * r.deposit * units - cost)
 end
 
 -- An item's bargain: its cheapest listings, each share percent or more under what it sells for then. That is the
 -- lowest of its usual low, its sales' average and the next listing left (sells, against: which one); without the first
--- two there is none, nor with an expected loss (expected: of all of them, Expected). gain: all of them bought and sold
+-- two there is none, nor with an expected loss (expected: of all of them, A.ExpectedGain). gain: all of them bought and sold
 -- again, the house's cut off. limit: the dearest unit taken. version: gear's, by its own prices and sales alone.
 -- sell: a vendor's pay (nil: not known yet)
 local AFTER_MOST = 5            -- the prices after a bargain kept for its row's scale
@@ -946,7 +949,8 @@ local function Bargain(itemID, prices, count, share, sell, version)
     r.totalQuantity, r.gain = units, A.ResaleGain(r, units, cost)
     local listed = 0
     for _, price in ipairs(prices) do listed = listed + count[price] end
-    r.expected = Expected(r, units, cost, listed, sell)
+    r.chance, r.deposit = Chance(soldUnits, listed), (sell or 0) * DEPOSIT
+    r.expected = A.ExpectedGain(r, units, cost)
     return r.expected > 0 and r or nil
 end
 
@@ -1934,6 +1938,11 @@ local function Undercut(price)
     local share = how:match("^(%d+)%%$")
     local cut = share and math.max(1, math.floor(price * tonumber(share) / 100)) or tonumber(how) or 1
     return math.max(1, price - cut)
+end
+
+-- The price that undercuts (or matches, the setting's) another's brings less than a vendor pays: better left up
+function A.BelowFloor(price, vendor)
+    return A.Round(A.Settings().pricing == "match" and price or Undercut(price)) < A.Floor(vendor)
 end
 
 function A.Floor(vendor)
