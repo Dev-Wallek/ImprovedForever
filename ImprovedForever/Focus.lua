@@ -29,8 +29,15 @@ function F.Manager()
     return _G.GamepadMode and GamepadMode.FrameControlsManager or nil
 end
 
+-- What a game frame says of itself, nil when the game keeps it from addons (its frames in an
+-- instance): comparing or counting with it errors, so everything read here goes through this
+local function Known(v)
+    if IF.Secret(v) then return nil end
+    return v
+end
+
 local function Shown(f)
-    return f and f.IsShown and f:IsShown() and f.GetCenter and f:GetCenter() and f or nil
+    return f and f.IsShown and Known(f:IsShown()) and f.GetCenter and Known((f:GetCenter())) and f or nil
 end
 F.Shown = Shown
 
@@ -180,7 +187,8 @@ end
 local dims = {}
 
 local function Dim(list, f)
-    if f and f.GetAlpha and f:GetAlpha() > 0 then
+    -- (its alpha unknown: dimmed too)
+    if f and f.GetAlpha and (Known(f:GetAlpha()) or 1) > 0 then
         list[#list + 1] = f
         F.Fade(f, true)
     end
@@ -195,8 +203,8 @@ local function DimWindow(list, f)
     if root ~= f then Dim(list, f.FrameGlow) end
     for _, w in ipairs({ f, root }) do
         for _, child in ipairs({ w:GetChildren() }) do
-            local name = child.GetName and child:GetName()
-            if name and name:find("inputLegend$") and child:IsShown() then Dim(list, child) end
+            local name = child.GetName and Known(child:GetName())
+            if name and name:find("inputLegend$") and Known(child:IsShown()) then Dim(list, child) end
         end
     end
 end
@@ -452,15 +460,17 @@ end
 -- (a stats pane)
 local function RightEdge(f)
     local ui = UIParent:GetEffectiveScale()
-    local left, r = f:GetLeft() or 0, f:GetRight()
+    local left, r = Known(f:GetLeft()) or 0, Known(f:GetRight()) or 0
+    local own = r
     local ok, w = pcall(function() return GetUIPanelWidth and GetUIPanelWidth(f) end)
-    if ok and type(w) == "number" and w > 0 then r = math.max(r, left + w / f:GetScale()) end
+    if ok and type(w) == "number" and (Known(w) or 0) > 0 then r = math.max(r, left + w / f:GetScale()) end
     local extra = f.GetAttribute and tonumber(f:GetAttribute("UIPanelLayout-extraWidth"))
-    if extra and extra > 0 then r = math.max(r, f:GetRight() + extra / f:GetScale()) end
+    if extra and extra > 0 then r = math.max(r, own + extra / f:GetScale()) end
     for _, c in ipairs({ f:GetChildren() }) do
-        local cl, cr = c:IsShown() and c:GetLeft(), c:IsShown() and c:GetRight()
+        local up = Known(c:IsShown())
+        local cl, cr = up and Known(c:GetLeft()), up and Known(c:GetRight())
         if cl and cr and cl >= left and cl <= r + 8 and cr > r and cr - r < MAX_HANG
-            and (c:GetHeight() or 0) > 40 and c:GetEffectiveScale() == f:GetEffectiveScale() then
+            and (Known(c:GetHeight()) or 0) > 40 and c:GetEffectiveScale() == f:GetEffectiveScale() then
             r = cr
         end
     end
@@ -470,7 +480,7 @@ end
 -- Is any window open: the game's panels and gamepad window row, the bags, loot, or one of ours
 function F.AnyOpen()
     local function up(f)
-        return f and f.IsShown and f:IsShown() and f ~= UIParent
+        return f and f.IsShown and Known(f:IsShown()) and f ~= UIParent
     end
     for _, slot in ipairs(SLOTS) do
         if up(GetUIPanel and GetUIPanel(slot)) then return true end
@@ -496,9 +506,7 @@ local function TakenRight(win)
     local right
     local seen = {}
     local function edge(f)
-        if not (f and f ~= win and not seen[f] and f.IsShown and f:IsShown() and f.GetRight and f:GetRight()) then
-            return
-        end
+        if not (f and f ~= win and not seen[f] and Shown(f)) then return end
         seen[f] = true
         local name = f.GetName and f:GetName() or ""
         if NOT_ALONG_TOP[name] or name:find("^ContainerFrame%d") then return end
@@ -523,7 +531,7 @@ local function Box(frames)
     local ui = UIParent:GetEffectiveScale()
     local left, right, top
     for _, f in ipairs(frames or {}) do
-        if f and f.IsShown and f:IsShown() and f:GetLeft() and f:GetTop() then
+        if Shown(f) then
             local k = f:GetEffectiveScale() / ui
             left = math.min(left or math.huge, f:GetLeft() * k)
             right = math.max(right or 0, f:GetRight() * k)
@@ -558,7 +566,7 @@ end
 -- then keeps UNDER_MIN above the screen's bottom; else nil
 local UNDER_MIN = 50
 local function Under(win, below)
-    if not (below and below:IsShown() and below:GetLeft() and below:GetBottom()) then return end
+    if not Shown(below) then return end
     local ui = UIParent:GetEffectiveScale()
     local k = below:GetEffectiveScale() / ui
     local top = UIParent:GetTop() or 0

@@ -2,6 +2,7 @@
 -- (ADDON_ACTION_FORBIDDEN / BLOCKED, the "an addon tried to use a protected action" popup).
 -- Every such event is logged, whichever addon the game names, with where it happened
 -- (instance, zone, combat), in IF.db.taintLog (the newest MAX_LOG kept, a repeat counted).
+-- A page of ours that can't be drawn is logged there too (IF.NoteError).
 -- The report adds the versions of our addons and the other addons loaded (a clash with another
 -- addon shows there). It can't read the game's taint.log: only the game writes it.
 local _, IF = ...
@@ -27,10 +28,9 @@ local function Where()
     return table.concat(parts, ", ")
 end
 
-local function Record(event, addon, func)
+local function Log(what)
     if not log then return end
-    local line = (event == "ADDON_ACTION_FORBIDDEN" and "forbidden" or "blocked")
-        .. " " .. Str(func) .. " (addon: " .. Str(addon) .. ") [" .. Where() .. "]"
+    local line = what .. " [" .. Where() .. "]"
     local last = log[#log]
     if last and last.line == line then
         last.count = last.count + 1
@@ -38,6 +38,18 @@ local function Record(event, addon, func)
     end
     log[#log + 1] = { line = line, at = date("%Y-%m-%d %H:%M:%S"), count = 1 }
     while #log > MAX_LOG do table.remove(log, 1) end
+end
+
+-- An error of ours caught where the player reads what to do instead; the game's own handler gets it too
+function IF.NoteError(where, err)
+    Log("error in " .. where .. ": " .. Str(err))
+    geterrorhandler()(err)
+end
+
+local function Record(event, addon, func)
+    if not log then return end
+    Log((event == "ADDON_ACTION_FORBIDDEN" and "forbidden" or "blocked")
+        .. " " .. Str(func) .. " (addon: " .. Str(addon) .. ")")
     if not told then
         told = true
         IF.Print("The game blocked an action. Type /if report and paste the text where you reported it, to help fix it.")
@@ -86,12 +98,12 @@ function IF.BuildReport()
     Add("Buttons: " .. Str(IF.PadStyle and IF.PadStyle()))
     Add("")
     if log and #log > 0 then
-        Add("Blocked actions (" .. #log .. "):")
+        Add("Blocked actions and errors (" .. #log .. "):")
         for _, entry in ipairs(log) do
             Add(entry.at .. " x" .. entry.count .. " " .. entry.line)
         end
     else
-        Add("No blocked action logged.")
+        Add("No blocked action or error logged.")
     end
     return table.concat(lines, "\n")
 end

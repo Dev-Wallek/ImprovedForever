@@ -1186,9 +1186,7 @@ function BK.New(opts)
         chapter:SetText(t.chapter or "")
     end
 
-    function book:Render()
-        local p = Top()
-        if not p or not window:IsShown() then return end
+    local function Draw(p)
         RenderTitle(p)
         local view = View(p)
         view.page = math.max(1, math.min(view.page, #view.pages))
@@ -1200,7 +1198,7 @@ function BK.New(opts)
         -- neither)
         local menu = dropdown:IsShown()
         local picked = not typing and not menu and view.cells[view.sel] or nil
-        local focused = self.focus == "ours"
+        local focused = book.focus == "ours"
         IF.Focus.Glow(window, focused)
         RenderKeys(p, focused and not menu)
         for _, item in ipairs(view.pages[view.page].items) do
@@ -1253,6 +1251,22 @@ function BK.New(opts)
             -- (another window with the pad: no footer, as the game's own)
             legend:Hide()
         end
+    end
+
+    -- A page that can't be drawn says so, with the error (kept for /if report), never an empty book
+    function book:Render()
+        local p = Top()
+        if not p or not window:IsShown() then return end
+        local ok, err = pcall(Draw, p)
+        if ok then return end
+        for _, c in ipairs(cells) do c:Hide() end
+        for _, h in ipairs(heads) do h:Hide() end
+        paragraphs:Reset()
+        paragraphs:HideRest()
+        emptyText:SetPoint("TOP", page, "TOP", 0, -TOP - 60)
+        emptyText:SetText("This page can't be shown here. Type /if report and paste the text to help fix it.")
+        emptyText:Show()
+        IF.NoteError((opts.title or "Book") .. " page", err)
     end
 
     -----------------------------------------------------------------------
@@ -1448,8 +1462,9 @@ function BK.New(opts)
         window:Show()
         TakePad(true)
         BindEscape(true)
-        NativeFocus(true)
         self:Push(p)
+        -- (last: it reads the game's frames, an error there leaves the page readable)
+        NativeFocus(true)
     end
 
     function book:Close()
@@ -1479,6 +1494,8 @@ function BK.New(opts)
     end
 
     window:SetScript("OnHide", function()
+        -- (hidden with the whole interface, Alt+Z or a film: closed, else it came back without its pages)
+        window:Hide()
         Ours()
         TakePad(false)
         NativeFocus(false)

@@ -557,14 +557,14 @@ local function CreatureSaid(p)
     local c, t = p.creature, p.tabs
     local said = { places = {}, loot = {}, wares = {}, teaches = {}, holds = {} }
     if not c then return said end
-    local zones, inside = {}, false
+    local zones, inside = {}, {}
     for _, l in ipairs(c.places) do
-        if l.spot then zones[#zones + 1] = l.plain else inside = true end
+        if l.spot then zones[#zones + 1] = l.plain else inside[#inside + 1] = l.plain end
     end
     if #zones > 0 then
         table.insert(said.places, Name(c.name) .. " is found in " .. Names(Shorten(zones, 3)) .. ".")
-    elseif inside then
-        table.insert(said.places, Name(c.name) .. " dwells inside an instance.")
+    elseif #inside > 0 then
+        table.insert(said.places, Name(c.name) .. " dwells in " .. Names(Shorten(inside, 3)) .. ".")
     end
     local function some(key, verb)
         local n = #(t[key] or {})
@@ -935,7 +935,11 @@ end
 function LB.OpenTarget()
     if IF.InCombat() then return IF.Print("the Wiki opens after combat.") end
     local guid = UnitGUID("target")
-    if IF.Secret(guid) then guid = nil end
+    -- (kept from addons, in a dungeon: the page of all that lives there)
+    if IF.Secret(guid) then
+        if LB.OpenDungeon() then return end
+        return IF.Print("Wiki: the game keeps this target from addons here.")
+    end
     -- ("Creature-0-server-instance-zone-npcID-spawn")
     local kind, _, _, _, _, npc = strsplit("-", guid or "")
     if kind ~= "Creature" then return IF.Print("Wiki: target a creature first.") end
