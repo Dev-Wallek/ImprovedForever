@@ -662,7 +662,7 @@ local function AuctionRig(commodity)
     AH.GetNumCommoditySearchResults = AH.GetNumItemSearchResults
     AH.GetItemSearchResultInfo = function(_, i)
         local r = rig.rows[i]
-        return { buyoutAmount = r[2], quantity = r[3] or 1, auctionID = r[1], itemKey = key }
+        return { buyoutAmount = r[2], quantity = r[3] or 1, auctionID = r[1], itemKey = key, itemLink = r[4] }
     end
     AH.GetCommoditySearchResultInfo = function(_, i)
         local r = rig.rows[i]
@@ -2088,7 +2088,9 @@ local CHECKS = {
         local A = IF and IF.Auction
         if not A then return end
         local prices, s = A.Store(), A.Settings()
-        local share, history, sold = s.bargainShare, A.History, prices.sold
+        local share, history, sold, watched = s.bargainShare, A.History, prices.sold, prices.watched
+        -- (watched a minute: whatever it sells, it sells at once)
+        prices.watched = { [A.Today()] = 60 }
         s.bargainCut = 90
         assert(A.Settings().bargainCut == nil, "an old save's bargainCut is dropped")
         local at, today, lows = 0, A.Today(), nil
@@ -2154,7 +2156,7 @@ local CHECKS = {
                 end
             end
         end)
-        s.bargainShare, A.History, prices.sold, prices.image = share, history, sold, nil
+        s.bargainShare, A.History, prices.sold, prices.image, prices.watched = share, history, sold, nil, watched
         prices.browsed, prices.browsedAll = nil, nil
         prices.items[-9] = nil
         if not ok then error(err, 0) end
@@ -2243,7 +2245,7 @@ local CHECKS = {
         assert(H.seenAt[1] == 900 and H.seenAt[2] == 400 and H.seenAt[3] == 300, "the newer time of a price kept")
         assert(R.houses.N.items[9][1] == "n" and R.lastHouse == "N" and R.items == nil, "another house touched")
         -- (an unnamed realm's sales add up, its newer image stays)
-        realms[""] = { houses = { N = { items = {}, sold = { [9] = { [1] = 2 } }, watched = { [1] = 60 },
+        realms[""] = { relistRule = true, houses = { N = { items = {}, sold = { [9] = { [1] = 2 } }, watched = { [1] = 60 },
             image = { at = 9, owners = {}, items = {} } } } }
         R.houses.N.sold, R.houses.N.image = { [9] = { [1] = 3 } }, { at = 5, owners = {}, items = {} }
         assert(A.Adopt(realms, "R"), "adopted")
@@ -4470,14 +4472,14 @@ local CHECKS = {
         local deal = { limit = function() return limit end, most = function() return most end, none = "none that cheap" }
         local shown, was = 0, IF.AuctionConfirm.Show
         IF.AuctionConfirm.Show = function() shown = shown + 1 end
-        local function press()
+        local function press(version)
             DT.Close(true)
             A.lastQuery = "browse"
-            DT.OpenDeal({ itemKey = rig.key }, deal)
+            DT.OpenDeal({ itemKey = rig.key, version = version }, deal)
             if DT.Get().searching then rig.answer() end
             rig.now = rig.now + 20
             rig.calls = {}
-            DT.BuyDeal({ itemKey = rig.key }, deal)
+            DT.BuyDeal({ itemKey = rig.key, version = version }, deal)
             return rig.sent()
         end
         local ok, err = pcall(function()
@@ -4528,6 +4530,9 @@ local CHECKS = {
             gear.calls = {}
             DT.BuyDeal({ itemKey = gear.key }, deal)
             assert(gear.sent() == "" and DT.Said() == "none that cheap", "a dearer auction bought: " .. tostring(DT.Said()))
+            -- (one version's deal: another's cheaper auction left)
+            gear.rows = { { 5, 50, 1, A.VersionLink(40, "11") }, { 6, 95, 1, A.VersionLink(40, "22") } }
+            assert(press("22") == "PlaceBid:6:95", "another version bought: " .. gear.sent())
         end)
         gear.restore()
         IF.AuctionConfirm.Show = was
@@ -4770,14 +4775,14 @@ local CHECKS = {
             A.History = function(id)
                 return id == -62 and { { day = 1, lowest = 101 }, { day = 2, lowest = 101 }, { day = 3, lowest = 101 } } or {}
             end
-            A.Store().sold = { [-62] = { [A.Today() - 1] = "9:900" } }
+            A.Store().sold, A.Store().watched = { [-62] = { [A.Today() - 1] = "9:900" } }, { [A.Today()] = 60 }
             local limit = A.BargainLimit(-62)
             assert(limit == 70 and A.BargainAgainst(-62, limit) and not A.BargainAgainst(-62, limit + 1),
                 "against what it sells for: " .. tostring(limit))
             assert(A.BargainLimit(-63) == nil, "no listing known")
         end)
         CI.GetItemInfo, s.belowPct, s.bargainShare = getInfo, pct, share
-        A.History, A.Store().sold, A.Store().image = history, sold, nil
+        A.History, A.Store().sold, A.Store().image, A.Store().watched = history, sold, nil, nil
         if not ok then error(err, 0) end
     end },
     { name = "auction sell buttons", fn = function()
@@ -5381,28 +5386,147 @@ local CHECKS = {
         rawset(_G, "AuctionCategories", cats)
         if not ok then error(err, 0) end
     end },
-    -- (sales days from before the cheapest rule: a stacking good's far over its lowest dropped, gear's kept)
-    { name = "auction unsold days dropped", fn = function()
+    -- (sales counted while a relisted auction passed for sold, and their image: dropped once, prices kept)
+    { name = "auction old sales dropped", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not A then return end
-        local prices = A.Store()
-        local realm
+        local prices, realm = A.Store(), nil
         for _, r in pairs(ImprovedForeverAuctionDB.realms) do
             for _, p in pairs(r.houses or {}) do
                 if p == prices then realm = r end
             end
         end
-        local day, saved = A.Today() - 1, { prices.image, prices.sold, prices.items[-7], prices.items[-8] }
-        prices.image = { at = 0, owners = {}, items = { [-7] = "0,20,0,40,3", [-8] = "0,1,0,100,3" } }
-        prices.sold = { [-7] = { [day] = "60:1920" }, [-8] = { [day] = "1:900" } }
-        prices.items[-7], prices.items[-8] = { [day] = "2:800" }, { [day] = "100:3" }
-        realm.soldChecked = nil
+        local day = A.Today() - 1
+        prices.sold, prices.watched, prices.items[-7] = { [-7] = { [day] = "60:1920" } }, { [day] = 60 }, { [day] = "2:800" }
+        prices.image = { at = 0, owners = {}, items = {} }
+        realm.relistRule = nil
         A.Store()
-        local stacked, gear = prices.sold[-7][day], prices.sold[-8][day]
-        prices.image, prices.sold, prices.items[-7], prices.items[-8] = unpack(saved)
-        assert(stacked == nil, "60 × 32c kept where 2c was the lowest")
-        assert(gear == "1:900", "gear's dearer sale dropped")
-        assert(realm.soldChecked, "not marked done")
+        assert(not (prices.sold or prices.watched or prices.image), "sales of the old rule kept")
+        assert(prices.items[-7][day] == "2:800", "a price dropped with them")
+        prices.sold = { [-7] = { [day] = "1:900" } }
+        A.Store()
+        assert(prices.sold, "dropped twice")
+        prices.sold, prices.items[-7] = nil, nil
+    end },
+    -- (gear by its random stats: image, prices, sales and bargains of each version apart)
+    { name = "auction gear by version", fn = function()
+        local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
+        if not A then return end
+        local AH, CI, S, db = C_AuctionHouse, C_Item, A.Settings(), ImprovedForeverAuctionDB
+        local function Link(bonus)
+            return "|cff1eff00|Hitem:80::::::::13:1486:::" .. (bonus and "1:" .. bonus or "") .. "::::::|h[x]|h|r"
+        end
+        assert(A.Version(Link(12754)) == "12754" and A.Version(Link()) == "0" and A.Version(nil) == "?", "a link's version")
+        assert(A.Version("|Hitem:80::::::::13:1486:::2:40:41:1:9:5|h") == "40.41", "two bonus IDs")
+        assert(A.Version(A.VersionLink(80, "40.41")) == "40.41" and A.Version(A.VersionLink(80, "0")) == "0", "a version's link")
+        local names = { "GetNumReplicateItems", "GetReplicateItemInfo", "GetReplicateItemTimeLeft", "GetReplicateItemLink" }
+        local saved = {}
+        for _, n in ipairs(names) do saved[n] = rawget(AH, n) end
+        local instant, scan, replicateAt, clock, getTime, share = rawget(CI, "GetItemInfoInstant"), S.scan, db.replicateAt,
+            time, GetTime, S.bargainShare
+        local rows, links = {}, {}
+        AH.GetNumReplicateItems = function() return #rows end
+        -- (rows: count, buyout, version's bonus (false: none), itemID)
+        AH.GetReplicateItemInfo = function(i)
+            local r = rows[i + 1]
+            return nil, nil, r[1], 2, nil, nil, nil, 0, nil, r[2], nil, nil, nil, nil, nil, nil, r[4] or -80
+        end
+        AH.GetReplicateItemTimeLeft = function() return 3 end
+        AH.GetReplicateItemLink = function(i)
+            local bonus = rows[i + 1][3]
+            if links[i] then return links[i]() end
+            return Link(bonus or nil)
+        end
+        CI.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == -89 and 7 or 2 end
+        local reader
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts.OnUpdate
+            for i = 1, 60 do
+                local name = fn and debug.getupvalue(fn, i)
+                if not name then break end
+                if name == "FinishScan" then reader = fn end
+            end
+        end
+        local now, wait = clock(), 0
+        GetTime = function() return 5000 + wait end
+        time = function() return now end
+        local function Scan(list)
+            rows, db.replicateAt, now = list, 0, now + 3600
+            fire("REPLICATE_ITEM_LIST_UPDATE")
+            reader()
+        end
+        local prices = A.Store()
+        prices.image, prices.sold, prices.watched, prices.versions = nil, nil, nil, nil
+        S.scan, S.bargainShare = true, 30
+        local function Sold(version) return (A.Sold(-80, nil, nil, version)) end
+        local ok, err = pcall(function()
+            -- (its own lowest each; goods that aren't gear one string)
+            Scan({ { 1, 100, 11 }, { 1, 900, 22 }, { 1, 300, 11 }, { 1, 50, 33, -89 } })
+            local items = prices.image.items
+            assert(items[-80]["11"] == "0,1,0,100,3;0,1,0,300,3" and items[-80]["22"] == "0,1,0,900,3", "the image by version")
+            assert(items[-89] == "0,1,0,50,3" and not prices.versions[-89], "no gear, kept by version")
+            assert(A.History(-80, 14, nil, "11")[1].lowest == 100 and A.History(-80, 14, nil, "22")[1].lowest == 900
+                and A.History(-80)[1].lowest == 100, "each version its lowest")
+            -- (gone, the same at another price new: listed again; another version's covers none)
+            Scan({ { 1, 95, 11 }, { 1, 300, 11 }, { 1, 800, 11 } })
+            assert(Sold("11") == 0 and Sold("22") == 1 and Sold() == 1, "22 sold: " .. Sold("11") .. " " .. Sold("22"))
+            assert(A.SoldDays(-80, nil, "22")[A.Today()][2] == 900, "what it sold for")
+            -- (two gone, one new: one sold)
+            Scan({ { 1, 300, 11 }, { 1, 90, 11 } })
+            assert(Sold("11") == 1 and Sold() == 2, "two gone, one new: " .. Sold("11"))
+            -- (the time at its lowest price, by its own sales)
+            local text = A.SaleText(-80, nil, { price = 90, version = "11",
+                listings = { { unit = 80, count = 5, version = "22" }, { unit = 90, count = 1, version = "11" } } })
+            assert(text:find("one at the lowest price in ≈ 4 h", 1, true), "its time: " .. text)
+            -- (a link not in at first: read again; never: no version, and no sales told of the item)
+            links[0] = function() links[0] = nil end
+            Scan({ { 1, 90, 11 }, { 1, 300, 11 } })
+            assert(A.ScanText() ~= "", "done without the link")
+            wait = 3
+            reader()
+            assert(A.ScanText() == "" and prices.image.items[-80]["11"]:find("0,1,0,90,3", 1, true)
+                and not prices.image.items[-80]["?"], "the link read again")
+            links[0] = function() end
+            Scan({ { 1, 10, 11 } })
+            wait = 6
+            reader()
+            links[0] = nil
+            assert(prices.image.items[-80]["?"] and Sold("11") == 1, "an unknown version")
+            assert(#A.Bargains() == 0, "an unknown version a bargain")
+            -- (a bargain by its own prices: 100 is cheap for 22, not for 11, though 11 is up for less)
+            local today = A.Today()
+            local function Known(low, sales) return (today - 3) .. ";" .. low .. ";" .. low .. ";" .. low .. ":" .. sales .. ";" .. low end
+            prices.versions[-80] = { ["11"] = Known(60, "9:540"), ["22"] = Known(1000, "9:9000"), ["33"] = (today - 1) .. ";900:9:8100" }
+            prices.watched = { [today] = 3600 }
+            prices.image = { at = 7, owners = {}, items = { [-80] = { ["11"] = "0,1,0,60,3", ["22"] = "0,1,0,100,3;0,1,0,1000,3",
+                ["33"] = "0,1,0,50,3" } } }
+            local b = A.Bargains()
+            assert(#b == 1 and b[1].version == "22" and b[1].minPrice == 100 and b[1].usual == 1000 and b[1].next == 1000,
+                "a version by another's price: " .. #b)
+            assert(A.BargainLimit(-80, "22") == 700 and not A.BargainLimit(-80, "11") and not A.BargainLimit(-80), "the limit")
+            -- (the most gained behind the one surer to sell; an expected loss not shown)
+            prices.versions[-80]["11"] = Known(400, "90:36000")
+            prices.image = { at = 8, owners = {}, items = { [-80] = { ["11"] = "0,1,0,60,3;0,1,0,400,3",
+                ["22"] = "0,1,0,100,3" .. (";0,1,0,1000,3"):rep(900) } } }
+            b = A.Bargains()
+            assert(#b == 2 and b[1].version == "11" and b[1].gain < b[2].gain and b[1].chance > b[2].chance, "not by the expected")
+            prices.watched = { [today] = 10 * 86400 }
+            b = A.Bargains()
+            prices.image = { at = 9, owners = {}, items = prices.image.items }
+            b = A.Bargains()
+            assert(#b == 1 and b[1].version == "11", "an expected loss shown")
+            -- (days over the last 14 dropped, an item without any gone)
+            prices.versions[-80] = { ["11"] = (today - 14) .. ";5;6", ["22"] = (today - 20) .. ";5" }
+            prices.versions[-81] = { ["11"] = (today - 20) .. ";5" }
+            A.Prune()
+            assert(prices.versions[-80]["11"] == (today - 13) .. ";6" and not prices.versions[-80]["22"]
+                and not prices.versions[-81], "old days kept")
+        end)
+        for _, n in ipairs(names) do AH[n] = saved[n] end
+        CI.GetItemInfoInstant, S.scan, S.bargainShare, db.replicateAt, time, GetTime = instant, scan, share, replicateAt, clock, getTime
+        prices.image, prices.sold, prices.watched, prices.versions, prices.scannedAt = nil, nil, nil, nil, nil
+        prices.items[-80], prices.items[-89] = nil, nil
+        if not ok then error(err, 0) end
     end },
     -- (the Destroy panel's press unbound: only the press goes, the panel stays on)
     { name = "destroy press unbound", fn = function()

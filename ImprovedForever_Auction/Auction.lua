@@ -123,7 +123,9 @@ end
 -- image: the last full scan, { at, owners = { name }, items = { [itemID] =
 -- "owner,count,minBid,buyout,band[,age];..." } } (owner: its index in owners, 0
 -- none given; band: GetReplicateItemTimeLeft's, "" none; age: minutes the
--- auction has been seen up, only when it was in the scan before, within 24 h).
+-- auction has been seen up, only when it was in the scan before, within 24 h;
+-- gear of several versions: { [version] = such a string }, A.Version);
+-- versions[itemID][version]: gear's days by version (PackSeries).
 -- realms[realm].lastHouse: the house open last. The server's limit on full
 -- scans is the account's: replicateAt at the top.
 ---------------------------------------------------------------------------
@@ -184,6 +186,7 @@ local function Merge(from, to)
         to.watched[day] = (to.watched[day] or 0) + s
     end
     if from.image and (not to.image or from.image.at > to.image.at) then to.image = from.image end
+    if from.versions and (newer or not to.versions) then to.versions = from.versions end
 end
 
 -- A realm kept before the houses were told apart (its prices beside
@@ -203,32 +206,13 @@ local function Migrate(realm)
     return true
 end
 
--- Sales days counted before a gone auction dearer than the cheapest still
--- up stopped counting (SoldBetween): of goods that stack (the last scan
--- has one of more than one), a day whose sales averaged over twice its
--- lowest dropped, once a realm (realm.soldChecked)
-local function Stacks(prices, itemID)
-    local image = prices.image and prices.image.items and prices.image.items[itemID]
-    for entry in (image or ""):gmatch("[^;]+") do
-        local _, count = strsplit(",", entry)
-        if (tonumber(count) or 0) > 1 then return true end
-    end
-    return false
-end
-
-local function DropUnsold(realm)
-    if realm.soldChecked then return end
-    realm.soldChecked = true
+-- Sales counted while an auction listed again passed for a sold one, and the image of a scan that didn't tell
+-- gear's versions apart: gone, once a realm (realm.relistRule)
+local function DropOldSales(realm)
+    if realm.relistRule then return end
+    realm.relistRule, realm.soldChecked = true, nil
     for _, prices in pairs(realm.houses or {}) do
-        for itemID, days in pairs(prices.sold or {}) do
-            local stacks = Stacks(prices, itemID)
-            for day, v in pairs(days) do
-                local units, copper = SoldDay(v)
-                local seen = prices.items and prices.items[itemID] and prices.items[itemID][day]
-                local lowest = seen and tonumber((strsplit(":", seen)))
-                if stacks and copper and units > 0 and lowest and copper / units > 2 * lowest then days[day] = nil end
-            end
-        end
+        prices.sold, prices.watched, prices.image, prices.browsed, prices.browsedAll = nil, nil, nil, nil, nil
     end
 end
 
@@ -241,6 +225,8 @@ local function Adopt(realms, name)
         if from and old ~= name then
             local to = realms[name] or { houses = {} }
             if not (Migrate(from) and Migrate(to)) then return false end
+            DropOldSales(from)
+            DropOldSales(to)
             realms[name] = to
             to.houses = to.houses or {}
             for house, prices in pairs(from.houses or {}) do
@@ -296,7 +282,7 @@ local function Realm()
     store.realms[name] = store.realms[name] or { houses = {} }
     local realm = store.realms[name]
     Migrate(realm)
-    DropUnsold(realm)
+    DropOldSales(realm)
     -- (Bargains and Below vendor price are made from the image: saved lists
     -- go, once a session; the own-auction counters of earlier versions are
     -- the ledger's now and go too)
@@ -331,7 +317,88 @@ local function Store(house)
 end
 A.Store = Store
 
--- What a search found this session, newer than the image: [house][itemID] = { { unit, count } }
+---------------------------------------------------------------------------
+-- Gear's versions: the same item with other random stats ("of the Monkey"),
+-- each its own market
+---------------------------------------------------------------------------
+local PLAIN, UNKNOWN = "0", "?"
+local VERSION_DAYS = 14         -- the days kept of each
+
+-- An item link's version: its bonus IDs, "12754" (several: "12754.40"), PLAIN: none, UNKNOWN: no link
+function A.Version(link)
+    if not link then return UNKNOWN end
+    -- (item: ID, enchant, 4 gems, suffix, unique, level, spec, modifiers, context, how many bonus IDs, the IDs)
+    local n, rest = link:match("item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%d+):([%d:]*)")
+    local ids = {}
+    for id in (rest or ""):gmatch("%d+") do
+        if #ids < tonumber(n) then ids[#ids + 1] = id end
+    end
+    return ids[1] and table.concat(ids, ".") or PLAIN
+end
+
+-- A version as a link: its own name and stats
+function A.VersionLink(itemID, version)
+    if version == PLAIN then return "item:" .. itemID end
+    local ids, dots = version:gsub("%.", ":")
+    return ("item:%d::::::::%d::::%d:%s"):format(itemID, UnitLevel("player") or 1, dots + 1, ids)
+end
+
+-- The version of a link of an item kept by version, nil: an item that isn't
+function A.VersionOf(itemID, link)
+    local versions = Store().versions
+    return versions and versions[itemID] and A.Version(link) or nil
+end
+
+-- A version's days as a string: its first day, then each day's "lowest[:units:copper]" (its sales) from that one
+-- on, "" for none: "20818;5000;;4800:1:4800". Read: { [day] = { lowest, units, copper } }
+local function ReadSeries(series)
+    local days, day = {}, nil
+    for v in ((series or "") .. ";"):gmatch("([^;]*);") do
+        if day then
+            if v ~= "" then
+                local lowest, units, copper = strsplit(":", v)
+                days[day] = { tonumber(lowest), tonumber(units) or 0, tonumber(copper) or 0 }
+            end
+            day = day + 1
+        else
+            day = tonumber(v)
+            if not day then break end
+        end
+    end
+    return days
+end
+
+-- The days of the last VERSION_DAYS (nil: none)
+local function PackSeries(days)
+    local parts, last = {}, 0
+    for day = Today() - VERSION_DAYS + 1, Today() do
+        local d = days[day]
+        if d and not parts[1] then parts[1] = day end
+        if parts[1] then
+            parts[#parts + 1] = d and (d[1] or "") .. (d[2] > 0 and ":" .. d[2] .. ":" .. d[3] or "") or ""
+            if d then last = #parts end
+        end
+    end
+    return parts[1] and table.concat(parts, ";", 1, last) or nil
+end
+
+-- Today's numbers of a version: its lowest (nil: as it was), units sold and copper more
+local function RecordVersion(prices, itemID, version, lowest, units, copper)
+    prices.versions = prices.versions or {}
+    local versions = prices.versions[itemID] or {}
+    prices.versions[itemID] = versions
+    local days = ReadSeries(versions[version])
+    local d = days[Today()] or { nil, 0, 0 }
+    days[Today()] = { lowest and math.ceil(lowest) or d[1], d[2] + (units or 0), d[3] + (copper or 0) }
+    versions[version] = PackSeries(days)
+end
+
+local function VersionDays(itemID, version, house)
+    local versions = Store(house).versions
+    return ReadSeries(versions and versions[itemID] and versions[itemID][version])
+end
+
+-- What a search found this session, newer than the image: [house][itemID] = { { unit, count, version (an item's) } }
 local searched = { A = {}, H = {}, N = {} }
 -- The whole house browsed since the image (A.BrowseHouse), kept with it
 -- (a close or a reload between): [itemID] = its lowest now; the house's
@@ -392,12 +459,19 @@ local function Summarize(list)
 end
 
 -- The item's days over the last `days`, oldest first: { { day, lowest, qty } }
--- (house: default A.House(), as for the functions after it)
-function A.History(itemID, days, house)
+-- (house: default A.House(), as for the functions after it; version: gear's own days alone)
+function A.History(itemID, days, house, version)
     local list = {}
+    local from = Today() - (days or A.Settings().chartDays)
+    if version then
+        local own = VersionDays(itemID, version, house)
+        for day = from + 1, Today() do
+            if own[day] and own[day][1] then list[#list + 1] = { day = day, lowest = own[day][1] } end
+        end
+        return list
+    end
     local item = Store(house).items[itemID]
     if not item then return list end
-    local from = Today() - (days or A.Settings().chartDays)
     for day, packed in pairs(item) do
         if day > from then
             local lowest, qty = Unpack(packed)
@@ -507,6 +581,10 @@ function A.Prune()
                         if byItem == prices.items and prices.seenAt then prices.seenAt[itemID] = nil end
                     end
                 end
+            end
+            for itemID, versions in pairs(prices.versions or {}) do
+                for version, series in pairs(versions) do versions[version] = PackSeries(ReadSeries(series)) end
+                if next(versions) == nil then prices.versions[itemID] = nil end
             end
             for day in pairs(prices.watched or {}) do
                 if day <= from then prices.watched[day] = nil end
@@ -649,11 +727,17 @@ function A.ScanText()
         .. " (" .. math.floor(scan.read * 100 / scan.total) .. "%)"
 end
 
--- An image's auctions of an item: { seller (false: none given), count, minBid, buyout, band, age (minutes up
+-- An image's (or nil) auctions of an item by version: { [version] = "entry;..." }
+local function ByVersion(image, itemID)
+    local entries = image and image.items[itemID]
+    return type(entries) == "table" and entries or { [PLAIN] = entries }
+end
+
+-- An image's auctions out of its entries: { seller (false: none given), count, minBid, buyout, band, age (minutes up
 -- before the scan; 0: new) }
-local function Auctions(image, itemID)
+local function Auctions(image, entries)
     local list = {}
-    for entry in (image.items[itemID] or ""):gmatch("[^;]+") do
+    for entry in (entries or ""):gmatch("[^;]+") do
         local o, count, minBid, buyout, band, age = strsplit(",", entry)
         list[#list + 1] = { o ~= "0" and image.owners[tonumber(o)] or false, tonumber(count), tonumber(minBid),
             tonumber(buyout), tonumber(band), tonumber(age) or 0 }
@@ -673,8 +757,9 @@ end
 -- the cheapest first) and { [price] = units }: its search's, else the house's image's (none: neither has it)
 -- (browsed since: the image's cheaper ones gone, one at its lowest now
 -- at least; one the image hasn't, that one alone)
--- own: the player's seller number in the image (OwnSeller)
-local function Listings(itemID, own)
+-- own: the player's seller number in the image (OwnSeller); version: gear's, that one's alone (a lowest the browse
+-- names and the image hasn't may be any version's: none's)
+local function Listings(itemID, own, version)
     local prices, count = {}, {}
     local function Add(unit, n)
         unit = math.ceil(unit)
@@ -683,22 +768,40 @@ local function Listings(itemID, own)
     end
     local found, image = searched[A.House()][itemID], Store().image
     if found then
-        for _, l in ipairs(found) do Add(l[1], l[2]) end
+        for _, l in ipairs(found) do
+            if not version or l[3] == version then Add(l[1], l[2]) end
+        end
     else
         -- ponytail: the browse's lowest may be the player's own, the browse doesn't say whose; the item's search corrects it
         local lowest = Browsed()[itemID]
         -- (the whole house browsed, it not among them: none up now)
         if lowest or not Store().browsedAll then
             -- (seller, count, minBid, buyout and what follows it, as Auctions)
-            for o, n, buyout in (image and image.items[itemID] or ""):gmatch("([^,;]*),(%d+),[^,;]*,(%d+)[^;]*") do
-                n, buyout = tonumber(n), tonumber(buyout)
-                if buyout > 0 and o ~= own and (not lowest or buyout / n >= lowest) then Add(buyout / n, n) end
+            for v, entries in pairs(ByVersion(image, itemID)) do
+                for o, n, buyout in (version and v ~= version and "" or entries):gmatch("([^,;]*),(%d+),[^,;]*,(%d+)[^;]*") do
+                    n, buyout = tonumber(n), tonumber(buyout)
+                    if buyout > 0 and o ~= own and (not lowest or buyout / n >= lowest) then Add(buyout / n, n) end
+                end
             end
-            if lowest and not count[lowest] then Add(lowest, 1) end
+            if lowest and not version and not count[lowest] then Add(lowest, 1) end
         end
     end
     table.sort(prices)
     return prices, count
+end
+
+-- The versions listed of gear that has several, { [version] = true } (nil: an item that has none)
+local function Versions(itemID)
+    local prices, all = Store(), {}
+    local found = searched[A.House()][itemID]
+    if found then
+        for _, l in ipairs(found) do all[l[3] or PLAIN] = true end
+    else
+        for version in pairs(ByVersion(prices.image, itemID)) do all[version] = true end
+    end
+    local several = prices.versions and prices.versions[itemID]
+    for version in pairs(all) do several = several or version ~= PLAIN end
+    return several and all or nil
 end
 
 -- The items of the house's image, its searches and its browse since
@@ -773,10 +876,11 @@ end
 
 -- What an item usually goes for here, from the last DEAL_DAYS days in whole copper: the median of its days' lowest
 -- prices (today's left out: it is what is judged) and its sales' average (A.SoldDays); the units sold. nil: too few known
-local DEAL_DAYS, USUAL_MIN, SOLD_MIN = 14, 3, 5
-local function UsualLow(itemID)
+-- (version: gear's own; the item's average never stands in for it)
+local DEAL_DAYS, USUAL_MIN, SOLD_MIN = VERSION_DAYS, 3, 5
+local function UsualLow(itemID, version)
     local today, lows = Today(), {}
-    for _, d in ipairs(A.History(itemID, DEAL_DAYS)) do
+    for _, d in ipairs(A.History(itemID, DEAL_DAYS, nil, version)) do
         if d.day < today then lows[#lows + 1] = d.lowest end
     end
     if #lows < USUAL_MIN then return nil end
@@ -784,25 +888,41 @@ local function UsualLow(itemID)
     local mid = (#lows + 1) / 2
     return math.floor((lows[math.floor(mid)] + lows[math.ceil(mid)]) / 2)
 end
-local function SoldFor(itemID)
+local function SoldFor(itemID, version)
     local units, copper = 0, 0
-    for day, s in pairs(A.SoldDays(itemID)) do
+    for day, s in pairs(A.SoldDays(itemID, nil, version)) do
         if day > Today() - DEAL_DAYS then units, copper = units + s[1], copper + s[2] end
     end
     if units < SOLD_MIN then return nil end
     return math.floor(copper / units), units
 end
 
+-- What units bought for cost are expected to bring: sold at the bargain's price with a chance (r.chance), else the
+-- deposit lost. The chance: its sales in 24 watched hours, by them and what is listed today
+-- ponytail: an estimate, not measured; one not sold counts as worth nothing, though it can be listed again
+local DEPOSIT = 0.2             -- of a vendor's pay, as the auction house took for the shortest duration
+local function Expected(r, units, cost, listed, sell)
+    local watched = 0
+    for day, s in pairs(Store().watched or {}) do
+        if day > Today() - DEAL_DAYS then watched = watched + s end
+    end
+    local aDay = watched > 0 and r.soldUnits * 86400 / watched or 0
+    r.chance = aDay / (aDay + listed)
+    return math.floor(r.chance * r.sells * units * (1 - A.Cut()) - (1 - r.chance) * (sell or 0) * DEPOSIT * units - cost)
+end
+
 -- An item's bargain: its cheapest listings, each share percent or more under what it sells for then. That is the
 -- lowest of its usual low, its sales' average and the next listing left (sells, against: which one); without the first
--- two there is none. gain: all of them bought and sold again, the house's cut off. limit: the dearest unit taken.
--- ponytail: gear counts all its versions as one item, as its history does; per version once the history keeps them
+-- two there is none, nor with an expected loss (expected: of all of them, Expected). gain: all of them bought and sold
+-- again, the house's cut off. limit: the dearest unit taken. version: gear's, by its own prices and sales alone.
+-- sell: a vendor's pay (nil: not known yet)
 local AFTER_MOST = 5            -- the prices after a bargain kept for its row's scale
-local function Bargain(itemID, prices, count, share)
+local function Bargain(itemID, prices, count, share, sell, version)
+    if not prices[1] then return nil end
     local function Under(price, ref) return price * 100 <= ref * (100 - share) end
-    local sold, soldUnits = SoldFor(itemID)
+    local sold, soldUnits = SoldFor(itemID, version)
     if not sold or not Under(prices[1], sold) then return nil end
-    local usual = UsualLow(itemID)
+    local usual = UsualLow(itemID, version)
     if not usual then return nil end
     local sells, against = usual, "usual low"
     if sold < usual then sells, against = sold, "sold" end
@@ -814,7 +934,7 @@ local function Bargain(itemID, prices, count, share)
     if take == 0 then return nil end
     local after = prices[take + 1]
     if after and after < sells then sells, against = after, "next" end
-    local r = { itemKey = AH.MakeItemKey(itemID), minPrice = prices[1], under = {}, after = {}, sells = sells, against = against,
+    local r = { itemKey = AH.MakeItemKey(itemID), version = version, minPrice = prices[1], under = {}, after = {}, sells = sells, against = against,
         usual = usual, sold = sold, soldUnits = soldUnits, next = after, limit = math.floor(sells * (100 - share) / 100) }
     local units, cost = 0, 0
     for i = 1, take do
@@ -824,7 +944,10 @@ local function Bargain(itemID, prices, count, share)
     end
     for i = take + 1, math.min(#prices, take + AFTER_MOST) do r.after[i - take] = { prices[i], count[prices[i]] } end
     r.totalQuantity, r.gain = units, A.ResaleGain(r, units, cost)
-    return r.gain > 0 and r or nil
+    local listed = 0
+    for _, price in ipairs(prices) do listed = listed + count[price] end
+    r.expected = Expected(r, units, cost, listed, sell)
+    return r.expected > 0 and r or nil
 end
 
 -- What units of a bargain bought for cost bring sold again, the house's cut off
@@ -833,7 +956,7 @@ function A.ResaleGain(r, units, cost)
 end
 
 -- The deals of a house: { image, day, share (what they were made from), own (OwnSeller), made = { [itemID] =
--- { bargain, below = { { unit, count } } (under a vendor's pay), sell, stacks } or false }, queue = { [itemID] = true }
+-- { bargains (gear: one a version), below = { { unit, count } } (under a vendor's pay), sell, stacks } or false }, queue = { [itemID] = true }
 -- (to make, or make again; what is made stays until then), unknown = { [itemID] = true } (its vendor price not in yet) }.
 -- A list asked for makes DEAL_MS of the queue at once and the rest a slice a frame
 local deals = {}
@@ -858,7 +981,14 @@ local function MakeDeal(d, itemID)
     if not prices[1] then return end
     local _, _, _, _, _, _, _, stack, _, _, sell = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID)
     d.unknown[itemID] = not sell or nil
-    local bargain, below = Bargain(itemID, prices, count, d.share), nil
+    local bargains, below, versions = {}, nil, Versions(itemID)
+    if not versions then bargains[1] = Bargain(itemID, prices, count, d.share, sell) end
+    for version in pairs(versions or {}) do
+        if version ~= UNKNOWN then
+            local own, units = Listings(itemID, d.own, version)
+            bargains[#bargains + 1] = Bargain(itemID, own, units, d.share, sell, version)
+        end
+    end
     if sell and prices[1] < sell then
         below = {}
         for i, price in ipairs(prices) do
@@ -866,10 +996,10 @@ local function MakeDeal(d, itemID)
             below[i] = { price, count[price] }
         end
     end
-    if not (bargain or below) then return end
+    if not (bargains[1] or below) then return end
     local stacks = (stack or 1) > 1
-    if bargain then bargain.stacks = stacks end
-    d.made[itemID] = { bargain = bargain, below = below, sell = sell, stacks = stacks }
+    for _, b in ipairs(bargains) do b.stacks = stacks end
+    d.made[itemID] = { bargains = bargains, below = below, sell = sell, stacks = stacks }
 end
 
 local function WorkDeals(d)
@@ -909,11 +1039,13 @@ local function Stale(itemID)
     if d.queue then d.queue[itemID] = true else d.made[itemID] = nil end
 end
 
--- One item's bargain (nil: none)
-local function BargainOf(itemID)
+-- One item's bargain, of gear that version's (nil: none)
+local function BargainOf(itemID, version)
     local d = DealState()
     if d.made[itemID] == nil or d.queue and d.queue[itemID] then MakeDeal(d, itemID) end
-    return d.made[itemID] and d.made[itemID].bargain or nil
+    for _, b in ipairs(d.made[itemID] and d.made[itemID].bargains or {}) do
+        if b.version == version then return b end
+    end
 end
 
 -- The Buy tab's "Below vendor price": the last full scan's, the house's
@@ -945,13 +1077,13 @@ function A.BelowVendor()
     return list
 end
 
--- The Buy tab's "Bargains" (Bargain), as browse results, the most gained first
+-- The Buy tab's "Bargains" (Bargain), as browse results, the most expected first
 function A.Bargains()
     local list = {}
     for _, deal in pairs(Deals()) do
-        if deal and deal.bargain then list[#list + 1] = deal.bargain end
+        for _, b in ipairs(deal and deal.bargains or {}) do list[#list + 1] = b end
     end
-    table.sort(list, function(a, b) return a.gain > b.gain end)
+    table.sort(list, function(a, b) return a.expected > b.expected end)
     return list
 end
 
@@ -962,8 +1094,8 @@ function A.BargainAgainst(itemID, price)
 end
 
 -- The highest price still a bargain (nil: none)
-function A.BargainLimit(itemID)
-    local b = BargainOf(itemID)
+function A.BargainLimit(itemID, version)
+    local b = BargainOf(itemID, version)
     return b and b.limit
 end
 
@@ -1017,8 +1149,10 @@ end
 -- A seller's auction gone as the same seller lists the item cheaper is a
 -- cancel; one come back with fewer at its price was partly bought. Of
 -- goods that stack, one gone dearer than the cheapest still up wasn't
--- bought (the server sells a commodity cheapest first). Other
--- cancels count as sales: an upper bound, good for fast against slow.
+-- bought (the server sells a commodity cheapest first). Where the scan
+-- names no seller, a new auction of the same version and count covers one
+-- gone: listed again, not sold (a sale is missed when someone else lists
+-- the like just then). Other cancels count as sales.
 -- Kept per house: sold[itemID][day] = units, watched[day] = seconds the
 -- scans compared covered.
 ---------------------------------------------------------------------------
@@ -1029,12 +1163,12 @@ local function Key(a, seller)
     return tostring(seller) .. "," .. a[2] .. "," .. a[3] .. "," .. a[4]
 end
 
--- The item's auctions in the new image, the old image's that are gone, how many of each new one's key
+-- Of an item's version (was, is: its entries in the old and new image): its auctions now, those gone, how many of each new one's key
 -- are not matched to an old one (up), and the old auction each new one (by index) matches (nil: none)
-local function Match(old, new, itemID)
+local function Match(old, new, was, is)
     -- (still up: by seller and the rest; whoever's, by the rest alone)
     local up, any, keys, slots, matched = {}, {}, {}, {}, {}
-    local now = Auctions(new, itemID)
+    local now = Auctions(new, is)
     for i, a in ipairs(now) do
         local k, loose = Key(a, a[1]), Key(a, false)
         up[k], any[loose] = (up[k] or 0) + 1, (any[loose] or 0) + 1
@@ -1044,7 +1178,7 @@ local function Match(old, new, itemID)
         table.insert(slots[k], i)
     end
     local gone = {}
-    for _, a in ipairs(Auctions(old, itemID)) do
+    for _, a in ipairs(Auctions(old, was)) do
         local k, loose = Key(a, a[1]), Key(a, false)
         if (up[k] or 0) > 0 then
             up[k], any[loose] = up[k] - 1, any[loose] - 1
@@ -1072,14 +1206,18 @@ end
 
 -- Units of the item bought between the images, elapsed seconds apart (now, gone, up: Match's)
 local function SoldBetween(now, gone, up, elapsed)
-    -- (listed since: by seller, to tell cancels and part buys)
-    local fresh = {}
+    -- (listed since: by seller, to tell cancels and part buys; with none given, how many of each count)
+    local fresh, unnamed = {}, {}
     for _, a in ipairs(now) do
         local k = Key(a, a[1])
-        if a[1] and (up[k] or 0) > 0 then
+        if (up[k] or 0) > 0 then
             up[k] = up[k] - 1
-            fresh[a[1]] = fresh[a[1]] or {}
-            table.insert(fresh[a[1]], a)
+            if a[1] then
+                fresh[a[1]] = fresh[a[1]] or {}
+                table.insert(fresh[a[1]], a)
+            else
+                unnamed[a[2]] = (unnamed[a[2]] or 0) + 1
+            end
         end
     end
     -- (goods that stack: gear's versions differ, a dearer one can be the one wanted)
@@ -1100,6 +1238,9 @@ local function SoldBetween(now, gone, up, elapsed)
                 local each = f[4] / f[2]
                 if each < unit then units = 0 break end
                 if each == unit and f[2] < a[2] then units = math.min(units, a[2] - f[2]) end
+            end
+            if units == a[2] and (unnamed[units] or 0) > 0 then
+                unnamed[units], units = unnamed[units] - 1, 0
             end
             sold, copper = sold + units, copper + units * unit
         end
@@ -1135,10 +1276,21 @@ local function CompareScans(prices, new)
         prices.watched[day] = (prices.watched[day] or 0) + elapsed
     end
     for itemID in pairs(old.items) do
-        local now, gone, up, matched = Match(old, new, itemID)
+        local was, is = ByVersion(old, itemID), ByVersion(new, itemID)
+        local several = prices.versions and prices.versions[itemID]
+        -- (an auction of an unknown version may be any of them: no sales told)
+        local known = not (was[UNKNOWN] or is[UNKNOWN])
         local n, copper = 0, 0
-        if watch then n, copper = SoldBetween(now, gone, up, elapsed) end
-        if new.items[itemID] then new.items[itemID] = Aged(new.items[itemID], matched, elapsed) end
+        for version, entries in pairs(was) do
+            local now, gone, up, matched = Match(old, new, entries, is[version])
+            if watch and known then
+                local units, brought = SoldBetween(now, gone, up, elapsed)
+                n, copper = n + units, copper + brought
+                if several and units > 0 then RecordVersion(prices, itemID, version, nil, units, brought) end
+            end
+            if is[version] then is[version] = Aged(is[version], matched, elapsed) end
+        end
+        if type(new.items[itemID]) == "string" then new.items[itemID] = is[PLAIN] end
         if n > 0 then
             prices.sold = prices.sold or {}
             local days = prices.sold[itemID] or {}
@@ -1152,9 +1304,15 @@ local function CompareScans(prices, new)
 end
 
 -- The item's sales a day here, from the scans: { [day] = { units, copper } }
--- (a day kept before prices were: none)
-function A.SoldDays(itemID, house)
+-- (a day kept before prices were: none; version: gear's own)
+function A.SoldDays(itemID, house, version)
     local list = {}
+    if version then
+        for day, d in pairs(VersionDays(itemID, version, house)) do
+            if d[2] > 0 then list[day] = { d[2], d[3] } end
+        end
+        return list
+    end
     local prices = Store(house)
     for day, v in pairs(prices.sold and prices.sold[itemID] or {}) do
         local units, copper = SoldDay(v)
@@ -1164,15 +1322,23 @@ function A.SoldDays(itemID, house)
 end
 
 -- Units sold over the last `days` (default the chart's) and the hours the
--- scans watched in them (nil: never watched); house: default A.House()
-function A.Sold(itemID, days, house)
+-- scans watched in them (nil: never watched); house: default A.House();
+-- version: gear's own (over VERSION_DAYS at most)
+function A.Sold(itemID, days, house, version)
     local prices = Store(house)
-    local from = Today() - (days or A.Settings().chartDays)
+    days = days or A.Settings().chartDays
+    local from = Today() - (version and math.min(days, VERSION_DAYS) or days)
     local units, watched = 0, 0
     for day, s in pairs(prices.watched or {}) do
         if day > from then watched = watched + s end
     end
     if watched == 0 then return nil end
+    if version then
+        for day, s in pairs(A.SoldDays(itemID, house, version)) do
+            if day > from then units = units + s[1] end
+        end
+        return units, watched / 3600
+    end
     for day, v in pairs(prices.sold and prices.sold[itemID] or {}) do
         if day > from then units = units + SoldDay(v) end
     end
@@ -1181,7 +1347,7 @@ end
 
 -- How fast it sells here: units a day and the hours the scans watched,
 -- "≈ 40 sold a day · watched 6 h"; nil: watched under WATCH_MIN hours.
--- With at = { listings, price, qty }: the time until one more listed at the
+-- With at = { listings, price, qty, version (gear's: its sales and listings alone) }: the time until one more listed at the
 -- lowest price goes (no qty) or until `qty` of the player's own go at `price`;
 -- the units listed at that price or under it (own ones too) sell first
 local WATCH_MIN = 2
@@ -1191,7 +1357,8 @@ local function Duration(hours)
     return "≈ " .. math.floor(hours / 24 + 0.5) .. " days"
 end
 function A.SaleText(itemID, house, at)
-    local units, hours = A.Sold(itemID, nil, house)
+    local version = at and at.version
+    local units, hours = A.Sold(itemID, nil, house, version)
     if not units or hours < WATCH_MIN then return nil end
     local perHour = units / hours
     local perDay = perHour * 24
@@ -1205,11 +1372,11 @@ function A.SaleText(itemID, house, at)
     end
     text = text .. " · watched " .. math.floor(hours) .. " h"
     if units > 0 and at and at.listings and at.price then
-        -- (goods that stack only, as SoldBetween: gear's sales count every
-        -- version at any price, so they say nothing of a time at this one)
-        local ahead, stacks = 0, false
+        -- (goods that stack, or one version of gear: the sales of all its
+        -- versions say nothing of a time at this price)
+        local ahead, stacks = 0, version ~= nil
         for _, l in ipairs(at.listings) do
-            if l.unit <= at.price then ahead = ahead + l.count end
+            if l.unit <= at.price and (not version or l.version == version) then ahead = ahead + l.count end
             stacks = stacks or l.count > 1
         end
         if not stacks then
@@ -1230,9 +1397,19 @@ local function FinishScan()
         A.Record(itemID, Summarize(list))
         items = items + 1
     end
-    local image = {}
-    for itemID, list in pairs(scan.image) do image[itemID] = table.concat(list, ";") end
-    local prices = Store()
+    local image, prices = {}, Store()
+    for itemID, versions in pairs(scan.image or {}) do
+        local several, real = false, prices.versions and prices.versions[itemID] ~= nil
+        for version, list in pairs(versions) do
+            versions[version] = table.concat(list, ";")
+            several = several or version ~= PLAIN
+            real = real or version ~= PLAIN and version ~= UNKNOWN
+        end
+        image[itemID] = (several or real) and versions or versions[PLAIN]
+        for version, lowest in pairs(real and scan.lows[itemID] or {}) do
+            if version ~= UNKNOWN then RecordVersion(prices, itemID, version, lowest) end
+        end
+    end
     prices.scannedAt = time()
     -- (an empty scan is the server's failure, not an empty house)
     if scan.read > 0 then
@@ -1243,54 +1420,85 @@ local function FinishScan()
         wipe(searched[A.House()])
         prices.browsed, prices.browsedAll = nil, nil
     end
-    IF.Print("auction scan done: " .. (scan.read or 0) .. " auctions, " .. items .. " items priced.")
-    scan.state, scan.byItem, scan.image, scan.owners, scan.ownerOf = "idle", nil, nil, nil, nil
+    IF.Print("auction scan done: " .. (scan.read or 0) .. " auctions, " .. items .. " items priced"
+        .. (scan.unknown > 0 and ", " .. scan.unknown .. " pieces of gear without their stats" or "") .. ".")
+    scan.state, scan.byItem, scan.image, scan.owners, scan.ownerOf, scan.lows, scan.missing = "idle", nil, nil, nil, nil, nil, nil
     Changed()
 end
 
-reader:SetScript("OnUpdate", function()
-    local last = math.min(scan.total - 1, scan.read + CHUNK - 1)
-    local byItem, image, owners, ownerOf = scan.byItem, scan.image, scan.owners, scan.ownerOf
-    for i = scan.read, last do
-        -- name, texture, count, quality, usable, level, levelType, minBid,
-        -- minIncrement, buyout, bid, highBidder, bidderFull, owner,
-        -- ownerFull, saleStatus, itemID
-        local _, _, count, _, _, _, _, minBid, _, buyout, _, _, _, owner, _, _, itemID = AH.GetReplicateItemInfo(i)
-        if itemID and count and count > 0 then
-            if buyout and buyout > 0 then
-                local list = byItem[itemID]
-                if not list then
-                    list = {}
-                    byItem[itemID] = list
-                end
-                list[#list + 1] = { buyout / count, count }
-            end
-            -- (the image: every auction, its seller a number, 0: none given)
-            local o = 0
-            if owner and owner ~= "" then
-                o = ownerOf[owner]
-                if not o then
-                    owners[#owners + 1] = owner
-                    o = #owners
-                    ownerOf[owner] = o
-                end
-            end
-            local list = image[itemID]
-            if not list then
-                list = {}
-                image[itemID] = list
-            end
-            list[#list + 1] = o .. "," .. count .. "," .. (minBid or 0) .. "," .. (buyout or 0) .. ","
-                .. (AH.GetReplicateItemTimeLeft(i) or "")
+-- Weapons and armour: what comes in versions
+local gear = {}
+local function IsGear(itemID)
+    if gear[itemID] == nil then
+        local class = select(6, C_Item.GetItemInfoInstant(itemID))
+        gear[itemID] = class == 2 or class == 4
+    end
+    return gear[itemID]
+end
+
+-- One auction of the scan into its lists; false: gear whose link isn't in yet, left out (last: taken all the same)
+local function ReadAuction(i, last)
+    -- name, texture, count, quality, usable, level, levelType, minBid,
+    -- minIncrement, buyout, bid, highBidder, bidderFull, owner,
+    -- ownerFull, saleStatus, itemID
+    local _, _, count, quality, _, _, _, minBid, _, buyout, _, _, _, owner, _, _, itemID = AH.GetReplicateItemInfo(i)
+    if not (itemID and count and count > 0) then return true end
+    local version = PLAIN
+    if (quality or 0) >= 2 and IsGear(itemID) then
+        version = A.Version(AH.GetReplicateItemLink(i))
+        if version == UNKNOWN then
+            if not last then return false end
+            scan.unknown = scan.unknown + 1
         end
     end
-    scan.read = last + 1
-    if scan.read >= scan.total then FinishScan() end
+    local versions, lows = scan.image[itemID], scan.lows[itemID]
+    if not versions then
+        versions, lows = {}, {}
+        scan.image[itemID], scan.lows[itemID] = versions, lows
+    end
+    if buyout and buyout > 0 then
+        local list = scan.byItem[itemID]
+        if not list then
+            list = {}
+            scan.byItem[itemID] = list
+        end
+        list[#list + 1] = { buyout / count, count }
+        lows[version] = math.min(lows[version] or math.huge, buyout / count)
+    end
+    -- (the image: every auction, its seller a number, 0: none given)
+    local o = 0
+    if owner and owner ~= "" then
+        o = scan.ownerOf[owner]
+        if not o then
+            o = #scan.owners + 1
+            scan.owners[o], scan.ownerOf[owner] = owner, o
+        end
+    end
+    versions[version] = versions[version] or {}
+    table.insert(versions[version], o .. "," .. count .. "," .. (minBid or 0) .. "," .. (buyout or 0) .. ","
+        .. (AH.GetReplicateItemTimeLeft(i) or ""))
+    return true
+end
+
+-- The auctions in order, then once more, after a moment, those whose link wasn't in
+local LINK_WAIT = 2
+reader:SetScript("OnUpdate", function()
+    local missing = scan.missing
+    if scan.read < scan.total then
+        local last = math.min(scan.total - 1, scan.read + CHUNK - 1)
+        for i = scan.read, last do
+            if not ReadAuction(i) then missing[#missing + 1] = i end
+        end
+        scan.read, scan.againAt = last + 1, GetTime() + LINK_WAIT
+    elseif GetTime() >= scan.againAt then
+        for _ = 1, math.min(CHUNK, #missing) do ReadAuction(table.remove(missing), true) end
+    end
+    if scan.read >= scan.total and #missing == 0 then FinishScan() end
 end)
 
 local function StartReading()
     scan.state, scan.read, scan.byItem, scan.at = "reading", 0, {}, time()
-    scan.image, scan.owners, scan.ownerOf = {}, {}, {}
+    scan.image, scan.owners, scan.ownerOf, scan.lows, scan.missing, scan.unknown = {}, {}, {}, {}, {}, 0
     scan.total = AH.GetNumReplicateItems() or 0
     if scan.total == 0 then return FinishScan() end
     reader:Show()
@@ -1299,7 +1507,7 @@ end
 ---------------------------------------------------------------------------
 -- A search for one item: fn(listings) once its results are in (nil: no
 -- answer); listings: { { unit, count, own, auctionID (, total, link,
--- itemLevel: an item's) }, bidOnly = how many are up with no buyout },
+-- version, itemLevel: an item's) }, bidOnly = how many are up with no buyout },
 -- cheapest first. Its numbers are kept (A.Listed: for every view). One
 -- at a time: one of the same item joins the search under way, another's
 -- ends it unanswered. Auctions bought this visit are left out
@@ -1319,21 +1527,21 @@ function A.MarkBought(auctionID)
 end
 
 -- The item's listings from its last search (nil: none this session; at: when);
--- itemLevel: gear's own, those of that level when there are any
-function A.Listed(itemID, itemLevel)
+-- version: gear's own, those of it alone (A.VersionOf); itemLevel: those of that level when there are any
+function A.Listed(itemID, itemLevel, version)
     local all = listed[A.House()][itemID]
-    if not (all and itemLevel) then return all end
+    if not (all and (itemLevel or version)) then return all end
     local same = { bidOnly = all.bidOnly, at = all.at }
     for _, l in ipairs(all) do
-        if l.itemLevel == itemLevel then same[#same + 1] = l end
+        if version and l.version == version or not version and l.itemLevel == itemLevel then same[#same + 1] = l end
     end
-    return #same > 0 and same or all
+    return (version or #same > 0) and same or all
 end
 
 -- The house's market data gone (the player's own prices and sales stay)
 function A.Clear()
     local prices = Store()
-    prices.items, prices.scannedAt, prices.image, prices.sold, prices.watched = {}, nil, nil, nil, nil
+    prices.items, prices.scannedAt, prices.image, prices.sold, prices.watched, prices.versions = {}, nil, nil, nil, nil, nil
     prices.browsed, prices.browsedAll = nil, nil
     wipe(searched[A.House()])
     wipe(listed[A.House()])
@@ -1479,7 +1687,7 @@ local function Read(s)
                     -- up at it, as the game's own sell window reads it; a buy costs it)
                     local l = { unit = r.buyoutAmount, total = r.buyoutAmount, count = r.quantity,
                         own = r.containsOwnerItem and r.quantity or 0, auctionID = r.auctionID, link = r.itemLink,
-                        itemLevel = r.itemKey and r.itemKey.itemLevel }
+                        version = A.Version(r.itemLink), itemLevel = r.itemKey and r.itemKey.itemLevel }
                     all[#all + 1] = l
                     if s.itemLevel and l.itemLevel == s.itemLevel then same[#same + 1] = l end
                 else
@@ -1499,7 +1707,7 @@ end
 local function Others(itemID, all)
     local others = {}
     for _, l in ipairs(all) do
-        if l.count > l.own then others[#others + 1] = { l.unit, l.count - l.own } end
+        if l.count > l.own then others[#others + 1] = { l.unit, l.count - l.own, l.version } end
     end
     searched[A.House()][itemID] = others
     Stale(itemID)
@@ -1521,6 +1729,14 @@ local function Answer(s, all, shown)
     local changed
     if #plain > 0 then
         changed = A.Record(s.itemID, Summarize(plain))
+        -- (gear kept by version: each one's lowest, the cheapest first)
+        local done = { [UNKNOWN] = true }
+        for _, l in ipairs(Store().versions and Store().versions[s.itemID] and all or {}) do
+            if not done[l.version] then
+                done[l.version] = true
+                RecordVersion(Store(), s.itemID, l.version, l.unit)
+            end
+        end
     elseif all.bidOnly == 0 then
         changed = A.Record(s.itemID)
     end
@@ -1725,7 +1941,8 @@ function A.Floor(vendor)
     return math.ceil(vendor / (1 - A.Cut()))
 end
 
-function A.Suggest(itemID, listings, vendor)
+-- (version: gear's, A.VersionOf: its own last price)
+function A.Suggest(itemID, listings, vendor, version)
     -- The lowest anyone else asks; the lowest of all (ours may be under it).
     listings = listings or {}
     local others, lowest
@@ -1734,7 +1951,8 @@ function A.Suggest(itemID, listings, vendor)
         lowest = lowest or l.unit
         if not others and l.own < l.count then others = l.unit end
     end
-    local last = (A.Price(itemID))
+    local seen = version and A.History(itemID, VERSION_DAYS, nil, version) or {}
+    local last = seen[1] and seen[#seen].lowest or (A.Price(itemID))
     -- (rounded to the house's step, up where that would go under the vendor floor)
     local floor = A.Floor(vendor)
     local function Ask(price)

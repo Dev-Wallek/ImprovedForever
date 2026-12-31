@@ -59,7 +59,13 @@ local Unit, Total = A.OwnedUnit, A.OwnedTotal
 local function Undercut(a)
     if a.status == SOLD then return nil end
     local unit = Unit(a)
-    local day, lowest = A.Latest(a.itemKey.itemID)
+    local itemID = a.itemKey.itemID
+    local version = A.VersionOf(itemID, a.itemLink)
+    local day, lowest = A.Latest(itemID)
+    if version then
+        local seen = A.History(itemID, 1, nil, version)[1]
+        day, lowest = seen and seen.day, seen and seen.lowest
+    end
     if unit and day == A.Today() and lowest and lowest < unit - 0.5 then return lowest end
 end
 

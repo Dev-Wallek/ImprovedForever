@@ -1065,7 +1065,7 @@ end
 -- A deal row's: what DT.OpenDeal and DT.BuyDeal take
 local function DealOf(result)
     local ours = OursShown()
-    return { limit = function() return ours.limit(result.itemKey.itemID) end, most = DealMost, none = ours.none }
+    return { limit = function() return ours.limit(result.itemKey.itemID, result.version) end, most = DealMost, none = ours.none }
 end
 
 function BY.BuyDeal(result)
@@ -1121,26 +1121,26 @@ function BY.RemakeOurs(swept)
     local ours = OursShown()
     if not ours then return end
     local picked = BY.results[BY.index]
-    local key = picked and picked.itemKey.itemID
+    local key = picked and BY.RowKey(picked)
     local had = {}
-    for _, r in ipairs(BY.allResults or {}) do had[r.itemKey.itemID] = true end
+    for _, r in ipairs(BY.allResults or {}) do had[BY.RowKey(r)] = true end
     local made = ours.list()
     -- (some still to be made: again once they are, A.OnDeals)
     if A.DealsPending() then return end
     BY.searching = false
     if BY.sweeping or BY.Hovering() then
         local up, kept = {}, {}
-        for _, r in ipairs(made) do up[r.itemKey.itemID] = r end
-        for _, r in ipairs(BY.allResults or {}) do kept[#kept + 1] = up[r.itemKey.itemID] end
+        for _, r in ipairs(made) do up[BY.RowKey(r)] = r end
+        for _, r in ipairs(BY.allResults or {}) do kept[#kept + 1] = up[BY.RowKey(r)] end
         for _, r in ipairs(made) do
-            if not had[r.itemKey.itemID] then kept[#kept + 1] = r end
+            if not had[BY.RowKey(r)] then kept[#kept + 1] = r end
         end
         made = kept
     end
     BY.allResults = made
     local queued = 0
     for _, r in ipairs(BY.allResults) do
-        if not had[r.itemKey.itemID] then
+        if not had[BY.RowKey(r)] then
             if swept and queued < CHECK_MOST then
                 queued = queued + 1
                 BY.toCheck[#BY.toCheck + 1] = r
@@ -1149,7 +1149,7 @@ function BY.RemakeOurs(swept)
     end
     BY.FilterResults()
     for i, r in ipairs(BY.results) do
-        if r.itemKey.itemID == key then BY.index = i end
+        if BY.RowKey(r) == key then BY.index = i end
     end
     BY.index = math.max(1, math.min(BY.index, #BY.results))
     BY.Render()
@@ -1436,6 +1436,11 @@ local function KeyString(key)
     return key.itemID .. ":" .. (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0)
 end
 
+-- A row's: a bargain's version of gear is a row of its own (A.Bargains)
+function BY.RowKey(result)
+    return KeyString(result.itemKey) .. ":" .. (result.version or "")
+end
+
 -- An item's row from its listings now (a search's, a buy's refresh): its
 -- lowest and how many up, the row gone with none (ours: made again instead)
 function BY.SyncRow(itemKey, listings)
@@ -1666,6 +1671,16 @@ local function ItemKeyTip(key)
     end
 end
 
+-- A row's: a version's own stats, else the group and its versions
+local function RowTip(result)
+    if result.version then
+        GameTooltip:SetHyperlink(A.VersionLink(result.itemKey.itemID, result.version))
+    else
+        ItemKeyTip(result.itemKey)
+        AddVersions(result.itemKey)
+    end
+end
+
 function BY.Tip()
     if BY.Hovering() then return end
     local tipOwner = GameTooltip:GetOwner() == win
@@ -1677,7 +1692,6 @@ function BY.Tip()
     end
     GameTooltip:SetOwner(win, "ANCHOR_NONE")
     BY.PlaceTip()
-    local key
     if D then
         local auction = DT().Picked()
         if auction and auction.link then
@@ -1688,11 +1702,8 @@ function BY.Tip()
             ItemKeyTip(D.result.itemKey)
         end
     else
-        key = result.itemKey
-        ItemKeyTip(key)
+        RowTip(result)
     end
-    -- (a group: its versions; an auction's own tooltip is that version)
-    if key then AddVersions(key) end
     GameTooltip:Show()
     BY.Compare()
 end
@@ -1741,8 +1752,8 @@ function BY.InFront(result, deal, now)
         if D then DT().Close() end
         return
     end
-    local key = KeyString(result.itemKey)
-    if D and KeyString(D.result.itemKey) == key then return end
+    local key = BY.RowKey(result)
+    if D and BY.RowKey(D.result) == key then return end
     if BY.previewOn ~= key then BY.previewOn, BY.previewSince = key, now end
     if now - BY.previewSince < DEAL_AFTER then return end
     DT().OpenDeal(result, deal(result))
@@ -1825,8 +1836,7 @@ do
         BY.Hover(r, function(self)
             local result = self.index and BY.results[self.index]
             if not result then return false end
-            ItemKeyTip(result.itemKey)
-            AddVersions(result.itemKey)
+            RowTip(result)
         end)
     end
 
@@ -1968,6 +1978,9 @@ local function RenderResults()
             f.index = index
             f:SetWidth(ours and MAIN_W or SIDE_LIST_W)
             local info = KeyInfo(result)
+            -- (a version: with its suffix, once the client has its data)
+            local name = result.version and (C_Item.GetItemInfo(A.VersionLink(result.itemKey.itemID, result.version)))
+                or info and info.itemName or "..."
             local price = result.minPrice
             local upgrade, gain, needLevel = BY.GroupUpgrade(result.itemKey)
             -- (no "New" badge: only a gain's percent)
@@ -1981,7 +1994,7 @@ local function RenderResults()
                 local units, cost = A.Cheap(result.under, math.huge, most, GetMoney())
                 local poor = units == 0
                 if poor then units, cost = A.Cheap(result.under, math.huge, most, math.huge) end
-                local busy = D and D.deal and DT().Busy() and KeyString(D.result.itemKey) == KeyString(result.itemKey)
+                local busy = D and D.deal and DT().Busy() and BY.RowKey(D.result) == BY.RowKey(result)
                 local gain = result.sell and result.sell * units - cost or A.ResaleGain(result, units, cost)
                 f:SetBuy(busy and "Buying..." or poor and "Not enough money"
                     or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost), poor,
@@ -1995,7 +2008,7 @@ local function RenderResults()
             end
             f:Fill({
                 icon = info and info.iconFileID, quality = info and info.quality,
-                name = info and info.itemName or "...", upgrade = upgrade,
+                name = name, upgrade = upgrade,
                 price = not ours and (price and price > 0 and A.Money(price) or "bid only") or nil,
                 line = table.concat(line, "  ·  "),
                 gain = gainText and { gainText, gainColor },
@@ -2036,8 +2049,7 @@ BY.ItemRow = ItemRow
 BY.W, BY.H = W, H
 -- (for the item's screen, AuctionDetail.lua)
 BY.buyPage, BY.content = buyPage, content
-BY.KeyString, BY.KeepVersions, BY.OursShown, BY.GainBadge, BY.ReqLevel =
-    KeyString, KeepVersions, OursShown, GainBadge, ReqLevel
+BY.KeepVersions, BY.OursShown, BY.GainBadge, BY.ReqLevel = KeepVersions, OursShown, GainBadge, ReqLevel
 function BY.IsShown() return win:IsShown() end
 function BY.Tab() return BY.tab end
 

@@ -403,7 +403,8 @@ end
 ---------------------------------------------------------------------------
 -- The prices suggested, the picked button's taken (one's own set by hand: kept)
 local function Suggest()
-    local price, presets, warn, key = A.Suggest(P.entry.itemID, P.listings, P.entry.vendor)
+    local price, presets, warn, key = A.Suggest(P.entry.itemID, P.listings, P.entry.vendor,
+        A.VersionOf(P.entry.itemID, P.entry.link))
     P.warn, P.presets = warn, {}
     for _, p in ipairs(presets) do P.presets[p.key] = p.price end
     if P.picked == "mine" then return end
@@ -463,10 +464,15 @@ local function Picked(e)
     return P ~= nil and P.entry.key == e.key
 end
 
+-- What is listed of an entry, of gear kept by version its own (nil: not searched this session)
+local function Listed(e)
+    return A.Listed(e.itemID, e.itemLevel, A.VersionOf(e.itemID, e.link))
+end
+
 -- The picked item's listings in (its search's, or its live refresh's)
 local function Listings(e, listings)
     if not Picked(e) then return end
-    P.listings = listings or P.listings
+    P.listings = listings and (Listed(e) or listings) or P.listings
     P.lowestNow = P.listings and P.listings[1] and P.listings[1].unit
     Suggest()
     BY.Render()
@@ -521,7 +527,7 @@ function ST.Pick()
     end
     P = {
         entry = e, duration = S().duration,
-        listings = A.Listed(e.itemID, e.itemLevel), pickedAt = GetTime(),
+        listings = Listed(e), pickedAt = GetTime(),
     }
     P.lowestNow = P.listings and P.listings[1] and P.listings[1].unit
     P.searched = P.listings ~= nil
@@ -810,7 +816,8 @@ local function RenderLeft()
         b:SetOn(P.duration == i)
     end
     P.badge = A.WatchBadge(P.watch, e.itemID, e.itemLevel)
-    local sales = A.SaleText(e.itemID, nil, { listings = P.listings, price = P.price, qty = P.qty })
+    local sales = A.SaleText(e.itemID, nil, { listings = P.listings, price = P.price, qty = P.qty,
+        version = A.VersionOf(e.itemID, e.link) })
     local elsewhere = A.ElsewhereText(e.itemID, true)
     -- (with price steps the bars say the lowest, the badge and the offers: the info keeps the rest)
     local bars = P.listings and #P.listings > 0

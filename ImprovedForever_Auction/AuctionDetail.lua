@@ -50,7 +50,7 @@ local CLIENT_WAIT = 0.6              -- an item bought: the client's own refresh
 local GONE = "None up any more"
 
 local Glyph, Panel, FocusStroke, ItemIcon, ItemRow = BY.Glyph, BY.Panel, BY.FocusStroke, BY.ItemIcon, BY.ItemRow
-local FocusColor, Mouse, KeyString = BY.FocusColor, BY.Mouse, BY.KeyString
+local FocusColor, Mouse = BY.FocusColor, BY.Mouse
 local win, buyPage, content = BY.window, BY.buyPage, BY.content
 
 local function S()
@@ -275,15 +275,26 @@ local function Cost(qty, from)
 end
 DT.Cost = Cost
 
+-- The item's listings; a row of one version of gear (BY.RowKey): that one's alone
+local function Listed()
+    local version = D.result.version
+    if not version then return D.listings or {} end
+    local list = { bidOnly = D.listings.bidOnly }
+    for _, l in ipairs(D.listings) do
+        if l.version == version then list[#list + 1] = l end
+    end
+    return list
+end
+
 local function Available(from)
     local n = 0
-    for _, l in ipairs(from or D.listings or {}) do n = n + l.count - (l.own or 0) end
+    for _, l in ipairs(from or Listed()) do n = n + l.count - (l.own or 0) end
     return n
 end
 
 local function Auctions()
     local list = {}
-    for _, l in ipairs(D.listings or {}) do
+    for _, l in ipairs(Listed()) do
         if l.own < l.count then list[#list + 1] = l end
     end
     return list
@@ -889,7 +900,7 @@ end
 -- mouse dropped
 function DT.BuyDeal(result, deal, released)
     if IF.AuctionConfirm.IsShown() then return end
-    if not (D and D.deal and KeyString(D.result.itemKey) == KeyString(result.itemKey)) then
+    if not (D and D.deal and BY.RowKey(D.result) == BY.RowKey(result)) then
         if D and D.deal and DT.Busy() then
             D.message = "Still buying " .. (D.info.itemName or "the one before")
             return BY.Render()
@@ -1116,7 +1127,7 @@ local function RenderDetail()
     local bids = D.listings.bidOnly or 0
     dSub:SetText(D.searching and "Searching..." or (available .. " for sale"
         .. (bids > 0 and ("  |cff9d917a(" .. bids .. " with bids only)|r") or "")))
-    local lowest = D.listings[1] and D.listings[1].unit
+    local lowest = Listed()[1] and Listed()[1].unit
     local pay
     if D.commodity then
         local total = Cost(D.qty)
@@ -1133,7 +1144,16 @@ local function RenderDetail()
     -- (what a vendor sells one for, where one does: RecipeData.lua's buy, with the Professions data)
     local buy = IF.RecipeData.buy and IF.RecipeData.buy[D.itemID]
     if buy and IF.GameData.SoldByVendor(D.itemID) then parts[#parts + 1] = "a vendor sells it for " .. A.Money(buy) end
-    local sales = A.SaleText(D.itemID, nil, { listings = D.listings, price = lowest })
+    -- (gear kept by version: the picked auction's own sales, at its own lowest)
+    local picked = DT.Picked()
+    local at = { listings = D.listings, price = lowest, version = picked and A.VersionOf(D.itemID, picked.link) }
+    for _, l in ipairs(at.version and D.listings or {}) do
+        if l.version == at.version then
+            at.price = l.unit
+            break
+        end
+    end
+    local sales = A.SaleText(D.itemID, nil, at)
     local elsewhere = A.ElsewhereText(D.itemID)
     D.infoLine = table.concat(parts, "   ·   ")
     D.infoRest = (sales and ("|n" .. sales) or "") .. (elsewhere and ("|n" .. elsewhere) or "")

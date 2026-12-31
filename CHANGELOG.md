@@ -3,6 +3,9 @@
 ## Auction 0.11.0
 
 - Bargains: only what is listed well under what the item sells for: the lowest of its usual low, the average it sold for and the next offer. Items with too few days or sales known are left out.
+- Bargains: gear with random stats ("of the Monkey") is judged version by version, against that version's own prices and sales. A press buys only the version shown.
+- Bargains: sorted by what a buy is expected to bring (the chance to sell, the house's cut, the deposit), not by the largest possible gain. An expected loss is left out.
+- An auction listed again no longer counts as sold. Sales counted before are dropped once.
 - Bargains: each row shows a price scale (what it costs, what it sells for, the listings between) and what a buy gains, in money and percent.
 - Below vendor price: each row shows the price, what a vendor pays and the gain; {X} sorts by gain or by return.
 - Both lists open and update without a stutter.
