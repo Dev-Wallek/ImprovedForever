@@ -44,6 +44,7 @@ local LOWEST_X, LOWEST_W = MAX_X + MAX_W + 10, 100
 
 local f, rows, search, money, emptyText, status, age
 local sel, top = 1, 1
+local struck = {}              -- [itemID] = its last search had something at its max buy-in or less
 local lookedAt = {}            -- [itemID] = when its last search was sent
 local editing                  -- the entry whose max is being typed (with the mouse)
 local waiting                  -- the entry a held press waits to buy
@@ -126,6 +127,16 @@ end
 
 local function Hit(e)
     return e.on and select(3, Cheap(e)) > 0
+end
+
+-- Its search answered: a sound as something at its max comes up (a setting), once until that is gone
+local function Searched(e)
+    local hit = Hit(e)
+    if hit and not struck[e.id] and A.Settings().watchSound and f and f:IsVisible() then
+        PlaySound(SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889)
+    end
+    struck[e.id] = hit
+    BY.Render()
 end
 
 -- A press on it: bought, or with nothing at its max yet held till it is let go
@@ -598,7 +609,7 @@ function WL.Update(now)
     if not e then return end
     local commodity = Info(e).isCommodity
     lookedAt[e.id], BY.backAt = now, now
-    A.Search(e.id, commodity, nil, function() BY.Render() end, not commodity and AH.MakeItemKey(e.id) or nil)
+    A.Search(e.id, commodity, nil, function() Searched(e) end, not commodity and AH.MakeItemKey(e.id) or nil)
 end
 
 if HandleModifiedItemClick then

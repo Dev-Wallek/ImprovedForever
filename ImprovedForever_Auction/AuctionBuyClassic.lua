@@ -64,11 +64,12 @@ local DEAL_AFTER = 0.1             -- in a deal list, on a row: looked up (anoth
 -- a press buys) in place of the categories' two, its rows all across
 local DEAL_UP = 38
 local DEAL_ROWS = math.floor((CONTENT_H + DEAL_UP) / LIST_H)
-local DEAL_BUY_W = 190             -- a row's buy button
--- A bargain's price ladder: the count's axis, the bars' room, their height, the cheap listings shown
-local LADDER_AXIS, LADDER_PLOT, LADDER_H, LADDER_UNDER = 22, 160, 26, 6
-local LADDER_W = LADDER_AXIS + LADDER_PLOT + 6
-local LADDER_BARS = LADDER_UNDER + 5
+local DEAL_BUY_W = 160             -- a row's buy button
+local DEAL_GAIN_W = 76             -- what the press gains, before it
+local VENDOR_W = 190               -- "Buy 3 › Vendor 5" before that
+-- A bargain's price scale in its place: its width, the bars' height and step, the room between two texts
+local SCALE_W, SCALE_H, SCALE_BAR, SCALE_GAP = 190, 14, 5, 6
+local SCALE_BARS = SCALE_W / SCALE_BAR
 local DEALS = { "all", 1, 5, 20, "own" }
 local SIDE_ROWS = 16
 local STICK_ON, STICK_OFF = 0.6, 0.3
@@ -320,13 +321,12 @@ local function VendorBadge(result)
     return { BADGE_PRICE .. "+" .. A.Money(sell - price), "good" }
 end
 
--- Well under the next dearer listing (the Bargains share or more), as a
--- badge: "-40% next"; nil: not
+-- Well under what it sells for (the Bargains share or more), as a badge
+-- naming the price it is measured by: "-40% next"; nil: not
 local function BargainBadge(result)
     local price = result.minPrice
     if not (price and price > 0) then return nil end
-    local ref, against = result.ref, result.against
-    if not ref then ref, against = A.BargainAgainst(result.itemKey.itemID, price) end
+    local ref, against = A.BargainAgainst(result.itemKey.itemID, price)
     if not ref then return nil end
     return { BADGE_PRICE .. math.floor((price / ref - 1) * 100 + 0.5) .. "% " .. against, "good" }
 end
@@ -550,10 +550,11 @@ function BY.SlotArt(f)
     f.lit:SetColorTexture(1, 0.9, 0.6, 0.08)
 end
 
--- A deal's row: a button at its right says what a press buys, the gain
--- under the price (the press is the whole row's), a bargain's price ladder
--- before the button. row:SetBuy(text, off, gain, ladder) (text nil: none;
--- ladder { under, after, ref, against } or nil)
+-- A deal's row: a button at its right says what a press buys, before it what
+-- that gains over its return (the press is the whole row's), before those
+-- a bargain's price scale or a line of text. row:SetBuy(text, off, gain,
+-- percent, mid) (text nil: none; mid: a bargain (A.Bargains) or a text)
+local DEAL_SIDE = 8 + DEAL_BUY_W + 8 + DEAL_GAIN_W + 8     -- the row's right end up to the middle
 local function DealRow(r)
     r.buy = K.NewFrame("Frame", nil, r)
     r.buy:SetPoint("RIGHT", -8, 0)
@@ -562,104 +563,146 @@ local function DealRow(r)
     BY.SlotArt(r.buy)
     r.buy.text = r.buy:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     r.buy.text:SetPoint("CENTER")
-    r.gainText = K.ChatText(r, 11, KC.cream2)
-    r.gainText:SetPoint("TOPRIGHT", r.price, "BOTTOMRIGHT", 0, -4)
-    function r:SetBuy(text, off, gain, ladder)
-        self.buy:SetShown(text ~= nil)
-        self.gainText:SetShown(text ~= nil)
-        self.inset = text and DEAL_BUY_W + 8 or 0
-        self.ladder:SetShown(text ~= nil and ladder ~= nil)
-        if text and ladder then
-            self.ladder:ClearAllPoints()
-            self.ladder:SetPoint("RIGHT", self.buy, "LEFT", -8, 0)
-            self.ladder:Set(ladder[1], ladder[2], ladder[3], ladder[4])
-            self.inset = self.inset + LADDER_W + 8
-        end
-        self.price:SetPoint("TOPRIGHT", -12 - self.inset, -7)
+    r.gainText = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    r.gainText:SetPoint("BOTTOMRIGHT", r, "RIGHT", -16 - DEAL_BUY_W, 1)
+    r.percent = K.ChatText(r, 11, KC.help)
+    r.percent:SetPoint("TOPRIGHT", r, "RIGHT", -16 - DEAL_BUY_W, -3)
+    r.mid = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    r.mid:SetPoint("RIGHT", -DEAL_SIDE, 0)
+    -- (a text shrunk to the room it has)
+    local function Fit(fs, text, room)
+        fs:SetText(text)
+        if not fs.SetTextScale then return end
+        fs:SetTextScale(1)
+        fs:SetTextScale(math.min(1, room / math.max(1, fs:GetStringWidth())))
+    end
+    function r:SetBuy(text, off, gain, percent, mid)
+        local bargain = type(mid) == "table" and mid or nil
+        for _, part in ipairs({ self.buy, self.gainText, self.percent }) do part:SetShown(text ~= nil) end
+        self.mid:SetShown(text ~= nil and not bargain)
+        self.scale:SetShown(bargain ~= nil)
+        self.inset = text and DEAL_SIDE + (bargain and SCALE_W or VENDOR_W) or 0
         if not text then return end
-        self.buy.text:SetText(text)
-        if self.buy.text.SetTextScale then
-            self.buy.text:SetTextScale(1)
-            self.buy.text:SetTextScale(math.min(1, (DEAL_BUY_W - 16) / math.max(1, self.buy.text:GetStringWidth())))
-        end
+        Fit(self.buy.text, text, DEAL_BUY_W - 16)
         self.buy:SetAlpha(off and 0.5 or 1)
-        self.gainText:SetText(gain or "")
+        Fit(self.gainText, gain, DEAL_GAIN_W)
+        self.percent:SetText(percent)
+        if bargain then self.scale:Set(bargain) else Fit(self.mid, mid, VENDOR_W) end
     end
 end
 
--- A bargain's price ladder: its cheap listings and the ones after them as bars
--- (left to right by price from 0, height by count), a line at the price they
--- are measured against, the count's axis on the left
+-- A bargain's price scale, from 0 on the left: its listings and the ones
+-- after them as bars (height by count), a line at each price with the
+-- price over it and its name under it: what it costs, what it sells for
+-- (the one that decides, gold) and, where there is room, the others
 
--- The layout: { top (the highest count), ref (x of the line), bars = { { x, h, good } } }
-function BY.Ladder(under, after, ref)
-    local points = {}
-    for i = 1, math.min(#under, LADDER_UNDER) do points[#points + 1] = { under[i][1], under[i][2], true } end
-    for _, l in ipairs(after or {}) do points[#points + 1] = { l[1], l[2], false } end
-    local hi, top = ref or 0, 1
-    for _, p in ipairs(points) do hi, top = math.max(hi, p[1]), math.max(top, p[2]) end
-    hi = hi * 1.08
-    local bars = {}
-    for _, p in ipairs(points) do
-        bars[#bars + 1] = { x = math.floor(p[1] / hi * LADDER_PLOT + 0.5), h = math.max(2, math.floor(p[2] / top * LADDER_H + 0.5)), good = p[3] }
-    end
-    return { top = top, ref = ref and math.floor(ref / hi * LADDER_PLOT + 0.5), bars = bars }
+-- Its two largest coins: a scale's price
+local function ShortMoney(copper)
+    local step = copper >= 10000 and 100 or 1
+    return A.Money(math.floor(copper / step + 0.5) * step)
 end
 
-local function LadderFrame(r)
+-- The layout: { bars = { { x, h, good } }, marks = { { name, price, x, left, w } } } (left nil: no room for
+-- its text; the first two always have theirs). Width(name, price): how wide a mark's texts are
+function BY.Scale(r, Width)
+    local hi = math.min(math.max(r.usual, r.sold), r.sells * 2)
+    local function X(price) return math.floor(price / hi * (SCALE_W - 2) + 0.5) end
+    local scale = { bars = {}, marks = { { name = "buy", price = r.minPrice }, { name = r.against, price = r.sells } } }
+    for _, o in ipairs({ { "sold", r.sold }, { "usual low", r.usual }, { "next", r.next } }) do
+        if o[2] and o[1] ~= r.against and o[2] <= hi then scale.marks[#scale.marks + 1] = { name = o[1], price = o[2] } end
+    end
+    local function Clear(m, upTo)
+        for i = 1, upTo do
+            local o = scale.marks[i]
+            if o.left and m.left < o.left + o.w + SCALE_GAP and o.left < m.left + m.w + SCALE_GAP then return false end
+        end
+        return true
+    end
+    for i, m in ipairs(scale.marks) do
+        m.x, m.w = X(m.price), Width(m.name, m.price)
+        m.left = math.max(0, math.min(SCALE_W - m.w, m.x - m.w / 2))
+        if i == 2 and not Clear(m, 1) then
+            -- (too close: side by side, the pair kept inside)
+            local buy = scale.marks[1]
+            m.left = math.min(SCALE_W - m.w, buy.left + buy.w + SCALE_GAP)
+            buy.left = math.max(0, math.min(buy.left, m.left - SCALE_GAP - buy.w))
+        elseif i > 2 and not Clear(m, i - 1) then
+            m.left = nil
+        end
+    end
+    -- (listings close together share a bar)
+    local at, top = {}, 1
+    for _, list in ipairs({ r.under, r.after }) do
+        for _, l in ipairs(list) do
+            if l[1] <= hi then
+                local i = math.min(SCALE_BARS, math.floor(X(l[1]) / SCALE_BAR) + 1)
+                at[i] = at[i] or { count = 0, good = list == r.under }
+                at[i].count = at[i].count + l[2]
+                top = math.max(top, at[i].count)
+            end
+        end
+    end
+    for i = 1, SCALE_BARS do
+        if at[i] then
+            scale.bars[#scale.bars + 1] = { x = (i - 1) * SCALE_BAR, good = at[i].good,
+                h = math.max(2, math.floor(at[i].count / top * SCALE_H + 0.5)) }
+        end
+    end
+    return scale
+end
+
+local SCALE_COLORS = { { 0.44, 0.86, 0.44 }, { 1, 0.82, 0 }, { 0.54, 0.49, 0.38 } }     -- buy, sells, the others
+local function ScaleFrame(r)
     local f = K.NewFrame("Frame", nil, r)
-    f:SetSize(LADDER_W, LADDER_H + 12)
+    f:SetSize(SCALE_W, SCALE_H + 24)
+    f:SetPoint("RIGHT", -DEAL_SIDE, 0)
     f:EnableMouse(false)
-    local function Line(x, y, w, h, red, green, blue, a)
-        local t = f:CreateTexture(nil, "ARTWORK")
-        t:SetColorTexture(red, green, blue, a)
+    local function Line(x, y, w, h, color, layer)
+        local t = f:CreateTexture(nil, layer or "ARTWORK")
+        t:SetColorTexture(color[1], color[2], color[3], 1)
         t:SetPoint("BOTTOMLEFT", x, y)
         t:SetSize(w, h)
         return t
     end
-    -- (the axes, the count's labels at the top and the middle with a faint guide)
-    Line(LADDER_AXIS, 10, 1, LADDER_H, 0.35, 0.29, 0.17, 1)
-    Line(LADDER_AXIS, 10, LADDER_PLOT, 1, 0.35, 0.29, 0.17, 1)
-    f.guide = Line(LADDER_AXIS, 10 + LADDER_H / 2, LADDER_PLOT, 1, 0.35, 0.29, 0.17, 0.4)
-    f.top = K.ChatText(f, 9, KC.help)
-    f.top:SetPoint("RIGHT", f, "BOTTOMLEFT", LADDER_AXIS - 3, 10 + LADDER_H)
-    f.mid = K.ChatText(f, 9, KC.help)
-    f.mid:SetPoint("RIGHT", f, "BOTTOMLEFT", LADDER_AXIS - 3, 10 + LADDER_H / 2)
-    f.bars = {}
-    for i = 1, LADDER_BARS do f.bars[i] = Line(0, 11, 5, 2, 1, 1, 1, 1) end
-    -- (the line they are measured against, dashed, its name under it)
-    f.dashes = {}
-    for i = 1, 6 do
-        f.dashes[i] = Line(0, 10 + (i - 1) * LADDER_H / 6, 1, LADDER_H / 12, 1, 0.82, 0, 0.9)
-        f.dashes[i].y = 10 + (i - 1) * LADDER_H / 6
+    Line(0, 11, SCALE_W, 1, { 0.35, 0.29, 0.17 })
+    f.bars, f.marks = {}, {}
+    for i = 1, 4 do
+        local color = SCALE_COLORS[math.min(i, 3)]
+        f.marks[i] = { line = Line(0, 11, 2, SCALE_H + 1, color, "OVERLAY"),
+            price = K.ChatText(f, 10, i > 2 and KC.help or color), name = K.ChatText(f, 9, i > 2 and KC.help or color) }
     end
-    f.refName = K.ChatText(f, 9, KC.help)
-    function f:Set(under, after, ref, against)
-        local l = BY.Ladder(under, after, ref)
-        self.top:SetText(l.top)
-        local mid = math.floor(l.top / 2 + 0.5)
-        self.mid:SetText(mid > 0 and mid < l.top and mid or "")
-        self.guide:SetShown(mid > 0 and mid < l.top)
-        for i, t in ipairs(self.bars) do
-            local b = l.bars[i]
-            t:SetShown(b ~= nil)
-            if b then
-                t:SetPoint("BOTTOMLEFT", LADDER_AXIS + b.x - 2, 11)
-                t:SetHeight(b.h)
-                if b.good then t:SetColorTexture(0.44, 0.86, 0.44, 1) else t:SetColorTexture(0.54, 0.49, 0.38, 1) end
+    local function Width(name, price)
+        local m = f.marks[1]
+        m.price:SetText(ShortMoney(price))
+        m.name:SetText(name)
+        return math.ceil(math.max(m.price:GetStringWidth(), m.name:GetStringWidth()))
+    end
+    function f:Set(bargain)
+        local scale = BY.Scale(bargain, Width)
+        for i, b in ipairs(scale.bars) do
+            local t = self.bars[i] or Line(0, 12, SCALE_BAR - 1, 2, SCALE_COLORS[1])
+            self.bars[i] = t
+            local c = SCALE_COLORS[b.good and 1 or 3]
+            t:SetColorTexture(c[1], c[2], c[3], 1)
+            t:SetPoint("BOTTOMLEFT", b.x, 12)
+            t:SetHeight(b.h)
+            t:Show()
+        end
+        for i = #scale.bars + 1, #self.bars do self.bars[i]:Hide() end
+        for i, m in ipairs(self.marks) do
+            local o = scale.marks[i]
+            m.line:SetShown(o ~= nil)
+            for _, fs in ipairs({ m.price, m.name }) do fs:SetShown(o ~= nil and o.left ~= nil) end
+            if o then
+                m.line:SetPoint("BOTTOMLEFT", o.x, 11)
+                if o.left then
+                    m.price:SetText(ShortMoney(o.price))
+                    m.price:SetPoint("TOP", self, "TOPLEFT", o.left + o.w / 2, 0)
+                    m.name:SetText(o.name)
+                    m.name:SetPoint("BOTTOM", self, "BOTTOMLEFT", o.left + o.w / 2, 0)
+                end
             end
         end
-        for _, t in ipairs(self.dashes) do
-            t:SetShown(l.ref ~= nil)
-            if l.ref then t:SetPoint("BOTTOMLEFT", LADDER_AXIS + l.ref, t.y) end
-        end
-        self.refName:SetShown(l.ref ~= nil)
-        if l.ref then
-            self.refName:ClearAllPoints()
-            self.refName:SetPoint("TOP", self, "BOTTOMLEFT", LADDER_AXIS + l.ref, 10)
-            self.refName:SetText(against or "")
-        end
-        self:Show()
     end
     f:Hide()
     return f
@@ -672,8 +715,8 @@ local listRows = {}
 BY.listRows = listRows
 for i = 1, DEAL_ROWS do
     local r = ItemRow(content, SIDE_LIST_W, LIST_H - 4, NAME_ROOM)
-    r.ladder = LadderFrame(r)
     DealRow(r)
+    r.scale = ScaleFrame(r)
     r:SetPoint("TOPLEFT", listTop, "TOPLEFT", 0, -(i - 1) * LIST_H)
     r:SetScript("OnClick", function(self)
         local result = self.index and BY.results[self.index]
@@ -964,12 +1007,12 @@ BY.results = {}
 
 -- Ours, last (one and two up from the first), from the last scan and the
 -- house browsed since (BY.Sweep) rather than a query: what is listed well
--- under its next offer (A.Bargains), what is listed under a vendor's pay
+-- under what it sells for (A.Bargains), what is listed under a vendor's pay
 -- (A.BelowVendor)
 -- limit: the dearest unit price it buys at; none: said when none is that cheap
 local OURS = {
     { name = "Bargains", list = A.Bargains, limit = A.BargainLimit, none = "No bargain any more",
-        empty = "Nothing well under its next offer in the last scan or since" },
+        empty = "Nothing well under what it sells for: needs 3 days of prices and 5 seen sold" },
     { name = "Below vendor price", list = A.BelowVendor, limit = A.VendorLimit,
         none = "Not under a vendor's pay any more",
         empty = "Nothing under a vendor's pay in the last scan or since" },
@@ -1082,6 +1125,9 @@ function BY.RemakeOurs(swept)
     local had = {}
     for _, r in ipairs(BY.allResults or {}) do had[r.itemKey.itemID] = true end
     local made = ours.list()
+    -- (some still to be made: again once they are, A.OnDeals)
+    if A.DealsPending() then return end
+    BY.searching = false
     if BY.sweeping or BY.Hovering() then
         local up, kept = {}, {}
         for _, r in ipairs(made) do up[r.itemKey.itemID] = r end
@@ -1108,6 +1154,8 @@ function BY.RemakeOurs(swept)
     BY.index = math.max(1, math.min(BY.index, #BY.results))
     BY.Render()
 end
+
+A.OnDeals(function() BY.RemakeOurs(BY.swept) end)
 
 -- Every item up, browsed again and again while one of ours is shown: their
 -- lowest prices over the last full scan's (the server allows one in 15
@@ -1142,9 +1190,10 @@ end
 
 -- A part of the house's browse in: kept, the next asked for (once the
 -- server takes it, the window's OnUpdate)
-function BY.Swept()
+-- (added: the part alone, nil for the first one)
+function BY.Swept(added)
     local full = not AH.HasFullBrowseResults or AH.HasFullBrowseResults()
-    A.BrowseHouse(AH.GetBrowseResults() or {}, full)
+    A.BrowseHouse(added or AH.GetBrowseResults() or {}, full, added ~= nil)
     BY.sweeping, BY.sweepMore = not full, not full
     BY.answerAt = GetTime()
     if full then BY.passFrom = BY.nextFrom end
@@ -1167,8 +1216,9 @@ local function SendQuery()
     if ours then
         -- (the server's filters don't narrow these lists: FilterResults applies them)
         BY.allResults = ours.list()
+        BY.searching = A.DealsPending()
+        if BY.searching then BY.allResults = {} end
         BY.FilterResults()
-        BY.searching = false
         BY.Render()
         return
     end
@@ -1303,7 +1353,7 @@ function BY.FilterResults()
         Rank = function(result) return MinLevel(result.itemKey.itemID) or 999 end
     elseif below and money and not (BY.sweeping or BY.Hovering()) then
         -- (A.BelowVendor's order is by the gains without the gold; RemakeOurs keeps the order)
-        Rank = function(result) return -result.gain end
+        Rank = function(result) return -A.VendorRank(result) end
     end
     if Rank then
         -- (the picked one kept)
@@ -1341,9 +1391,9 @@ local function AskMoreIfShort()
     end
 end
 
-local function ResultsIn()
+local function ResultsIn(added)
     if BY.sweeping then
-        return BY.Swept()
+        return BY.Swept(added)
     end
     -- (the client's own browse, a purchase's refresh: not this list's)
     if OursShown() then return end
@@ -1923,29 +1973,33 @@ local function RenderResults()
             -- (no "New" badge: only a gain's percent)
             local gainText, gainColor
             if gain then gainText, gainColor = GainBadge(upgrade, gain, needLevel) end
-            local priceText = price and price > 0 and A.Money(price) or "bid only"
-            local trend = A.TrendText(result.itemKey.itemID, true)
             local level = ReqLevel(result.itemKey.itemID, true)
+            local line
             if ours then
-                -- (what a press buys: the units at its prices, A.Cheap)
-                local units, cost = A.Cheap(result.under, math.huge, not result.stacks and 1 or DealMost(), GetMoney())
+                -- (what a press buys: the units at its prices, A.Cheap; with too little money for one, all of them)
+                local most = not result.stacks and 1 or DealMost()
+                local units, cost = A.Cheap(result.under, math.huge, most, GetMoney())
+                local poor = units == 0
+                if poor then units, cost = A.Cheap(result.under, math.huge, most, math.huge) end
                 local busy = D and D.deal and DT().Busy() and KeyString(D.result.itemKey) == KeyString(result.itemKey)
-                f:SetBuy(busy and "Buying..." or units == 0 and "Not enough money"
-                    or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost), units == 0,
-                    units > 0 and (result.sell and "|cff5fd35f+" or "|cff5fd35fsaves ")
-                        .. A.Money(math.floor((result.sell or result.ref) * units - cost)) .. "|r",
-                    not result.sell and { result.under, result.after, result.ref, result.against } or nil)
-                local dearest = result.under[#result.under][1]
-                priceText = result.totalQuantity .. (dearest > price and " from " or " × ") .. priceText
+                local gain = result.sell and result.sell * units - cost or A.ResaleGain(result, units, cost)
+                f:SetBuy(busy and "Buying..." or poor and "Not enough money"
+                    or "Buy " .. units .. "  |cffd8ccb0·|r  " .. A.Money(cost), poor,
+                    (gain < 0 and "|cffff5f5f-" or "|cff5fd35f+") .. ShortMoney(math.abs(gain)) .. "|r",
+                    ("%+d%%"):format(gain / cost * 100),
+                    result.sell and "Buy " .. ShortMoney(price) .. "  ›  Vendor " .. ShortMoney(result.sell) or result)
+                line = Texts(result.totalQuantity .. " up", result.sell and level or result.soldUnits and result.soldUnits .. " sold")
             else
                 f:SetBuy(nil)
+                line = Texts(result.totalQuantity .. " up", level, A.TrendText(result.itemKey.itemID, true))
             end
             f:Fill({
                 icon = info and info.iconFileID, quality = info and info.quality,
-                name = info and info.itemName or "...", price = priceText, upgrade = upgrade,
-                line = table.concat(Texts(not ours and result.totalQuantity .. " up", level, trend), "  ·  "),
+                name = info and info.itemName or "...", upgrade = upgrade,
+                price = not ours and (price and price > 0 and A.Money(price) or "bid only") or nil,
+                line = table.concat(line, "  ·  "),
                 gain = gainText and { gainText, gainColor },
-                deal = not ours and VendorBadge(result) or not (ours and result.sell) and BargainBadge(result) or nil,
+                deal = not ours and (VendorBadge(result) or BargainBadge(result)) or nil,
             })
             -- (dimmed only under the filters: the item's screen gone into
             -- keeps its row bright)
@@ -1964,6 +2018,9 @@ local function RenderResults()
     local count = n .. " found"
     if hidden then
         count = n .. " of " .. total .. (AH.HasFullBrowseResults and not AH.HasFullBrowseResults() and "+" or "") .. " shown (filters)"
+    end
+    if ours and ours.list == A.BelowVendor then
+        count = count .. (S().belowSort == "percent" and ", biggest return first" or ", biggest gain first")
     end
     statusBase = path .. "   ·   " .. (BY.searching and "searching..." or count)
         .. (ours and ("   ·   " .. (A.Scanning() and "scanning"
@@ -2121,6 +2178,8 @@ function BY.Render()
     if drawer:IsShown() then RenderFilters() end
     local text
     local scanLabel = A.Scanning() and "Stop scan" or "Scan"
+    local sortLabel = ours and ours.list == A.BelowVendor
+        and (S().belowSort == "percent" and "Sort by gain" or "Sort by return") or nil
     if drawer:IsShown() then
         text = Glyph("DPAD_UD") .. " Move   " .. Glyph("A") .. " Tick   " .. Glyph("X") .. " Reset   "
             .. Glyph("LS") .. " / " .. Glyph("B") .. " Done"
@@ -2133,6 +2192,7 @@ function BY.Render()
             .. (S().dealAmount == "own" and Glyph("LB") .. " " .. Glyph("RB") .. " Own amount   " or "")
             .. Glyph("LS") .. " Filters   " .. Glyph("BACK") .. " Search   " .. Glyph("Y") .. " " .. scanLabel .. "   "
             .. Glyph("B") .. " Close"
+        if sortLabel then text = Glyph("X") .. " " .. sortLabel .. "   " .. text end
     else
         text = Glyph("A") .. " Open   " .. Glyph("DPAD_UD") .. " Move   " .. Glyph("LS") .. " Filters   "
             .. Glyph("BACK") .. " Search   " .. Glyph("X") .. " Refresh   " .. Glyph("Y") .. " " .. scanLabel .. "   "
@@ -2140,6 +2200,7 @@ function BY.Render()
     end
     local buttons = { { "Filters", function() BY.ToggleFilters() end }, { scanLabel, function() BY.ToggleScan() end } }
     if not ours then table.insert(buttons, 2, { "Refresh", function() BY.Refresh() end }) end
+    if sortLabel then table.insert(buttons, 2, { sortLabel, BY.SwitchSort }) end
     SetHints(text, buttons)
     BY.Tip()
 end
@@ -2164,6 +2225,13 @@ local function MoveResults(name, fast)
     BY.index = math.max(1, math.min(n, BY.index + d))
     BY.freeTop = false
     MoreIfNeeded()
+end
+
+-- "Below vendor price" sorted the other way (A.VendorRank), from its top
+function BY.SwitchSort()
+    S().belowSort = S().belowSort == "percent" and "gain" or "percent"
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+    BY.Query()
 end
 
 -- The list asked for again
@@ -2289,6 +2357,7 @@ function BY.Press(name, fast)
         end
         return
     elseif ours and (name == "LT" or name == "X") then
+        if name == "X" and ours.list == A.BelowVendor then BY.SwitchSort() end
         return
     elseif name == "UP" or name == "DOWN" then
         MoveResults(name, fast)
@@ -2633,7 +2702,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif not win:IsShown() then
         return
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
-        ResultsIn()
+        ResultsIn((...))
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
         BY.searching = false
         BY.Render()

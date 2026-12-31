@@ -53,6 +53,11 @@ local ITEMS = {
     }, OnOff(function() return S().buyVendorAll end, function(on) S().buyVendorAll = on end,
         "Under vendor pay: all of it")),
     Item({
+        key = "watchSound", group = "buy", label = "Watchlist sound",
+        tip = "A sound when an item on the Watchlist is first listed at your max buy-in or less: every item whose"
+            .. " search is on, while the Watchlist tab is open. Again once that offer is gone and a new one comes.",
+    }, OnOff(function() return S().watchSound end, function(on) S().watchSound = on end, "Watchlist sound")),
+    Item({
         key = "scan", group = "scan", label = "Scan on open",
         tip = "Reads every auction as the auction house opens, and keeps each item's lowest price"
             .. " for the day. The server allows one full scan in 15 minutes; it takes a few seconds.",
@@ -173,7 +178,9 @@ ITEMS[#ITEMS + 1] = Item({
 ITEMS[#ITEMS + 1] = Item({
     key = "bargainShare", group = "bargains", label = "Bargains at",
     tip = "Buy's Bargains list, and the price badges in the other categories: what is listed this much or more"
-        .. " under the next offer of the same item. A badge \"-40% next\": that much under it.",
+        .. " under what the item sells for: the lowest of its usual low (the middle of its days' lowest prices, 3 days"
+        .. " or more), the average it sold for (5 or more seen sold), both over the last 14 days, and the next offer."
+        .. " Items with less known are left out. A badge \"-40% sold\": that much under the average sold.",
 }, Choice("bargainShare", "Bargains at", {
     { 20, "20% under" }, { 30, "30% under" }, { 40, "40% under" }, { 50, "50% under" }, { 60, "60% under" },
     { 70, "70% under" }, { 80, "80% under" }, { 90, "90% under" }, { 95, "95% under" },
@@ -183,7 +190,7 @@ ITEMS[#ITEMS + 1] = Item({
     key = "belowMin", group = "bargains", label = "Below vendor: at least",
     tip = "Buy's Below vendor price list: only what gains this much or more, bought and sold to a vendor."
         .. " Stackable items count every unit listed under a vendor's pay (with Affordable only, what your"
-        .. " gold buys), other items one. Biggest gain first, unless sorted by level.",
+        .. " gold buys), other items one. The list has its own switch: sorted by gain or by return.",
 }, Choice("belowMin", "Below vendor: at least", {
     { 0, "Any gain" }, { 10, "10 copper" }, { 100, "1 silver" }, { 500, "5 silver" },
     { 1000, "10 silver" }, { 10000, "1 gold" },

@@ -41,11 +41,13 @@ local DEFAULTS = {
     dealOwn = 10,
     share = 25,            -- "sells better here": by this many percent over a vendor's pay
     minGain = 100,         -- and by at least this much (copper)
-    bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under the next offer of the same item
+    bargainShare = 30,     -- Buy's Bargains: listed this many percent or more under what the item sells for
     belowMin = 0,          -- Buy's Below vendor price: gaining this much copper or more (A.VendorGain)
     belowPct = 0,          -- and each listing returning this many percent of its price or more (A.UnderVendor)
+    belowSort = "gain",    -- its list by the whole gain, or "percent": by what it returns of its cost
     keepDays = 30,         -- days of prices kept
     chartDays = 14,        -- days the charts show
+    watchSound = false,    -- a sound when an item of the Watchlist reaches its max buy-in
 }
 A.DEFAULTS = DEFAULTS
 
@@ -659,29 +661,44 @@ local function Auctions(image, itemID)
     return list
 end
 
--- The item's listings with a buyout, not the player's, { { unit, count } }:
--- its search's, else the house's image's (nil: neither has it)
+-- An image's own seller number: the player's in its owners (nil: none of theirs in it)
+local function OwnSeller(image)
+    local me = UnitName("player")
+    for i, name in pairs(image and image.owners or {}) do
+        if name == me then return tostring(i) end
+    end
+end
+
+-- The item's listings with a buyout, not the player's: their unit prices (whole copper, one of each,
+-- the cheapest first) and { [price] = units }: its search's, else the house's image's (none: neither has it)
 -- (browsed since: the image's cheaper ones gone, one at its lowest now
 -- at least; one the image hasn't, that one alone)
-local function Listings(itemID)
-    local found = searched[A.House()][itemID]
-    if found then return found end
-    local image = Store().image
-    -- ponytail: the browse's lowest may be the player's own, the browse doesn't say whose; the item's search corrects it
-    local lowest = Browsed()[itemID]
-    -- (the whole house browsed, it not among them: none up now)
-    if not lowest and Store().browsedAll then return nil end
-    if not (image and image.items[itemID]) then return lowest and { { lowest, 1 } } or nil end
-    local list, at, me = {}, false, UnitName("player")
-    for _, a in ipairs(Auctions(image, itemID)) do
-        local unit = a[4] > 0 and a[1] ~= me and a[4] / a[2]
-        if unit and (not lowest or unit >= lowest) then
-            list[#list + 1] = { unit, a[2] }
-            at = at or unit == lowest
+-- own: the player's seller number in the image (OwnSeller)
+local function Listings(itemID, own)
+    local prices, count = {}, {}
+    local function Add(unit, n)
+        unit = math.ceil(unit)
+        if not count[unit] then prices[#prices + 1] = unit end
+        count[unit] = (count[unit] or 0) + n
+    end
+    local found, image = searched[A.House()][itemID], Store().image
+    if found then
+        for _, l in ipairs(found) do Add(l[1], l[2]) end
+    else
+        -- ponytail: the browse's lowest may be the player's own, the browse doesn't say whose; the item's search corrects it
+        local lowest = Browsed()[itemID]
+        -- (the whole house browsed, it not among them: none up now)
+        if lowest or not Store().browsedAll then
+            -- (seller, count, minBid, buyout and what follows it, as Auctions)
+            for o, n, buyout in (image and image.items[itemID] or ""):gmatch("([^,;]*),(%d+),[^,;]*,(%d+)[^;]*") do
+                n, buyout = tonumber(n), tonumber(buyout)
+                if buyout > 0 and o ~= own and (not lowest or buyout / n >= lowest) then Add(buyout / n, n) end
+            end
+            if lowest and not count[lowest] then Add(lowest, 1) end
         end
     end
-    if lowest and not at then list[#list + 1] = { lowest, 1 } end
-    return list
+    table.sort(prices)
+    return prices, count
 end
 
 -- The items of the house's image, its searches and its browse since
@@ -693,28 +710,6 @@ local function ImageItems()
     for itemID in pairs(searched[A.House()]) do ids[itemID] = true end
     for itemID in pairs(Browsed()) do ids[itemID] = true end
     return ids
-end
-
--- What of listings { { unit, count } } is under a vendor's pay: { units,
--- sell (a vendor's pay), under ({ unit, count } listings, the cheapest
--- first), stacks }; nil: none. Second: whether that is known (false: its
--- vendor price not known yet, asked again next time)
-local function BelowVendor(itemID, list)
-    local _, _, _, _, _, _, _, stack, _, _, sell = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID)
-    if not sell then return nil, false end
-    if sell <= 0 then return nil, true end
-    local units, under = 0, {}
-    -- (none: gone since the image)
-    for _, l in ipairs(list or {}) do
-        local unit = math.ceil(l[1])
-        if unit < sell then
-            units = units + l[2]
-            under[#under + 1] = { unit, l[2] }
-        end
-    end
-    if #under == 0 then return nil, true end
-    table.sort(under, function(a, b) return a[1] < b[1] end)
-    return { units = units, sell = sell, under = under, stacks = stack > 1 }, true
 end
 
 -- A unit price under a vendor's pay, returning pct percent of it or more
@@ -770,106 +765,208 @@ function A.VendorGain(r, money)
     return gain, units
 end
 
--- Each item's BelowVendor, made once per image and search ([image][itemID]
--- = it or false; weak: a replaced image's go)
-local belowMade = setmetatable({}, { __mode = "k" })
+-- What "Below vendor price" sorts by, the most first: a row's gain, or what it returns of its cost (belowSort)
+function A.VendorRank(r)
+    if A.Settings().belowSort ~= "percent" then return r.gain end
+    return r.units > 0 and r.gain / (r.sell * r.units - r.gain) or 0
+end
 
--- (none yet: the cache's key without an image)
-local NO_IMAGE = {}
+-- What an item usually goes for here, from the last DEAL_DAYS days in whole copper: the median of its days' lowest
+-- prices (today's left out: it is what is judged) and its sales' average (A.SoldDays); the units sold. nil: too few known
+local DEAL_DAYS, USUAL_MIN, SOLD_MIN = 14, 3, 5
+local function UsualLow(itemID)
+    local today, lows = Today(), {}
+    for _, d in ipairs(A.History(itemID, DEAL_DAYS)) do
+        if d.day < today then lows[#lows + 1] = d.lowest end
+    end
+    if #lows < USUAL_MIN then return nil end
+    table.sort(lows)
+    local mid = (#lows + 1) / 2
+    return math.floor((lows[math.floor(mid)] + lows[math.ceil(mid)]) / 2)
+end
+local function SoldFor(itemID)
+    local units, copper = 0, 0
+    for day, s in pairs(A.SoldDays(itemID)) do
+        if day > Today() - DEAL_DAYS then units, copper = units + s[1], copper + s[2] end
+    end
+    if units < SOLD_MIN then return nil end
+    return math.floor(copper / units), units
+end
+
+-- An item's bargain: its cheapest listings, each share percent or more under what it sells for then. That is the
+-- lowest of its usual low, its sales' average and the next listing left (sells, against: which one); without the first
+-- two there is none. gain: all of them bought and sold again, the house's cut off. limit: the dearest unit taken.
+-- ponytail: gear counts all its versions as one item, as its history does; per version once the history keeps them
+local AFTER_MOST = 5            -- the prices after a bargain kept for its row's scale
+local function Bargain(itemID, prices, count, share)
+    local function Under(price, ref) return price * 100 <= ref * (100 - share) end
+    local sold, soldUnits = SoldFor(itemID)
+    if not sold or not Under(prices[1], sold) then return nil end
+    local usual = UsualLow(itemID)
+    if not usual then return nil end
+    local sells, against = usual, "usual low"
+    if sold < usual then sells, against = sold, "sold" end
+    local take = 0
+    for i, price in ipairs(prices) do
+        if not Under(price, sells) then break end
+        if not prices[i + 1] or Under(price, prices[i + 1]) then take = i end
+    end
+    if take == 0 then return nil end
+    local after = prices[take + 1]
+    if after and after < sells then sells, against = after, "next" end
+    local r = { itemKey = AH.MakeItemKey(itemID), minPrice = prices[1], under = {}, after = {}, sells = sells, against = against,
+        usual = usual, sold = sold, soldUnits = soldUnits, next = after, limit = math.floor(sells * (100 - share) / 100) }
+    local units, cost = 0, 0
+    for i = 1, take do
+        local price = prices[i]
+        r.under[i] = { price, count[price] }
+        units, cost = units + count[price], cost + price * count[price]
+    end
+    for i = take + 1, math.min(#prices, take + AFTER_MOST) do r.after[i - take] = { prices[i], count[prices[i]] } end
+    r.totalQuantity, r.gain = units, A.ResaleGain(r, units, cost)
+    return r.gain > 0 and r or nil
+end
+
+-- What units of a bargain bought for cost bring sold again, the house's cut off
+function A.ResaleGain(r, units, cost)
+    return math.floor(r.sells * units * (1 - A.Cut()) - cost)
+end
+
+-- The deals of a house: { image, day, share (what they were made from), own (OwnSeller), made = { [itemID] =
+-- { bargain, below = { { unit, count } } (under a vendor's pay), sell, stacks } or false }, queue = { [itemID] = true }
+-- (to make, or make again; what is made stays until then), unknown = { [itemID] = true } (its vendor price not in yet) }.
+-- A list asked for makes DEAL_MS of the queue at once and the rest a slice a frame
+local deals = {}
+local DEAL_MS = 4
+local dealWork = CreateFrame("Frame")
+dealWork:Hide()
+
+local function DealState()
+    local house, image, day, share = A.House(), Store().image, Today(), A.Settings().bargainShare
+    local d = deals[house]
+    if not d or d.image ~= image or d.day ~= day or d.share ~= share then
+        d = { image = image, day = day, share = share, own = OwnSeller(image), made = {}, unknown = {} }
+        deals[house] = d
+    end
+    return d
+end
+
+local function MakeDeal(d, itemID)
+    if d.queue then d.queue[itemID] = nil end
+    d.made[itemID] = false
+    local prices, count = Listings(itemID, d.own)
+    if not prices[1] then return end
+    local _, _, _, _, _, _, _, stack, _, _, sell = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID)
+    d.unknown[itemID] = not sell or nil
+    local bargain, below = Bargain(itemID, prices, count, d.share), nil
+    if sell and prices[1] < sell then
+        below = {}
+        for i, price in ipairs(prices) do
+            if price >= sell then break end
+            below[i] = { price, count[price] }
+        end
+    end
+    if not (bargain or below) then return end
+    local stacks = (stack or 1) > 1
+    if bargain then bargain.stacks = stacks end
+    d.made[itemID] = { bargain = bargain, below = below, sell = sell, stacks = stacks }
+end
+
+local function WorkDeals(d)
+    local stop = debugprofilestop() + DEAL_MS
+    for itemID in pairs(d.queue) do
+        MakeDeal(d, itemID)
+        if debugprofilestop() > stop then break end
+    end
+    dealWork:SetShown(next(d.queue) ~= nil)
+end
+
+-- Every item's deals, as far as they are made (A.DealsPending)
+local function Deals()
+    local d = DealState()
+    if not d.queue then
+        d.queue = ImageItems()
+        for itemID in pairs(d.made) do d.queue[itemID] = nil end
+    end
+    WorkDeals(d)
+    return d.made
+end
+
+-- Some still being made; A.OnDeals(fn): fn called once they all are
+function A.DealsPending() return dealWork:IsShown() end
+local dealsDone
+function A.OnDeals(fn) dealsDone = fn end
+dealWork:SetScript("OnUpdate", IF.Prof("Auction.Deals", function()
+    local d = DealState()
+    if d.queue then WorkDeals(d) else dealWork:Hide() end
+    if not dealWork:IsShown() and dealsDone then dealsDone() end
+end))
+
+-- An item's prices changed: its deals made again when next wanted
+local function Stale(itemID)
+    local d = deals[A.House()]
+    if not d then return end
+    if d.queue then d.queue[itemID] = true else d.made[itemID] = nil end
+end
+
+-- One item's bargain (nil: none)
+local function BargainOf(itemID)
+    local d = DealState()
+    if d.made[itemID] == nil or d.queue and d.queue[itemID] then MakeDeal(d, itemID) end
+    return d.made[itemID] and d.made[itemID].bargain or nil
+end
 
 -- The Buy tab's "Below vendor price": the last full scan's, the house's
 -- browse since and the items' searches, as browse results, those gaining
 -- the setting's copper or more (A.VendorGain) from listings returning its
--- percent (A.UnderVendor), the most first
+-- percent (A.UnderVendor), sorted by A.VendorRank
 function A.BelowVendor()
-    local list, least, pct = {}, A.Settings().belowMin, A.Settings().belowPct
-    local image = Store().image or NO_IMAGE
-    belowMade[image] = belowMade[image] or {}
-    local made = belowMade[image]
-    for itemID in pairs(ImageItems()) do
-        local b = made[itemID]
-        if b == nil then
-            local known
-            b, known = BelowVendor(itemID, Listings(itemID))
-            if known then made[itemID] = b or false end
-        end
-        -- (the cache keeps all under a vendor's pay: the return's setting can change;
+    local list, rank, least, pct = {}, {}, A.Settings().belowMin, A.Settings().belowPct
+    for itemID, deal in pairs(Deals()) do
+        -- (kept is all under a vendor's pay: the return's setting can change;
         -- the cheapest first, so the rest return less)
         local under, units = {}, 0
-        for _, l in ipairs(b and b.under or {}) do
-            if not A.UnderVendor(l[1], b.sell, pct) then break end
+        for _, l in ipairs(deal and deal.below or {}) do
+            if not A.UnderVendor(l[1], deal.sell, pct) then break end
             under[#under + 1], units = l, units + l[2]
         end
         if #under > 0 then
             local lowest = under[1][1]
             local r = { itemKey = AH.MakeItemKey(itemID), totalQuantity = units, minPrice = lowest,
-                each = b.sell - lowest, sell = b.sell, under = under, stacks = b.stacks }
+                each = deal.sell - lowest, sell = deal.sell, under = under, stacks = deal.stacks }
             r.gain, r.units = A.VendorGain(r)
-            if r.gain >= least then list[#list + 1] = r end
+            if r.gain >= least then
+                list[#list + 1] = r
+                rank[r] = A.VendorRank(r)
+            end
         end
+    end
+    table.sort(list, function(a, b) return rank[a] > rank[b] end)
+    return list
+end
+
+-- The Buy tab's "Bargains" (Bargain), as browse results, the most gained first
+function A.Bargains()
+    local list = {}
+    for _, deal in pairs(Deals()) do
+        if deal and deal.bargain then list[#list + 1] = deal.bargain end
     end
     table.sort(list, function(a, b) return a.gain > b.gain end)
     return list
 end
 
--- Bargains: listings at least a share under the next dearer listing of the
--- same item. Made from the image, the browse and searches, kept this session
--- (Bargained): { prices (every listing's unit price, cheapest first), listings
--- { unit, count, next dearer price } of those BARGAIN_KEEP or more under it }, so
--- A.Bargains can take any of the setting's shares. nil: none.
--- A listing alone, or the dearest, is none.
--- ponytail: only the listings themselves, until the collector (collector.md S-254) corrects lures.
--- (BARGAIN_KEEP: the smallest share Bargains at offers, AuctionEditor.lua)
-local BARGAIN_KEEP = 0.2
-local BARGAIN_NEXT = 5          -- the listings after a bargain the Bargains list shows beside it
-
--- The next dearer price in b above price, and whether price is share or more under it
-local function Against(b, price, share)
-    for _, p in ipairs(b.prices) do
-        if p > price then
-            if price <= p * (1 - share) then return p, "next" end
-            return
-        end
-    end
+-- What the item sells for and which price that is, when price is a bargain (Bargain); nil: it is none
+function A.BargainAgainst(itemID, price)
+    local b = BargainOf(itemID)
+    if b and price <= b.limit then return b.sells, b.against end
 end
 
-local function Bargain(list)
-    table.sort(list, function(a, b) return a[1] < b[1] end)
-    local b = { prices = {}, listings = {} }
-    for i, l in ipairs(list) do b.prices[i] = l[1] end
-    local j = 1     -- (the next strictly dearer listing; only moves on)
-    for _, l in ipairs(list) do
-        while list[j] and list[j][1] <= l[1] do j = j + 1 end
-        local dearer = list[j] and list[j][1]
-        if dearer and l[1] <= dearer * (1 - BARGAIN_KEEP) then
-            b.listings[#b.listings + 1] = { math.ceil(l[1]), l[2], dearer }
-        end
-    end
-    return #b.listings > 0 and b or nil
+-- The highest price still a bargain (nil: none)
+function A.BargainLimit(itemID)
+    local b = BargainOf(itemID)
+    return b and b.limit
 end
 
--- The item's Bargain, made once per image and search ([image][itemID] =
--- bargain, or false (none a bargain, or not listed); weak: a replaced image's go)
-local bargained = setmetatable({}, { __mode = "k" })
-local function Bargained(itemID)
-    local image = Store().image or NO_IMAGE
-    bargained[image] = bargained[image] or {}
-    local made = bargained[image]
-    if made[itemID] == nil then
-        local list = Listings(itemID)
-        made[itemID] = list and #list > 0 and Bargain(list) or false
-    end
-    return made[itemID] or nil
-end
-
--- Every item's Bargain made again (after its prices changed)
-function A.BargainsChanged()
-    wipe(bargained)
-end
-
--- The whole house browsed (the Buy tab's "Below vendor price" between full
--- scans, the server allowing one in 15 minutes): each item's lowest now
--- over the image's; all: every part of it came
 -- Browse results by item: { [itemID] = { lowest, quantity } } (gear: an
 -- item's versions each a result, its lowest the cheapest, their quantities
 -- together)
@@ -885,81 +982,31 @@ local function ByItem(results)
     return items
 end
 
-function A.BrowseHouse(results, all)
-    local house = A.House()
-    local image = Store().image or NO_IMAGE
-    local items = ByItem(results)
-    for id, item in pairs(items) do
-        local price = item[1]
-        if Browsed(house)[id] ~= price then
-            Browsed(house)[id] = price
-            if belowMade[image] then belowMade[image][id] = nil end
-            if bargained[image] then bargained[image][id] = nil end
+-- The whole house browsed, part by part (the Buy tab's deal lists between
+-- full scans, the server allowing one in 15 minutes): each item's lowest now
+-- over the image's; more: results follow the parts before; all: the last part
+local pass = {}                 -- [itemID] = its lowest in the browse under way
+function A.BrowseHouse(results, all, more)
+    if not more then pass = {} end
+    local prices, kept = Store(), Browsed()
+    for id, item in pairs(ByItem(results)) do
+        local lowest = math.min(pass[id] or item[1], item[1])
+        pass[id] = lowest
+        if kept[id] ~= lowest then
+            kept[id] = lowest
+            Stale(id)
         end
     end
-    if all then
-        -- (results: all of the browse's so far; complete, what a browse before
-        -- kept and this one lacks is gone now)
-        local kept = Browsed(house)
-        for id in pairs(kept) do
-            if not items[id] then kept[id] = nil end
-        end
-        Store(house).browsedAll = true
-        belowMade[image], bargained[image] = nil, nil
-    end
-end
-
--- A price of the item against the next dearer listing: ref, "next"; nil: no
--- bargain at the setting's share, or no listing known
-function A.BargainAgainst(itemID, price)
-    local b = Bargained(itemID)
-    if b then return Against(b, price, A.Settings().bargainShare / 100) end
-end
-
--- The highest price still a bargain against its next dearer listing (nil: none)
-function A.BargainLimit(itemID)
-    local b = Bargained(itemID)
-    if not b then return nil end
-    local share, limit = A.Settings().bargainShare / 100, nil
-    for i, p in ipairs(b.prices) do
-        local q = b.prices[i + 1]
-        if q and q > p and p <= q * (1 - share) then limit = math.floor(q * (1 - share)) end
-    end
-    return limit and limit > 0 and limit or nil
-end
-
--- The Buy tab's "Bargains": what is listed at least the setting's share
--- under the next dearer listing, as browse results, the most saved first
-function A.Bargains()
-    local share = A.Settings().bargainShare / 100
-    local list = {}
-    for itemID in pairs(ImageItems()) do
-        local b = Bargained(itemID)
-        local units, saving, lowest, ref, against, under = 0, 0, nil, nil, nil, {}
-        for _, l in ipairs(b and b.listings or {}) do
-            local r = l[3]
-            if l[1] <= r * (1 - share) then
-                units, saving = units + l[2], saving + (r - l[1]) * l[2]
-                under[#under + 1] = l
-                if not lowest or l[1] < lowest then lowest, ref, against = l[1], r, "next" end
-            end
-        end
-        if units > 0 then
-            local stack = select(8, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID))
-            -- (the listings after the bargains, the cheapest first: real bargain or the others' nonsense?)
-            local dearest, after = under[#under][1], {}
-            for _, l in ipairs(Listings(itemID) or {}) do
-                if l[1] > dearest then after[#after + 1] = { math.ceil(l[1]), l[2] } end
-            end
-            table.sort(after, function(a, b) return a[1] < b[1] end)
-            for i = #after, BARGAIN_NEXT + 1, -1 do after[i] = nil end
-            list[#list + 1] = { itemKey = AH.MakeItemKey(itemID), totalQuantity = units, minPrice = lowest,
-                saving = math.floor(saving), ref = ref, against = against, under = under, after = after,
-                stacks = (stack or 1) > 1 }
+    if not all then return end
+    -- (what a browse before kept and this one lacks is gone now, and what
+    -- the image has alone)
+    for id in pairs(prices.browsedAll and kept or ImageItems()) do
+        if not pass[id] then
+            kept[id] = nil
+            Stale(id)
         end
     end
-    table.sort(list, function(a, b) return a.saving > b.saving end)
-    return list
+    prices.browsedAll = true
 end
 
 ---------------------------------------------------------------------------
@@ -1290,7 +1337,7 @@ function A.Clear()
     prices.browsed, prices.browsedAll = nil, nil
     wipe(searched[A.House()])
     wipe(listed[A.House()])
-    belowMade[NO_IMAGE], bargained[NO_IMAGE] = nil, nil
+    wipe(deals)
 end
 
 local function KeyText(key)
@@ -1455,9 +1502,7 @@ local function Others(itemID, all)
         if l.count > l.own then others[#others + 1] = { l.unit, l.count - l.own } end
     end
     searched[A.House()][itemID] = others
-    local image = Store().image or NO_IMAGE
-    if bargained[image] then bargained[image][itemID] = nil end
-    if belowMade[image] then belowMade[image][itemID] = nil end
+    Stale(itemID)
 end
 A.Left = Others
 
@@ -1867,7 +1912,8 @@ for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "REPLICAT
     "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED",
     "ITEM_SEARCH_RESULTS_ADDED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "OWNED_AUCTIONS_UPDATED",
     "AUCTION_CANCELED", "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED",
-    "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED" }) do
+    "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED",
+    "GET_ITEM_INFO_RECEIVED" }) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, arg)
@@ -1892,7 +1938,7 @@ events:SetScript("OnEvent", function(_, event, arg)
         if s then Finish(s, nil) end
         wipe(bought)
         for _, byItem in pairs(listed) do wipe(byItem) end
-        belowMade[NO_IMAGE], bargained[NO_IMAGE] = nil, nil
+        wipe(deals)
         -- A scan the server hasn't answered won't be now; one being read is finished
         if scan.state == "waiting" then scan.state = "idle" end
         Changed()
@@ -1910,5 +1956,8 @@ events:SetScript("OnEvent", function(_, event, arg)
         ItemResults(arg)
     elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
         Send()
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        local d = deals[A.House()]
+        if d and d.unknown[arg] then Stale(arg) end
     end
 end)
