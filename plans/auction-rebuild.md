@@ -159,9 +159,11 @@ Erwartet = Chance × Verkaufspreis × (1 − Anteil des Hauses) − (1 − Chanc
 Decided (31.12., Nutzer): Die Reihenfolge gilt für alle Bargains, nicht nur für Ausrüstung.
 Startwert der Chance, nicht gemessen: Verkäufe in 24 beobachteten Stunden durch diese Verkäufe plus das heutige Angebot. S-369 prüft ihn.
 Zuerst klären: wie hoch die Einstellgebühr für ein Item ist, das noch nicht in der Tasche liegt (`CalculateItemDeposit` braucht den Platz in der Tasche; das Geldbuch kennt gezahlte Gebühren).
-- [ ] Darstellung in der Zeile als ASCII-Varianten gezeigt, Nutzer hat gewählt
+- [x] Darstellung in der Zeile als ASCII-Varianten gezeigt, Nutzer hat gewählt
 - [x] Check: ein Item mit hohem Gewinn und seltenen Verkäufen steht hinter einem mit kleinerem Gewinn und sicherem Absatz
 - [x] Check: ein erwarteter Verlust erscheint nicht
+
+Decided (31.12., Nutzer): rechts der erwartete Gewinn, darunter Chance als Prozent und Balken; in der Textzeile der Gewinn, wenn alles verkauft wird. Fehlt der Platz, fallen in der Textzeile die letzten Angaben weg; alle Zahlen stehen im Tooltip.
 
 Befund (31.12.): die Einstellgebühr beträgt im Geldbuch 20 % des Händlerpreises (5 Items, kürzeste Laufzeit), so rechnet `Expected`. Längere Laufzeiten sind nicht gemessen. Mit den gespeicherten Daten bleiben 220 von 300 Bargains, bei 80 ist ein Verlust zu erwarten.
 
@@ -177,10 +179,11 @@ Kind: human
 
 ### S-370 Hinweise gegen Ladenhüter
 Zwei Hinweise: In Bargains, wenn die Version schon in der Tasche liegt oder eingestellt ist, mit Anzahl. Bei den eigenen Auktionen, wenn eine unterboten ist, der neue Preis aber unter dem Mindestpreis läge: behalten statt abbrechen.
-Mindestpreis, Empfehlung: `A.Floor` (Händlerpreis plus Anteil des Hauses, Schalter `vendorFloor`), wie beim Preisvorschlag im Verkaufen-Tab. Der Kaufpreis taugt nicht, das Geldbuch bucht ihn nur je itemID und nicht je Version.
-- [ ] Beide Hinweise als ASCII-Varianten gezeigt, Nutzer hat gewählt
-- [ ] Check: der Hinweis in Bargains zählt nur dieselbe Version
-- [ ] Check: unterboten über dem Mindestpreis zeigt weiter „Undercut“, darunter den Hinweis zum Behalten
+Decided (31.12., Nutzer): in Bargains „you have 2“ in der Textzeile (`A.Mine`: Taschen und eigene Auktionen, ohne Seelengebundenes und Post); bei den eigenen Auktionen „Keep: … is under vendor“ statt „Undercut“, und die Auktion zählt oben nicht als unterboten.
+Mindestpreis: `A.Floor` (Händlerpreis plus Anteil des Hauses, Schalter `vendorFloor`), wie beim Preisvorschlag im Verkaufen-Tab. Der Kaufpreis taugt nicht, das Geldbuch bucht ihn nur je itemID und nicht je Version.
+- [x] Beide Hinweise als ASCII-Varianten gezeigt, Nutzer hat gewählt
+- [x] Check: der Hinweis in Bargains zählt nur dieselbe Version
+- [x] Check: unterboten über dem Mindestpreis zeigt weiter „Undercut“, darunter den Hinweis zum Behalten
 
 Depends on: S-367
 
