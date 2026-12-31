@@ -111,6 +111,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 - Auren-Reihe, Folgepunkte: die Abklingzeit-Spur rechts reserviert noch die feste Breite einer vollen Gruppe (`ROW_HALF`); `HudLayout.lua:191` (Spiel-Buffs bei abgeschalteter Reihe) nutzt noch den alten Begleiter-Abstand; Icons, die mit der Ersatzgröße 24 gebaut wurden, wachsen nicht mit, wenn die gemessene Größe später größer ist.
 - `GamepadBar.lua` steht an Luas Grenze von 200 lokalen Variablen im Hauptteil; jede neue `local` dort scheitert.
 - Gebaut, wartet auf Test: R2 nach Reload aus dem Rad (`fix/wheel-reload-release`, Test 111); Fokus-Modus des Test-Fensters (ForeverTestPad, Test 94); kürzere Buy-Liste und Menge in einer Zeile (Test 139); alte Verkaufstage teurer Stapelwaren einmalig verworfen.
+- Am Ende eines Vollscans rechnet `FinishScan` alles in einem Frame: nachgespielt mit 327.900 Auktionen rund 4 s in lua5.1 (vor S-297 rund 3,7 s), im Spiel nicht gemessen. Lösung wie bei der Deal-Liste: in Scheiben je Frame.
 - Auktionshaus flackert, beim Scannen und ohne (gemeldet 29.11.): behoben, dass der Cursor der Buy-Liste bei jedem Neuzeichnen (~0,7 s) seine Einblendung neu spielte; was danach noch flackert, benennt der Nutzer. Weitere Verdachte: volles `BY.Render()` bei jeder Live-Antwort, Liste neu sortiert (`RemakeOurs`) bei jeder Preisänderung. Messen mit `/if perf`.
 
 ## Später

@@ -183,3 +183,8 @@
 | ImprovedForever/plans/feedback-dez.md | S-365 | Finanzen und Tagebuch: Knöpfe mit der Maus | ✅ | 2026-12-24 |
 | ImprovedForever/plans/bindings-overhaul.md | S-107 | Gesperrte Tasten mit Grund im Editor | ✅ | 2026-12-24 |
 | ImprovedForever/plans/immersion-quest-rewards.md | S-4 | Compendium-Knopf nach dem Kampf | ✅ | 2026-12-24 |
+| ImprovedForever/plans/auction-rebuild.md | S-297 | Ausrüstung je Version getrennt | ✅ | 2026-12-31 |
+| ImprovedForever/plans/auction-rebuild.md | S-366 | Neu eingestellt ist nicht verkauft, Zahl nach der neuen Regel offen (Test 331) | 🟡 | 2026-12-31 |
+| ImprovedForever/plans/auction-rebuild.md | S-367 | Bargains je Version | ✅ | 2026-12-31 |
+| ImprovedForever/plans/auction-rebuild.md | S-368 | Erwarteter Gewinn ordnet Bargains, Darstellung wartet auf die Wahl des Nutzers | 🟡 | 2026-12-31 |
+| ImprovedForever/plans/auction-rebuild.md | S-369 | Test 332 eingetragen, Lauf im Spiel offen | 🟡 | 2026-12-31 |

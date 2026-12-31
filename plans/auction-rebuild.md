@@ -86,10 +86,14 @@ Kind: spike
 
 ### S-297 Ausrüstung: Versionen eines Items getrennt
 Nur Items mit mehreren Versionen werden nach itemID:Suffix(:Stufe) getrennt, je nach Ergebnis von S-285; Speicherbedarf vorher messen. Getrennt werden Abbild des Scans, Tagespreise und Verkäufe, damit Bargains (S-367) darauf rechnen kann. Ausgangswert am 31.12.: 327.900 Auktionen, davon 121.958 auf 3.693 Ausrüstungen ab grüner Qualität; das Abbild belegt 5,5 MB.
-- [ ] Check: zwei Versionen eines Items mit verschiedenen Preisen ergeben je einen eigenen niedrigsten Preis
-- [ ] Speicherbedarf bei einem vollen Haus steht hier
-- [ ] Die Preisstufen (`A.OfferSteps`, Balken in Kaufen und Verkaufen) je Version getrennt
-- [ ] `A.Sold` und `A.SaleText` zählen Verkäufe je Version wie `A.Listed`; dann zeigt das Tempo auch bei Ausrüstung wieder die Zeit („yours in“, „one at the lowest price“), die S-273 dort bis dahin weglässt
+- [x] Check: zwei Versionen eines Items mit verschiedenen Preisen ergeben je einen eigenen niedrigsten Preis
+- [x] Speicherbedarf bei einem vollen Haus steht hier
+- [x] Die Preisstufen (`A.OfferSteps`, Balken in Kaufen und Verkaufen) je Version getrennt
+- [x] `A.Sold` und `A.SaleText` zählen Verkäufe je Version wie `A.Listed`; dann zeigt das Tempo auch bei Ausrüstung wieder die Zeit („yours in“, „one at the lowest price“), die S-273 dort bis dahin weglässt
+
+Befund (31.12., Bonus-IDs aus gespeicherten Item-Links; Lauf im Spiel offen, Test 265): die Version steht als Bonus-ID im Link, `A.Version` liest sie dort. Tagespreis und Verkäufe je Version liegen gepackt in `versions[itemID][Version]`, 14 Tage lang.
+Befund (31.12., gespeicherter Vollscan mit 327.900 Auktionen nachgespielt, die Versionen dabei zufällig verteilt, also eine Schätzung): bei bis zu 8 Versionen je Item 24.700 Reihen, nach 14 Tagen etwa 2,5 MB; bei bis zu 30 Versionen 58.100 Reihen und etwa 5,9 MB. Das Abbild wächst von 5,6 auf 6,0 bis 6,5 MB.
+Offen: der Preisgraph mischt die Versionen eines Items weiter, und in den normalen Kategorien trägt Ausrüstung mit Versionen kein Schnäppchen-Abzeichen, weil die Zeile dort keine Version kennt.
 
 Non-goal: eigene Verkäufe (`A.Own`, „you sold for … last …“, die großen Punkte im Graphen über `A.OwnSoldDays`) bleiben je itemID gemischt, solange das Geldbuch nur die itemID bucht.
 
@@ -129,10 +133,12 @@ Non-goal: Preis aus Item-Durchschnitt mal Faktor je Suffix, Beobachtung stapelba
 ### S-366 Neu eingestellt ist nicht verkauft
 Am 31.12. nennt der Vollscan bei 4 von 327.900 Auktionen einen Verkäufer. `SoldBetween` erkennt Abbrechen und Neueinstellen nur am Verkäufer, zählt es hier also als Verkauf: 8.000 bis 14.000 verkaufte Ausrüstungen pro Stunde bei 122.000 angebotenen. Ohne Verkäufer gilt eine verschwundene Auktion als neu eingestellt, wenn zugleich eine neue derselben Version und Menge auftaucht; jede neue deckt genau eine verschwundene. Dieselbe Regel nutzt hearthmarket (`replacements` in `internal/market/book.go`).
 Decided (31.12.): Das ist die Näherung, solange der Sammler keine Verkäufe je Version liefert (`collector.md` S-371, gelesen in S-372). Der Vollscan kennt keine feste Auktionsnummer, deshalb bleibt sie ungenauer: ein echter Verkauf fällt weg, wenn jemand anderes gerade das Gleiche einstellt.
-- [ ] Check: verschwunden und dieselbe Version zu anderem Preis neu ergibt keinen Verkauf; verschwunden ohne neue ergibt einen
-- [ ] Check: zwei verschwundene und eine neue ergeben einen Verkauf; eine neue einer anderen Version zählt nicht als Ersatz
-- [ ] Die nach der alten Regel gezählten Verkäufe sind gelöscht
+- [x] Check: verschwunden und dieselbe Version zu anderem Preis neu ergibt keinen Verkauf; verschwunden ohne neue ergibt einen
+- [x] Check: zwei verschwundene und eine neue ergeben einen Verkauf; eine neue einer anderen Version zählt nicht als Ersatz
+- [x] Die nach der alten Regel gezählten Verkäufe sind gelöscht
 - [ ] Verkaufte Ausrüstungen pro Stunde vorher und nachher stehen hier
+
+Befund: vorher 8.200 bis 14.400 pro Stunde; nachher braucht zwei echte Vollscans (Test 331).
 
 Depends on: S-297
 
@@ -140,9 +146,11 @@ Depends on: S-297
 `Bargain` rechnet üblichen Preis, Verkäufe und nächstes Angebot je Version statt je Item; die Zeile nennt das Suffix.
 Decided (31.12., Nutzer): Eine Version mit zu wenig Daten (unter 3 Tagen Preise oder 5 Verkäufen) erscheint nicht. Der Durchschnitt des Items ist kein Ersatz.
 Fehlt das Suffix nach S-285 in der Liste des Kaufen-Tabs, entstehen Treffer nur aus dem Vollscan (alle 15 Minuten), und die Zeile nennt ihr Alter.
-- [ ] Check: eine billige Version unter dem Preis einer teuren, aber nicht unter ihrem eigenen, ist kein Schnäppchen
-- [ ] Check: Kauf und Limit gelten nur für die gezeigte Version, auch wenn eine andere billiger ist
-- [ ] Check: Items mit nur einer Version und stapelbare Ware ergeben dieselben Schnäppchen wie vorher
+- [x] Check: eine billige Version unter dem Preis einer teuren, aber nicht unter ihrem eigenen, ist kein Schnäppchen
+- [x] Check: Kauf und Limit gelten nur für die gezeigte Version, auch wenn eine andere billiger ist
+- [x] Check: Items mit nur einer Version und stapelbare Ware ergeben dieselben Schnäppchen wie vorher
+
+Befund (31.12.): mit den gespeicherten Daten findet die neue Rechnung ohne Verkaufschance dieselben 300 Bargains wie die alte. Ausrüstung mit Versionen erscheint erst wieder, wenn 3 Tage Preise und 5 Verkäufe je Version gesammelt sind. Ob die Zeile ein Alter braucht, entscheidet Test 265.
 
 Depends on: S-297, S-366
 
@@ -152,14 +160,16 @@ Decided (31.12., Nutzer): Die Reihenfolge gilt für alle Bargains, nicht nur fü
 Startwert der Chance, nicht gemessen: Verkäufe in 24 beobachteten Stunden durch diese Verkäufe plus das heutige Angebot. S-369 prüft ihn.
 Zuerst klären: wie hoch die Einstellgebühr für ein Item ist, das noch nicht in der Tasche liegt (`CalculateItemDeposit` braucht den Platz in der Tasche; das Geldbuch kennt gezahlte Gebühren).
 - [ ] Darstellung in der Zeile als ASCII-Varianten gezeigt, Nutzer hat gewählt
-- [ ] Check: ein Item mit hohem Gewinn und seltenen Verkäufen steht hinter einem mit kleinerem Gewinn und sicherem Absatz
-- [ ] Check: ein erwarteter Verlust erscheint nicht
+- [x] Check: ein Item mit hohem Gewinn und seltenen Verkäufen steht hinter einem mit kleinerem Gewinn und sicherem Absatz
+- [x] Check: ein erwarteter Verlust erscheint nicht
+
+Befund (31.12.): die Einstellgebühr beträgt im Geldbuch 20 % des Händlerpreises (5 Items, kürzeste Laufzeit), so rechnet `Expected`. Längere Laufzeiten sind nicht gemessen. Mit den gespeicherten Daten bleiben 220 von 300 Bargains, bei 80 ist ein Verlust zu erwarten.
 
 Depends on: S-367
 
 ### S-369 Trefferquote im Spiel prüfen
 20 Treffer mit erwartetem Preis und Chance notieren, kaufen und einstellen; nach 48 Stunden mit den Verkäufen im Geldbuch vergleichen.
-- [ ] Test steht in `ForeverTestPad/tests/tests.md` und `next-tests.md`
+- [x] Test steht in `ForeverTestPad/tests/tests.md` und `next-tests.md`
 - [ ] Ergebnis steht hier: Anteil verkauft gegen erwartete Chance, erzielter gegen erwarteten Preis
 
 Depends on: S-368
@@ -167,7 +177,7 @@ Kind: human
 
 ### S-370 Hinweise gegen Ladenhüter
 Zwei Hinweise: In Bargains, wenn die Version schon in der Tasche liegt oder eingestellt ist, mit Anzahl. Bei den eigenen Auktionen, wenn eine unterboten ist, der neue Preis aber unter dem Mindestpreis läge: behalten statt abbrechen.
-Zuerst klären, woraus der Mindestpreis folgt (Kaufpreis plus Anteil des Hauses oder Händlerpreis).
+Mindestpreis, Empfehlung: `A.Floor` (Händlerpreis plus Anteil des Hauses, Schalter `vendorFloor`), wie beim Preisvorschlag im Verkaufen-Tab. Der Kaufpreis taugt nicht, das Geldbuch bucht ihn nur je itemID und nicht je Version.
 - [ ] Beide Hinweise als ASCII-Varianten gezeigt, Nutzer hat gewählt
 - [ ] Check: der Hinweis in Bargains zählt nur dieselbe Version
 - [ ] Check: unterboten über dem Mindestpreis zeigt weiter „Undercut“, darunter den Hinweis zum Behalten
