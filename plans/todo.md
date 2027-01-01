@@ -28,8 +28,8 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Als Nächstes (Belegung und Verkauf)
 
-- Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3, wartet auf deine Sonde (Test 117, jetzt auf der neuen Aktion; Verdacht: Autorun auf L3 läuft bei Kombis mit); S-105 gebaut bis auf die L3-Ursache; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 gebaut (doppelte Belegungen ziehen auf ihre Aktionen um), im Spiel zu prüfen; als Nächstes S-107.
-- Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. Sonde S-117 wartet auf Test 125, dann S-118. S-121 erledigt; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
+- Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3 öffnet (Test 117), ob Autorun bei L3-Kombis mitläuft, prüft Test 123; S-105 gebaut; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 gebaut (doppelte Belegungen ziehen auf ihre Aktionen um), im Spiel zu prüfen; als Nächstes S-107.
+- Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. S-117: die Kamera dreht am Anfang mit, Ursache bekannt, S-118 wartet auf die Wahl des Nutzers. S-121 erledigt; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
 ## Zurückgestellt ohne Priorität (Addons-Modul, `controller-addons.md`, seit 21.12.)
 
 - S-28 Tab "Addons" im ImprovedForever-Fenster, Ausführen, Hintergrund bei neuen Fenstern (im Test: `ForeverTestPad/tests/tests.md` 23–33)
@@ -49,7 +49,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Performance (`performance.md`)
 
-- S-40 Messung im Kern: gebaut, wartet auf deine Messung (Test 48); die übrigen Schritte ruhen in `_archive/performance-ruhend.md`, bis die Messung sie zeigt
+- S-40 Messung im Kern: gemessen, Fokuswechsel sind nicht die Ursache; offen: welches Fenster ruckelt, und die Spitze von 9,1 s im Auktions-Modul
 
 ## Kleinere
 
@@ -57,7 +57,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 - S-363 bis S-365, S-107 und S-4 gebaut, warten auf Tests 294, 324 bis 327.
 - S-140 (`new-features-nov.md`): Markieren in der Spielwelt, Wünsche gesammelt; die Auswahl folgt nach Test 323.
 - Auktionshaus-Tage in UTC (`Today()` in `Auction.lua`), Journal-Tage in Ortszeit: ein AH-Tag beginnt um 01:00 MEZ. Umstellen bräuchte eine Migration aller gespeicherten Tage; erst bei echtem Bedarf (`review-auction-2026-11-30.md` #10).
-- Einstellungsfenster hängt (Elemente übereinander, kein Weg hinaus): Ursache offen, Test 136 liefert die Fehlerzeile. Verdacht: eine Seite scheitert beim Aufbau (Junk-Tab zuletzt offen).
+- Einstellungsfenster hängt (Elemente übereinander, kein Weg hinaus): Ursache offen, in Test 136 (01.01.2027) nicht mehr aufgetreten; Test 155 prüft weiter. Verdacht: eine Seite scheitert beim Aufbau (Junk-Tab zuletzt offen).
 - Rare-NPCs (Rang 2 und 4 in `WorldData.lua`, 507 mit Spawnpunkten): Wiki-Liste je Zone mit „Show on Map“, Pins auf Welt- und Peek-Karte, beim Mouseover/Ziel erkannt hervorgehoben auf der Minimap und dezent gemeldet. Entschieden: Karten-Pins standardmäßig an, Schalter im Map-Tab; Fund in der Mitte der Panel-Leiste (wenn an), auffällig im Chat, kurzer Ton nur beim ersten Fund; Minimap-Pin am nächsten Spawnpunkt, bis angezielt oder Zone verlassen. a + b gebaut in `feat/rares`, in `test/all` (Test 141); Erkennung nach Sonde `rares` (Test 140).
 
 - Begleiter-Pads im Aussehen von Immersion, nur optisch (`immersion-companion-pads.md` S-6, erst besprechen).

@@ -5,6 +5,7 @@ Was der Nutzer beim Spielen gemeldet hat, außer Belegung (`bindings-overhaul.md
 ### S-117 Rad „Use on release“ geht nicht: Ursache finden
 Mit „Use on release“ wird beim Loslassen des rechten Sticks nichts benutzt. Verdacht des Nutzers: die Auswahl bleibt und folgt dem Stick, wenn er zurückfedert; die Kamera dreht dabei leicht mit. Seit `af4b55e` (Upstream) nimmt das Rad die Sticks nur über 0.3 Auslenkung und gibt sie unter 0.2 wieder ab (`Ring.lua` `aimWatch`), das passt zur Kamera. Eigener Verdacht aus dem Code: der Druck „auf“ der Stick-Richtung kommt, solange der Stick noch über 0.5 steht; dann setzt `ic-pick-body` die Auswahl neu und nichts wird benutzt (`Ring.lua` `aim`, `not down and not pick`).
 Sonde gebaut (Commit `9f197e4`, nur in `test/all`): `/if ringlog` schreibt jeden Klick der Stick-Richtungen und von R2, Fang an/aus und das Schließen mit `ic-sticky`, `ic-release` und Stick-Länge nach `IF.db.ringLog` (Test 125). Nach dem Fix: Sonde und Log wieder entfernen.
+Befund (Test 125, 01.01.2027): am Anfang dreht die Kamera immer mit. Ursache aus dem Code: `aimWatch` nimmt die Sticks erst über 0.3 Auslenkung, bis dahin dreht der Stick die Kamera. Ein Log gibt es nicht, `f8b8e55` hat `/if ringlog` entfernt. Ob beim Loslassen etwas benutzt wird, ist offen (Test 125).
 - [ ] Log zeigt, was beim Loslassen ankommt
 - [ ] Ursache im Plan, S-118 angepasst
 Depends on: none
@@ -12,7 +13,7 @@ Kind: research
 
 ### S-118 „Use on release“ beheben
 - [ ] Loslassen benutzt den Slot, auf den der Stick zeigte
-- [ ] die Kamera dreht beim Loslassen nicht mit
+- [ ] die Kamera dreht beim Zielen und beim Loslassen nicht mit
 - [ ] ohne „Use on release“ unverändert (R2 benutzt)
 - [ ] loadcheck grün
 Depends on: S-117

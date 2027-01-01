@@ -2,11 +2,6 @@
 
 Schritte, die hier fehlen, kommen danach. `controller-addons.md` ruht ohne Priorität.
 
-Zuerst, im Spiel (`hearthpad-fork.md`)
-
-- S-200
-- S-280
-
 Charaktere am vollen Namen erkennen (`full-name-keys.md`)
 
 - S-373 to S-375

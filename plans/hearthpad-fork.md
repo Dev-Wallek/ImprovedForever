@@ -11,23 +11,18 @@ Ziel: die gewählten Änderungen aus MarkGs Repo übernehmen, dann den Fork verl
 - Keine regelmäßigen Upstream-Merges mehr, einzelne Fixes von Hand.
 - Raus: Camp, Breathing, Vibration, Quest Tracker, `docs/appboost`, `docs/feature-requests.md`, `docs/cf-comments.json`, Spendenlinks, CurseForge-IDs.
 - Nicht übernommen: 5a40f25 (gefährliche Zerstören-Liste), 22d2b32 (Quest Tracker).
-- QuestieDB ist ein eigenes, optionales Addon. Porträts kommen aus Begegnungen im Spiel und einem eigenen, optionalen Daten-Addon unter GPLv3.
+- QuestieDB ist ein eigenes, optionales Addon. Porträts kommen aus einem eigenen, optionalen Daten-Addon unter GPLv3.
 
 ## Aufgaben des Nutzers
 
 Alles andere in diesem Plan macht Claude. Einzelheiten stehen beim jeweiligen Schritt.
 
-Jetzt möglich:
+Claude meldet sich, wenn es so weit ist:
 
-1. **S-200 Porträt-Sonde** (Test 307): `/tp probe portrait`, zehn NPCs je mit Maus darüber, anwählen, ansprechen; linkes und rechtes Porträt vergleichen; `/tp probe portrait` (aus), `/reload`, Bescheid geben.
-2. **S-280 QuestieDB prüfen** (Tests 253, 254): Spiel neu starten, Wiki und Karte ansehen, spürbare Hänger notieren, Bescheid geben.
-
-Später, Claude meldet sich, wenn es so weit ist:
-
-3. **S-201 Repo für das Daten-Addon**: auf GitHub ein leeres öffentliches Repo anlegen, pushen, den Ordner in den AddOns-Ordner verlinken.
-4. **S-204 Neue Ordner verlinken**: auf PC und Deck die alten Links im AddOns-Ordner durch die neuen ersetzen.
-5. **S-205 Einstellungen mitnehmen**: Spiel schließen, `WTF` sichern, das Werkzeug auf PC und Deck ausführen.
-6. **S-208 Öffentliches Repo**: nach Claudes Prüfung der Historie auf GitHub ein leeres Repo anlegen und pushen.
+1. **S-201 Repo für das Daten-Addon**: auf GitHub ein leeres öffentliches Repo anlegen, pushen, den Ordner in den AddOns-Ordner verlinken.
+2. **S-204 Neue Ordner verlinken**: auf PC und Deck die alten Links im AddOns-Ordner durch die neuen ersetzen.
+3. **S-205 Einstellungen mitnehmen**: Spiel schließen, `WTF` sichern, das Werkzeug auf PC und Deck ausführen.
+4. **S-208 Öffentliches Repo**: nach Claudes Prüfung der Historie auf GitHub ein leeres Repo anlegen und pushen.
 
 ## Phase 1: Änderungen von MarkG
 
@@ -39,8 +34,8 @@ Vor dem Umbenennen, damit weniger umzubenennen ist.
 
 ### S-280 QuestieDB installieren
 Wichtig: ohne QuestieDB fehlen seit S-198 Drops, Händler und Quests in Wiki und Junk-Bewertung. Der Nutzer legt QuestieDB direkt in den AddOns-Ordner; es wird nicht verändert und gehört deshalb in kein Repo.
-- [ ] QuestieDB steht im AddOns-Ordner und lädt im Spiel ohne Fehler
-- [ ] Tests 253 und 254 bestanden
+- [x] QuestieDB steht im AddOns-Ordner und lädt im Spiel ohne Fehler
+- [x] Tests 253 und 254 bestanden (01.01.2027)
 
 Depends on: none
 Kind: human
@@ -53,15 +48,16 @@ Dazu die Erzeuger in `tools/sync_forever_data.py`. Das Wiki zeigt an den leeren 
 Depends on: S-198, S-200, S-280
 
 ### S-200 Porträts lernen
-Prüft im Spiel, ob ein `PlayerModel` nach `SetUnit` mit `GetDisplayInfo()` das Aussehen eines NPCs nennt (beide Funktionen stehen in Forevers API-Doku). Wenn ja, merkt sich das Addon je NPC die Nummer.
-- [ ] 10 NPCs: gelernte Nummer zeichnet dasselbe Porträt wie der NPC vor einem
-- [ ] Wege getrennt notiert: Ziel, Mouseover, Gesprächspartner
+Prüft im Spiel, ob ein `PlayerModel` nach `SetUnit` mit `GetDisplayInfo()` das Aussehen eines NPCs nennt (beide Funktionen stehen in Forevers API-Doku).
+Befund (Sonde vom 01.01.2027): nein. Bei allen 12 NPCs kommt 0, sofort, nach 0,3 und nach 1 Sekunde, per Mouseover, und bei dem als Ziel und Gesprächspartner geprüften NPC auch dort. Porträts lassen sich so nicht lernen.
+- [x] 10 NPCs geprüft: keine Nummer, also kein gelerntes Porträt
+- [x] Wege getrennt notiert: Ziel, Mouseover, Gesprächspartner
 
 Depends on: none
 Kind: spike
 
 ### S-201 Daten-Addon für Porträts und Lehrer
-Eigenes kleines Repo unter GPLv3, erzeugt aus den cMaNGOS-Daten (Porträts rund 80 KB, dazu die Lehrer der Rezepte). `IF.GameData` fragt erst das Gelernte, dann dieses Addon, sonst kein Porträt.
+Eigenes kleines Repo unter GPLv3, erzeugt aus den cMaNGOS-Daten (Porträts rund 80 KB, dazu die Lehrer der Rezepte). `IF.GameData` fragt dieses Addon, sonst kein Porträt.
 
 Depends on: S-199, S-200
 

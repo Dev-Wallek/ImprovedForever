@@ -40,7 +40,7 @@ Kind: human
 Entwürfe: https://claude.ai/artifact/8tJt3ZgDa1skZnFPdYqsSH, gewählt Schnäppchen A und Merkliste A. „Below vendor price“, „Bargains“ und Merkliste kaufen nach einer Regel: alles bis zu einem Höchstpreis je Stück, höchstens die eingestellte Menge, höchstens was das Geld hergibt, immer nur einen Artikel je Druck. Nur der Höchstpreis unterscheidet sich. Merkliste für alle Charaktere, gesucht nur bei offenem Tab; ohne „Max buy-in“ zeigt ein Artikel nur Preise.
 
 ### S-266 Alle Artikel in einer Anfrage
-`SearchForItemKeys` für die ganze Merkliste, nur wenn Test 232 (`/tp probe keys`) es bestätigt; die Einzelsuche bleibt für Treffer.
+`SearchForItemKeys` für die ganze Merkliste; die Einzelsuche bleibt für Treffer. Die Sonde (01.01.2027) bestätigt es: 1, 10, 50 und 100 Artikel kommen je in einer Anfrage vollständig, meist in 0,2 bis 0,9 s (einmal 3,35 s); 99 Anfragen hintereinander, keine verloren.
 
 Depends on: S-265
 

@@ -198,3 +198,5 @@
 | ImprovedForever/plans/diary-week.md | S-392 | Zahlen einer Woche | ✅ | 2027-01-01 |
 | ImprovedForever/plans/diary-week.md | S-393 | Ansicht im Fenster | ✅ | 2027-01-01 |
 | ImprovedForever/plans/diary-week.md | S-394 | Tests im Spiel | ✅ | 2027-01-01 |
+| ImprovedForever/plans/hearthpad-fork.md | S-200 | Porträts lernen | ✅ | 2027-01-01 |
+| ImprovedForever/plans/hearthpad-fork.md | S-280 | QuestieDB installieren | ✅ | 2027-01-01 |
