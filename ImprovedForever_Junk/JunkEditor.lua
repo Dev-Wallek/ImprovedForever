@@ -103,7 +103,7 @@ local ITEMS = {
 
     Item({
         key = "enabled", group = "destroy", label = "Destroy panel",
-        tip = "The panel of the junk, safe to throw away: its press below while a bag is open, a wheel's slot,"
+        tip = "The panel of what can be thrown away, every item but a quest's, the junk first: its press below while a bag is open, a wheel's slot,"
             .. " the panel bar, a key or /if destroy open it. With the bags full, the top face button"
             .. " ({Y}) opens it from the loot window too: there each destroy loots the item that didn't"
             .. " fit in the junk's place. At a vendor it sells. Off: none of them opens it.",

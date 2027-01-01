@@ -1,17 +1,17 @@
 -- Destroy (the Junk module's panel): with the bags open, R2 + R3 (or the
--- button(s) bound in the Bindings tab) opens a panel listing what is safe
--- to throw away; so does Triangle in the loot window once the bags are
+-- button(s) bound in the Bindings tab) opens a panel listing what can
+-- be thrown away; so does Triangle in the loot window once the bags are
 -- full, where Cross swaps: the junk goes, the loot that didn't fit comes in
--- its place. What it lists: the junk, by the core's verdict (ImprovedForever's
--- ItemValue.lua: greys, the player's marks, gear the class can't use or has
--- outgrown, cheap white gear; never what sells better at the auction house,
--- a quest's item, an upgrade, a reagent of the character's professions);
--- with no junk, every white item a vendor would take, the least useful
--- first. Each card shows its auction worth when priced (Auction.lua). Laid
--- out as Forever's loot window: a list of item cards, the picked one's
+-- its place. What it lists: every item in the bags but a quest's, the junk
+-- first, then the cheapest. Hold-all (Destroy All / Sell All) takes only the
+-- junk, by the core's verdict (ImprovedForever's ItemValue.lua: greys, the
+-- player's marks, gear the class can't use or has outgrown, cheap white gear;
+-- never what sells better at the auction house, an upgrade, a reagent of the
+-- character's professions); with no junk, the white items a vendor would take.
+-- Each card shows its auction worth when priced (Auction.lua). Laid out as Forever's loot window: a list of item cards, the picked one's
 -- tooltip beside it. Holding Cross until the picked card has filled, then
--- letting go, destroys it; holding Square and letting go destroys them all
--- (at a vendor: sells them all); R1 marks the picked one junk / not junk
+-- letting go, destroys it (longer for what isn't junk); holding Square and
+-- letting go destroys all the junk (at a vendor: sells it); R1 marks the picked one junk / not junk
 -- (Junk.lua, remembered); Circle closes, R3 shows / hides the tooltip. From
 -- the loot window Cross swaps and Triangle destroys only (both held); at a
 -- vendor Triangle sells.
@@ -29,7 +29,7 @@ local DS = {}
 IF.Destroy = DS
 
 local HOLD_ALL = 1.2          -- Square held this long, then let go: destroy all
-local HOLD_ONE = 0.6          -- Cross (or Triangle) held this long, then let go: destroy the picked one
+local HOLD_ONE = 0.6          -- Cross (or Triangle) held this long, then let go: destroy the picked one (not junk: as long as all)
 local DEFAULT_KEY = "PADRTRIGGER+PADRSTICK"   -- one button, or "held+pressed"
 
 ---------------------------------------------------------------------------
@@ -51,24 +51,29 @@ local function Card(e)
     }
 end
 
--- The junk, the least useful first (the cheapest first in each); with no
--- junk at all, every white item a vendor would take (food and trade goods
--- too: never what sells better at the auction house, nor what's kept)
+-- Every item in the bags except a quest's: what Sell All and Destroy All take
+-- first, so the card picked on opening is safe to lose, then the cheapest (by
+-- what the stack sells for). `bulk`: what those two take, the junk; with none,
+-- the white items a vendor would take.
 function DS.Scan()
-    local list = {}
-    for _, e in ipairs(IV.Bags(function(e) return e.verdict == "junk" end)) do list[#list + 1] = Card(e) end
-    if #list == 0 then
-        for _, e in ipairs(IV.Bags(function(e) return e.verdict == "vendor" and e.quality <= 1 end)) do
-            list[#list + 1] = Card(e)
-        end
+    local all = IV.Bags(function(e) return e.tag ~= "Quest" end)
+    local anyJunk = false
+    for _, e in ipairs(all) do
+        if e.verdict == "junk" then anyJunk = true break end
     end
-    for i = #list, 1, -1 do
-        local info = SlotInfo(list[i].bag, list[i].slot)
-        if not info or info.isLocked then table.remove(list, i) end
+    local list = {}
+    for _, e in ipairs(all) do
+        local c = Card(e)
+        c.bulk = e.verdict == "junk" or (not anyJunk and e.verdict == "vendor" and (e.quality or 0) <= 1)
+        c.sellable = e.sellable and (e.verdict == "junk" or e.verdict == "vendor")
+        local info = SlotInfo(c.bag, c.slot)
+        if info and not info.isLocked then list[#list + 1] = c end
     end
     table.sort(list, function(a, b)
-        if a.rank ~= b.rank then return a.rank < b.rank end
-        return a.value < b.value
+        if a.bulk ~= b.bulk then return a.bulk end
+        if a.value ~= b.value then return a.value < b.value end
+        if a.bag ~= b.bag then return a.bag < b.bag end
+        return a.slot < b.slot
     end)
     return list
 end
@@ -347,6 +352,11 @@ local function Pressed()
     return e and p and e.bag == p.bag and e.slot == p.slot and e.itemID == p.itemID and e or nil
 end
 
+-- How long the press is held: longer for what isn't junk, as nothing asks again
+local function HoldTime()
+    return DS.pressEntry.bulk and HOLD_ONE or HOLD_ALL
+end
+
 function DS.CancelPress()
     DS.pressStart, DS.pressBy, DS.pressEntry = nil, nil, nil
     ShowFill(nil)
@@ -377,8 +387,11 @@ function DS.Render()
     if DS.index < DS.top then DS.top = DS.index end
     if DS.index > DS.top + ROWS - 1 then DS.top = DS.index - ROWS + 1 end
     DS.top = math.max(1, math.min(DS.top, math.max(1, n - ROWS + 1)))
-    local total = 0
-    for _, e in ipairs(items) do total = total + e.value end
+    -- (what a destroy-all / sell-all takes, and its worth)
+    local junkN, total = 0, 0
+    for _, e in ipairs(items) do
+        if e.bulk then junkN, total = junkN + 1, total + e.value end
+    end
     -- From the loot window a destroy loots in the junk's place: a swap
     local swap = DS.origin == "loot"
     titleText:SetText("Destroy")
@@ -390,7 +403,8 @@ function DS.Render()
     IF.Focus.Glow(panel, focused)
     legend:SetShown(focused and pad)
     summary:SetText(n == 0 and "Nothing to throw away" or
-        (n .. (n == 1 and " item" or " items") .. " · worth " .. Money(total)))
+        (n .. (n == 1 and " item" or " items") .. " · " .. junkN .. (junkN > 0 and not items[1].junk and " cheap" or " junk")
+            .. ", worth " .. Money(total)))
     more.up:SetShown(DS.top > 1)
     more.down:SetShown(DS.top + ROWS - 1 < n)
     for i, r in ipairs(rows) do
@@ -445,8 +459,10 @@ function DS.Render()
             elseif swap then
                 list[#list + 1] = { "Y", "Hold to Destroy" }
             end
-            list[#list + 1] = { "X", swap and "Hold to Swap All" or DS.AtVendor() and "Hold to Sell All"
-                or "Hold to Destroy All" }
+            if junkN > 0 then
+                list[#list + 1] = { "X", swap and "Hold to Swap All" or DS.AtVendor() and "Hold to Sell All"
+                    or "Hold to Destroy All" }
+            end
         end
         -- (closed by the corner's button or Esc; marked by a right-click)
         MouseLegend(list)
@@ -466,13 +482,14 @@ function DS.Render()
     end
     local all = swap and " Hold to Swap All   " or DS.AtVendor() and " Hold to Sell All   "
         or " Hold to Destroy All   "
+    all = junkN > 0 and (Glyph("X") .. all) or ""
     if picked and IF.Junk then
         all = all .. Glyph("RB") .. (picked.junk and " Not Junk   " or " Mark Junk   ")
     end
     -- (L2 or R2, by the side it's on: the pad to the window it was opened from)
     local label, key = DS.switch:Behind()
     local back = label and (Glyph(key) .. " " .. label .. "   ") or ""
-    hints:SetText((n > 0 and (press .. "   " .. Glyph("X") .. all) or "") .. back .. Glyph("B") .. " Close")
+    hints:SetText((n > 0 and (press .. "   " .. all) or "") .. back .. Glyph("B") .. " Close")
     legend:SetWidth(math.max(PANEL_W, hints:GetStringWidth() + 28))
 end
 
@@ -557,6 +574,8 @@ function DS.Press(name, down)
     if name == "X" then
         -- Hold, then let go: all of them (at a vendor: sold)
         if down then
+            -- (nothing it would take: the junk is first in the list)
+            if not (DS.items[1] and DS.items[1].bulk) then return end
             DS.holdStart = GetTime()
             holdBar:Show()
         elseif DS.holdStart then
@@ -575,10 +594,10 @@ function DS.Press(name, down)
     if name == "A" or (name == "Y" and DS.origin == "loot") then
         if not down then
             if DS.pressBy ~= name then return end
-            local e, held = Pressed(), GetTime() - DS.pressStart
+            local e, held, needed = Pressed(), GetTime() - DS.pressStart, HoldTime()
             DS.CancelPress()
             -- From the loot window Cross swaps, Triangle only destroys
-            if e and held >= HOLD_ONE then
+            if e and held >= needed then
                 DS.Destroy(e, name == "Y")
             end
             return
@@ -678,7 +697,7 @@ panel:SetScript("OnUpdate", function()
     if DS.pressStart then
         -- (gone from under it: let go)
         if Pressed() then
-            local p = (GetTime() - DS.pressStart) / HOLD_ONE
+            local p = (GetTime() - DS.pressStart) / HoldTime()
             ShowFill(p)
         else
             DS.CancelPress()
@@ -700,12 +719,12 @@ function DS.Sell(e)
     IF.Junk.Sell({ e }, { done = function() DS.Refresh() end })
 end
 
--- Every listed one a vendor buys (not from a bag kept out of Sell All Junk)
+-- Every junk one a vendor buys (not from a bag kept out of Sell All Junk)
 function DS.SellAll()
     if IF.InCombat() or not DS.AtVendor() then return end
     local list = {}
     for _, e in ipairs(DS.items) do
-        if e.sellable then list[#list + 1] = e end
+        if e.sellable and e.bulk then list[#list + 1] = e end
     end
     ClearCursor()
     IF.Junk.Sell(list, { bulk = true, done = function() DS.Refresh() end })
@@ -724,7 +743,8 @@ function DS.DestroyAll()
     local done, blocked = 0, false
     for _, e in ipairs(DS.items) do
         local ok
-        ok, blocked = IF.DestroyItem(e.bag, e.slot, e.itemID)
+        -- (listed, not junk: never in a destroy-all)
+        if e.bulk then ok, blocked = IF.DestroyItem(e.bag, e.slot, e.itemID) end
         if ok then
             done = done + 1
         elseif blocked then
