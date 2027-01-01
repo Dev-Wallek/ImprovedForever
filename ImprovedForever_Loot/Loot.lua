@@ -69,22 +69,22 @@ end
 ---------------------------------------------------------------------------
 -- Value: one item's worth on a day, kept once it is settled (or the day is over)
 ---------------------------------------------------------------------------
--- best, vendor, rough; a day before now's is over
-local function Unit(key, id, now)
+-- best, vendor, rough; a day before today is over (the readers' now may lie in the future)
+local function Unit(key, id)
     local u = DayRec(key).u
     local kept = u[id]
     if kept then return kept[1], kept[2], kept[3] == 1 end
     local vendor, best, final = IV.Worth(id)
     if not vendor then return 0, 0, true end
-    if final or key < Key(now or time()) then u[id] = { best, vendor, (not final) and 1 or nil } end
+    if final or key < Today() then u[id] = { best, vendor, (not final) and 1 or nil } end
     return best, vendor, not final
 end
 
 -- Adds the items of a record or run to into.best[kind] and into.vendor[kind] (their worth that day)
-local function Add(into, key, items, now)
+local function Add(into, key, items)
     for _, kind in ipairs(KINDS) do
         for id, n in pairs(items[kind] or {}) do
-            local best, vendor, rough = Unit(key, id, now)
+            local best, vendor, rough = Unit(key, id)
             into.best[kind] = into.best[kind] + best * n
             into.vendor[kind] = into.vendor[kind] + vendor * n
             into.rough = into.rough or rough
@@ -208,6 +208,15 @@ function Lo.Prune(now)
     end
 end
 
+-- The oldest day with a record (this character's unless all), a day key; nil when none
+function Lo.Oldest(all)
+    local oldest
+    for key, day in pairs(Realm()) do
+        if (all or day.c[Me()]) and (not oldest or key < oldest) then oldest = key end
+    end
+    return oldest
+end
+
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, ...) Lo.Handle(event, ...) end)
 IF.OnLogin(function()
@@ -271,7 +280,7 @@ function Lo.Data(period, origin, all, now)
     end
     Each(period, all, now, function(key, zone, sub, rec)
         local sums = Sums()
-        Add(sums, key, rec, now)
+        Add(sums, key, rec)
         local d = byDay[key]
         for _, kind in ipairs(KINDS) do d[kind] = d[kind] + sums.best[kind] end
         d.coin = d.coin + rec.c
@@ -309,7 +318,7 @@ function Lo.Items(period, origin, all, zone, sub, now)
         for _, kind in ipairs(KINDS) do
             if origin == "all" or origin == kind then
                 for id, n in pairs(rec[kind] or {}) do
-                    local best, vendor, rough = Unit(key, id, now)
+                    local best, vendor, rough = Unit(key, id)
                     local e = byId[id]
                     if not e then
                         e = { id = id, n = 0, value = 0, vendor = 0, rough = false }

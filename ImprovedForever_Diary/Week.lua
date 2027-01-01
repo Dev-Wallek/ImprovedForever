@@ -1,14 +1,14 @@
 -- The numbers of a week, Monday to Sunday in local time, and of the week before:
 -- gold, loot, damage per second, quests, deaths and levels, per day and in sum,
 -- read from Finances, Loot, Damage and the diary. A day without data is nil, not 0.
--- A source whose data keeps fewer days than reach back to the week before gives
+-- A source whose data does not reach back to the start of the week before gives
 -- no comparison: its fields there are nil.
 local IF = ImprovedForever
 
 local Wk = {}
 IF.Week = Wk
 
-local KEEP = { finance = 90, loot = 90, damage = 30 }   -- days kept, as Ledger, Loot and Damage keep them
+local DAMAGE_KEEP = 30   -- days single fights are kept (Damage keeps them so)
 
 -- Local midnight of the day `ago` days before t's day (negative: days after it)
 local function Midnight(t, ago)
@@ -19,8 +19,38 @@ end
 -- Days since Monday, 0 to 6
 local function Back(t) return (date("*t", t).wday + 5) % 7 end
 
+-- nil when the item's data is not cached
 local function Quality(id)
-    return select(3, (C_Item and C_Item.GetItemInfo or GetItemInfo)(id)) or 0
+    return select(3, (C_Item and C_Item.GetItemInfo or GetItemInfo)(id))
+end
+
+-- The level the diary had before the day `first`: the last level line before it
+local function LevelBefore(first)
+    local key = date("%Y-%m-%d", first)
+    for _, k in ipairs(IF.Diary.Days()) do
+        if k < key then
+            local level
+            for _, e in ipairs(IF.Diary.Day(k)) do
+                if e.k == "level" then level = tonumber(e.a) or level end
+            end
+            if level then return level end
+        end
+    end
+end
+
+-- Whether the ledger holds a booking before `before` (this character's unless all)
+local function FinanceReaches(before, all)
+    local filter = { char = not all and IF.GameData.Key(nil, IF.GameData.FullName("player")) or nil }
+    return #IF.Ledger.Entries(0, before, filter) > 0
+end
+
+-- Whether single fights or folded sums reach back before `before`
+local function DamageReaches(before)
+    if next((IF.charDB.damage or {}).s or {}) then return true end
+    for _, f in ipairs(IF.Damage.Fights()) do
+        if f.time < before then return true end
+    end
+    return false
 end
 
 -- The numbers of n days from `first` (a midnight): { days, sums }
@@ -62,7 +92,7 @@ local function Collect(first, n, all)
         end
         for _, e in ipairs(list) do
             local best = s.item
-            if not best or e.quality > best.quality or (e.quality == best.quality and e.value > best.value) then
+            if e.quality and (not best or e.quality > best.quality or (e.quality == best.quality and e.value > best.value)) then
                 s.item = e
             end
         end
@@ -96,13 +126,14 @@ local function Collect(first, n, all)
                     day.deaths = (day.deaths or 0) + 1
                 elseif e.k == "level" then
                     day.level = tonumber(e.a)
-                    s.levelFrom = s.levelFrom or day.level
                     s.levelTo = day.level
                 end
             end
             if day.quests then s.quests = (s.quests or 0) + day.quests end
             if day.deaths then s.deaths = (s.deaths or 0) + day.deaths end
         end
+        s.levelFrom = LevelBefore(first)
+        s.levelTo = s.levelTo or s.levelFrom
     end
     return days, s
 end
@@ -131,14 +162,15 @@ function Wk.Numbers(t, all, now)
     local _, prev = Collect(before, n, all)
     local oldest = IF.Diary and IF.Diary.Days()
     oldest = oldest and oldest[#oldest]
+    local lootOldest = IF.Loot and IF.Loot.Oldest(all)
     local function Drop(reaches, fields)
         if not reaches then
             for _, k in ipairs(fields) do prev[k] = nil end
         end
     end
-    Drop(before >= Midnight(now, KEEP.finance), { "earned", "spent", "net" })
-    Drop(before >= Midnight(now, KEEP.loot), { "loot", "item" })
-    Drop(before >= Midnight(now, KEEP.damage), { "damage", "fights", "longest" })
+    Drop(IF.Finances and FinanceReaches(before, all), { "earned", "spent", "net" })
+    Drop(lootOldest and lootOldest <= date("%Y-%m-%d", before), { "loot", "item" })
+    Drop(IF.Damage and before >= Midnight(now, DAMAGE_KEEP) and DamageReaches(before), { "damage", "fights", "longest" })
     Drop(oldest and oldest <= date("%Y-%m-%d", before), { "quests", "deaths", "levelFrom", "levelTo" })
     week.prev = prev
     return week

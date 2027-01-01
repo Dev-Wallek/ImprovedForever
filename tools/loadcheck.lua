@@ -10108,7 +10108,7 @@ CHECKS[#CHECKS + 1] = { name = "week: an empty day is nil, no loot module leaves
         -- (damage keeps 30 days: the week of June 1st, seen from July 20th, has no comparison)
         local far = IF.Week.Numbers(now, false, time({ year = 2026, month = 7, day = 20, hour = 12 }))
         assert(far.prev.damage == nil and far.prev.fights == nil, "damage keeps 30 days")
-        if IF.Finances then assert(far.prev.earned ~= nil, "finances keep 90 days") end
+        if IF.Finances then assert(far.prev.earned == nil and far.prev.net == nil, "no booking before the week before: no comparison") end
         IF.Loot = nil
         local noLoot = IF.Week.Numbers(now, false, now)
         assert(noLoot.loot == nil and noLoot.item == nil and noLoot.days[1].loot == nil, "no loot without the module")
@@ -10117,6 +10117,20 @@ CHECKS[#CHECKS + 1] = { name = "week: an empty day is nil, no loot module leaves
     IF.Loot = wasModule
     IF.charDB.diary, IF.charDB.damage, IF.db.ledger, IF.db.loot = wasDiary, wasDamage, wasLedger, wasLoot
     if IF.Damage then IF.Damage.Fights() end
+    assert(ok, e)
+end }
+
+CHECKS[#CHECKS + 1] = { name = "week: the level a week starts at is the last level before it, the week's end the last level of the week", fn = function()
+    local IF = rawget(_G, "ImprovedForever")
+    if not (IF and IF.Diary) then return end
+    local wasDiary = IF.charDB.diary
+    IF.charDB.diary = { v = 1, d = { ["2026-06-05"] = { "720;level;21" }, ["2026-06-09"] = { "600;level;23" } } }
+    local ok, e = pcall(function()
+        local now = time({ year = 2026, month = 6, day = 10, hour = 12 })
+        local week = IF.Week.Numbers(now, false, now)
+        assert(week.levelFrom == 21 and week.levelTo == 23, "levels " .. tostring(week.levelFrom) .. " " .. tostring(week.levelTo))
+    end)
+    IF.charDB.diary = wasDiary
     assert(ok, e)
 end }
 
@@ -10174,13 +10188,15 @@ CHECKS[#CHECKS + 1] = { name = "loot: the auction price after the cut counts whe
         local three
         for _, it in ipairs(Lo.Items(7, "all", false, "Westfall", "Sentinel Hill")) do if it.id == 3 then three = it end end
         assert(three.value == 10 and three.rough == true, "vendor's pay, rough")
-        local later = time() + 2 * 86400
+        -- (the day moves one real day back: over, so its rough value is kept)
+        local realm = IF.db.loot.r[GetRealmName()]
+        realm[f.Day(1)], realm[f.Day(0)] = realm[f.Day(0)], nil
         local function Three()
-            for _, it in ipairs(Lo.Items(7, "all", false, "Westfall", "Sentinel Hill", later)) do
+            for _, it in ipairs(Lo.Items(7, "all", false, "Westfall", "Sentinel Hill")) do
                 if it.id == 3 then return it end
             end
         end
-        assert(Three().value == 10, "day over: kept")
+        assert(Three().value == 10 and Three().rough == true, "day over: kept")
         price = 80
         assert(Three().value == 10 and Three().rough == true, "a past day stays: " .. Three().value)
     end)
