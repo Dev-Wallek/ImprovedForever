@@ -1,5 +1,19 @@
 # Changelog
 
+## Junk 0.9.0
+
+- Changed: the Destroy panel lists every item in the bags but a quest's: the junk first, then the cheapest. Destroy All, Swap All and Sell All still take only the junk. Anything that isn't junk has to be held twice as long.
+
+## Auction 0.12.0
+
+- New: the Buy tab sorts by "Price, highest first".
+- Fixed: an item's tooltip no longer covers the auction window when there is no room on its right: it goes to the left, if it fits there.
+
+## Immersion 0.18.0
+
+- New: "PvP flag": a PvP badge left of the target's name while it is flagged.
+- New: nameplates: "Health line only in combat" (off by default): a mob's health line only while it fights or is your target. Players keep theirs.
+
 ## Immersion 0.17.0
 
 - New: nameplates: "Hide other players' names" (off by default): no name, guild and level over other players, their health as a very thin line. Your party and raid keep theirs, and so do players who can attack you (PvP).

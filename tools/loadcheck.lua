@@ -5817,6 +5817,70 @@ local CHECKS = {
         def.reset()
         assert(DS.OpenKey() == "PADRTRIGGER+PADRSTICK", "reset: the default press")
     end },
+    -- (the Destroy panel lists all but a quest's, junk first; destroy-all and sell-all take the junk alone, one that
+    -- isn't junk needs the long hold)
+    { name = "destroy panel: everything listed, only junk in bulk", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local DS, IV = IF and IF.Destroy, IF and IF.ItemValue
+        if not DS then return end
+        local function item(slot, verdict, tag, value)
+            return { bag = 0, slot = slot, itemID = slot, count = 1, quality = 1, value = value, tag = tag,
+                verdict = verdict, sellable = value > 0 }
+        end
+        local bags = { item(1, "keep", "Kept", 0), item(2, "keep", "Quest", 5), item(3, "junk", "Junk", 50),
+            item(4, "vendor", "Common", 9), item(5, "junk", "Junk", 20) }
+        local saved = { IV.Bags, C_Container.GetContainerItemInfo, IF.DestroyItem, DS.AtVendor, IF.Junk.Sell,
+            DS.items, DS.index, GetTime, DS.Destroy }
+        local now, gone, one, sold = 100, {}, {}, nil
+        local function order()
+            local out = {}
+            for i, e in ipairs(DS.items) do out[i] = e.slot .. (e.bulk and "b" or "") end
+            return table.concat(out, " ")
+        end
+        local function hold(name, seconds)
+            DS.Press(name, true)
+            now = now + seconds
+            DS.Press(name, false)
+        end
+        local ok, err = pcall(function()
+            IV.Bags = function(filter)
+                local out = {}
+                for _, e in ipairs(bags) do if filter(e) then out[#out + 1] = e end end
+                return out
+            end
+            C_Container.GetContainerItemInfo = function() return { isLocked = false } end
+            IF.DestroyItem = function(_, slot) gone[#gone + 1] = slot return true, false end
+            DS.Destroy = function(e) one[#one + 1] = e.slot end
+            IF.Junk.Sell = function(list) sold = list end
+            _G.GetTime = function() return now end
+            DS.AtVendor = function() return false end
+            DS.focus = "panel"
+            DS.items = DS.Scan()
+            assert(order() == "5b 3b 1 4", "the list: " .. order())
+            hold("X", 2)
+            assert(table.concat(gone, " ") == "5 3", "destroy-all took " .. table.concat(gone, " "))
+            DS.index = 1
+            hold("A", 0.8)
+            DS.index = 3
+            hold("A", 0.8)
+            assert(table.concat(one, " ") == "5", "a short hold destroyed what isn't junk")
+            hold("A", 1.3)
+            assert(table.concat(one, " ") == "5 1", "a long hold destroys it")
+            DS.AtVendor = function() return true end
+            DS.SellAll()
+            assert(#sold == 2 and sold[1].slot == 5 and sold[2].slot == 3, "sell-all took more than the junk")
+            bags = { bags[1], bags[4] }
+            DS.items = DS.Scan()
+            assert(order() == "4b 1", "no junk: " .. order())
+            bags, gone, DS.AtVendor = { bags[1] }, {}, function() return false end
+            DS.items = DS.Scan()
+            hold("X", 2)
+            assert(#gone == 0 and not DS.holdStart, "nothing for destroy-all, yet it ran")
+        end)
+        IV.Bags, C_Container.GetContainerItemInfo, IF.DestroyItem, DS.AtVendor, IF.Junk.Sell = unpack(saved, 1, 5)
+        DS.items, DS.index, _G.GetTime, DS.Destroy = saved[6], saved[7], saved[8], saved[9]
+        if not ok then error(err, 0) end
+    end },
     { name = "damage: a session read twice is one fight; a hidden enemy leaves its fields empty", fn = function()
         local IF = rawget(_G, "ImprovedForever")
         if not (IF and IF.Damage) then return end
@@ -8324,7 +8388,8 @@ local CHECKS = {
         local active = events and Up(events.__scripts.OnEvent, "active", 3)
         if not active then return end
         local settings = IN.Settings()
-        local keys = { "UnitIsPlayer", "UnitInParty", "UnitInRaid", "UnitCanAttack", "C_NamePlate" }
+        local keys = { "UnitIsPlayer", "UnitInParty", "UnitInRaid", "UnitCanAttack", "C_NamePlate", "UnitAffectingCombat" }
+        local combatOnly, fighting = settings.nameplateBarCombatOnly, false
         local saved, names, bars = {}, settings.nameplateHidePlayerNames, settings.nameplateHideBarPlayers
         for _, k in ipairs(keys) do saved[k] = rawget(_G, k) end
         local player, party, hostile
@@ -8363,9 +8428,22 @@ local CHECKS = {
             settings.nameplateHidePlayerNames = false
             p, name, bar = look(true, false, false)
             assert(name and not bar, "the setting off: the name alone, as the line's setting says")
+            -- (the health line only in combat: a mob's alone)
+            settings.nameplateHideBarPlayers, settings.nameplateBarCombatOnly = false, true
+            _G.UnitAffectingCombat = function() return fighting end
+            _G.UnitCanAttack = function() return hostile end
+            _, name, bar = look(false, false, true)
+            assert(name and not bar, "a calm mob: no line")
+            fighting = true
+            _, name, bar = look(false, false, true)
+            assert(name and bar, "a fighting mob: its line")
+            fighting = false
+            _, name, bar = look(true, false, false)
+            assert(name and bar, "a calm player keeps the line")
         end)
         fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
         settings.nameplateHidePlayerNames, settings.nameplateHideBarPlayers = names, bars
+        settings.nameplateBarCombatOnly = combatOnly
         for _, k in ipairs(keys) do _G[k] = saved[k] end
         if not ok then error(e, 0) end
     end },
