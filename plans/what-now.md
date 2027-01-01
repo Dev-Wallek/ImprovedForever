@@ -22,6 +22,7 @@ Decided: Repeatable quests (specialFlags 1), daily, weekly and monthly quests (q
 Decided: A quest is grey when GetQuestDifficultyColor(questLevel) is the colour QuestDifficultyColors.trivial; grey quests are left out, also those in the log. A quest whose level is unknown or not above 0 is never grey.
 Decided: A dungeon quest is one whose zoneOrSort is a dungeon or one of its alternative areas in QuestieDB's ZoneDB.private.dungeons.
 Decided: A group quest is one for which C_QuestLog.GetSuggestedGroupSize gives more than 1 or C_QuestLog.GetQuestTagInfo says isElite or tagID 1 (group); a quest the game says nothing about counts as a normal one.
+Decided: A quest is not offered any more once the next one in its chain, or the one a breadcrumb leads to, is taken or done.
 Decided: Group and dungeon quests come back in a list of their own, apart from the normal ones.
 Decided: Experience is QuestieDB's Support.Get("QuestXP").db[id][2]; a missing value is nil, never 0. Values known only from Classic get no mark.
 Decided: Without QuestieDB the function returns nil and raises no error.
@@ -39,6 +40,7 @@ Decided: A round has at most 10 stations.
 Decided: The round starts at the player's position and always looks at the distance from the last station.
 Decided: Among the stations that may come next, those up to 25 percent farther away than the nearest one count as a similar way; the one with the most experience of them comes first, at equal experience the nearer one.
 Decided: A station's experience is the sum of the known experience of its quests, each quest counted once per station.
+Decided: An open item objective takes the places of the NPCs and objects that drop the item, a place to reach its own place.
 Decided: An available quest is a pick-up only: its objectives and its turn-in are not in the round until it is accepted.
 Decided: A turn-in never stands before its quest's objectives: a quest in the log with open objectives adds its objectives and, after all of them, its turn-in when the finisher is in the zone.
 Decided: An objective or finisher with several places takes the one nearest to the point the round has reached, and appears once.
@@ -47,7 +49,7 @@ Decided: A test builds a round from 150 quests with 20 places each and fails abo
 - [x] Check: zwei Quests am selben Ort sind eine Station
 - [x] Check: bei ähnlichem Weg kommt die Station mit mehr Erfahrung zuerst
 - [x] Check: eine Abgabe steht nie vor dem Ziel ihrer Quest
-- [ ] Rechenzeit in der vollsten Zone steht hier
+- [x] Rechenzeit in der vollsten Zone steht hier: Undercity mit 66 Quests auf Stufe 60, rund 55 ms je Aufruf von `GD.ZoneRound` oder `GD.ZoneQuests`, gemessen mit den echten QuestieDB-Daten in LuaJIT am PC, nicht im Spiel
 
 Depends on: S-381
 

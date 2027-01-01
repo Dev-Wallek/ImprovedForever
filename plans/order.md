@@ -40,9 +40,15 @@ Spieldaten aktuell halten (`data-sync.md`)
 - S-402
 - S-383 to S-385
 
-„Learn“ (`learn.md`)
+„Learn“, erst Berufe, dann Klasse (`learn.md`)
 
-- S-386 to S-391
+- S-403
+- S-389
+- S-391
+- S-386 to S-387
+- S-404
+- S-390
+- S-405
 
 Wochenansicht im Tagebuch (`diary-week.md`)
 
