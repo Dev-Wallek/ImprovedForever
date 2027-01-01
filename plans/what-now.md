@@ -60,8 +60,16 @@ Das Zeichnen der Zonenkarte (`WikiMap.lua`) und das Setzen des Wegpunkts (`LB.Wa
 
 Depends on: none
 
+### S-406 Daten für das Fenster
+`GD.ZoneRound` liefert alles, was das Fenster zeichnet, in einem Durchlauf: die Runde, die Gruppen- und Dungeonquests, den Ortsnamen je Station, Zustand und Erfahrung je Quest.
+- [ ] Check: die Runde und die Gruppen- und Dungeonquests kommen aus einem einzigen Durchlauf über die Quests
+- [ ] Check: eine Station trägt den Gebietsnamen, an einem nicht erkundeten Ort den Namen ihrer ersten Quest
+- [ ] Check: jede Quest einer Station hat Zustand und Erfahrung, eine unbekannte Erfahrung bleibt leer
+
+Depends on: S-382
+
 ### S-383 Fenster
-Eigenes Modul, geöffnet über Rad, Taste und `/if`. Karte und Wegpunkt aus S-402, Pad-Steuerung wie im Auktionshaus. Die Taste ist anfangs nicht belegt.
+Eigenes Modul, geöffnet über Rad, Taste und `/if`. Karte und Wegpunkt aus S-402, Daten aus S-406, Pad-Steuerung wie im Diary. Die Taste ist anfangs nicht belegt.
 
 ```
 ┌ What now? – Westfall ─────────────────────────┐
@@ -73,11 +81,17 @@ Eigenes Modul, geöffnet über Rad, Taste und `/if`. Karte und Wegpunkt aus S-40
 │ Group & dungeon (2)               │           │
 └───────────────────────────────────────────────┘
 ```
+- [ ] Check: D-Pad geht Zeile für Zeile und klappt die erreichte Station auf, LB/RB springt zur nächsten Station
+- [ ] Check: eine Station mit 41 Quests scrollt innerhalb des Rahmens, die Fensterhöhe bleibt gleich
+- [ ] Check: A setzt den Pfeil und schließt, X öffnet die Wiki-Seite der Quest und fehlt ohne Wiki-Modul
+- [ ] Check: ohne QuestieDB, ohne Quests und ohne Position steht ein Hinweis statt der Liste
 
-Depends on: S-382, S-402
+Depends on: S-406, S-402
 
 ### S-384 Nächste passende Zone
-Eine Zeile unten im Fenster, wenn die Zone wenig bietet.
+Eine anwählbare letzte Zeile der Liste („Next: Ashenvale   12 quests“), wenn die Zone wenig bietet. A setzt den Pfeil dorthin.
+- [ ] Check: bei weniger als 3 Quests in der Zone steht die Zeile da, ab 3 fehlt sie
+- [ ] Check: genannt wird die nächstgelegene Zone desselben Kontinents mit mindestens 5 annehmbaren Quests, ohne eine solche fehlt die Zeile
 
 Depends on: S-383
 

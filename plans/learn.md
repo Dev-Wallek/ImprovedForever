@@ -53,7 +53,8 @@ Beim Öffnen des Lehrerfensters eines Berufs werden die Kosten der Rezepte geles
 Depends on: none
 
 ### S-389 Fenster mit den Berufen
-Nach dem Entwurf oben, eigenes Modul, ein Reiter je Beruf, Steuerung wie im Auktionshaus: LB/RB wechselt den Reiter, LT/RT springt zur nächsten Gruppe, A öffnet die Wiki, B schließt. Alles geht auch mit Maus und Esc.
+Nach dem Entwurf oben, eigenes Modul, ein Reiter je Beruf, Steuerung wie im Diary: LB/RB wechselt den Reiter, LT/RT wechselt wie im Diary zum Spielfenster, A öffnet die Wiki, B schließt. Alles geht auch mit Maus und Esc.
+Question: LT/RT gibt das Pad ans Spielfenster, LB/RB wechselt den Reiter. Springt eine andere Taste zur nächsten Gruppe, oder reicht das D-Pad? Der Entwurf zeigt noch LT/RT.
 - [ ] Check: jeder Beruf des Charakters hat einen Reiter mit Skill-Balken und den drei Gruppen aus S-388
 - [ ] Check: ein Preis steht nur da, wenn S-403 ihn kennt
 - [ ] Check: vor dem ersten Öffnen des Berufsfensters steht der Hinweis statt der Liste

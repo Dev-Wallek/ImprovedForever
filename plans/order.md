@@ -38,6 +38,7 @@ Spieldaten aktuell halten (`data-sync.md`)
 
 - S-381 to S-382
 - S-402
+- S-406
 - S-383 to S-385
 
 „Learn“, erst Berufe, dann Klasse (`learn.md`)
