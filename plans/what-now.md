@@ -25,9 +25,9 @@ Decided: A group quest is one for which C_QuestLog.GetSuggestedGroupSize gives m
 Decided: Group and dungeon quests come back in a list of their own, apart from the normal ones.
 Decided: Experience is QuestieDB's Support.Get("QuestXP").db[id][2]; a missing value is nil, never 0. Values known only from Classic get no mark.
 Decided: Without QuestieDB the function returns nil and raises no error.
-- [ ] Check: graue und erledigte Quests und solche mit offener Vorquest fehlen
-- [ ] Check: Gruppen- und Dungeonquests kommen getrennt zurück
-- [ ] Check: ein fehlender Erfahrungswert ist keine Null
+- [x] Check: graue und erledigte Quests und solche mit offener Vorquest fehlen
+- [x] Check: Gruppen- und Dungeonquests kommen getrennt zurück
+- [x] Check: ein fehlender Erfahrungswert ist keine Null
 
 Depends on: ImprovedForever/plans/data-sync.md S-376, ImprovedForever/plans/hearthpad-fork.md S-280
 

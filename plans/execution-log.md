@@ -202,3 +202,4 @@
 | ImprovedForever/plans/hearthpad-fork.md | S-280 | QuestieDB installieren | ✅ | 2027-01-01 |
 | ImprovedForever/plans/hearthpad-fork.md | S-199 | `WorldData.lua` und `vendor/QuestieDB` entfernen | ✅ | 2027-01-01 |
 | ImprovedForever/plans/auction-rebuild.md | S-266 | Alle Artikel in einer Anfrage | ✅ | 2027-01-01 |
+| ImprovedForever/plans/what-now.md | S-381 | Auswahl der Quests | ✅ | 2027-01-01 |

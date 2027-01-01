@@ -274,8 +274,9 @@ end
 -- Quests that are never listed as available (one in the log stays): repeatable,
 -- daily, weekly and monthly, and those of the holiday and event sorts
 local REPEAT_FLAGS = { 4096, 32768, 65536 }
-local HOLIDAY_SORTS = { [-22] = true, [-364] = true, [-366] = true, [-369] = true, [-370] = true,
-    [-374] = true, [-375] = true, [-376] = true }
+local HOLIDAY_SORTS = { [-21] = true, [-22] = true, [-41] = true, [-364] = true, [-365] = true, [-366] = true,
+    [-368] = true, [-369] = true, [-370] = true, [-374] = true, [-375] = true, [-376] = true, [-378] = true,
+    [-402] = true, [-404] = true }
 
 local function Repeats(questID)
     if HasBit(QuestField(questID, "specialFlags") or 0, 1) then return true end
@@ -368,11 +369,38 @@ local function Ids(list)
     return ids
 end
 
--- Where a quest is in the zone, by its state: its starters (available), the
--- NPCs and objects of its objectives (in the log), its finishers (ready)
-local function QuestSpots(Q, q, state, area)
-    local by = (state == "log" and q.objectives) or (state == "ready" and q.finishedBy) or q.startedBy
+-- The game's objective types of a quest's NPCs and objects
+local GAME_TYPE = { Npc = "monster", Object = "object" }
+
+-- Whether the n-th objective of a kind (QuestieDB's order) is finished in the log
+local function Finished(questID, kind, n)
+    local ok, list = pcall(C_QuestLog.GetQuestObjectives, questID)
+    local count = 0
+    for _, objective in ipairs(ok and list or {}) do
+        if objective.type == GAME_TYPE[kind] then
+            count = count + 1
+            if count == n then return objective.finished == true end
+        end
+    end
+    return false
+end
+
+-- Where a quest is in the zone, by its state: its starters (available), its open
+-- objectives' NPCs and objects and the NPCs it gives kill credit for (in the log),
+-- its finishers (ready)
+local function QuestSpots(Q, questID, q, state, area)
     local spots = {}
+    if state == "log" then
+        local objectives = type(q.objectives) == "table" and q.objectives or {}
+        for i, kind in ipairs({ "Npc", "Object" }) do
+            for n, id in ipairs(Ids(objectives[i])) do
+                if not Finished(questID, kind, n) then SpawnSpots(Q, kind, id, area, spots) end
+            end
+        end
+        for _, id in ipairs(Ids(objectives[5])) do SpawnSpots(Q, "Npc", id, area, spots) end
+        return spots
+    end
+    local by = state == "ready" and q.finishedBy or q.startedBy
     for i, kind in ipairs({ "Npc", "Object" }) do
         for _, id in ipairs(Ids(type(by) == "table" and by[i])) do SpawnSpots(Q, kind, id, area, spots) end
     end
@@ -392,7 +420,7 @@ function GD.ZoneQuests(area)
         if not q.name or Grey(q.questLevel) then return end
         local state = "available"
         if InLog(id) then state = Ready(id) and "ready" or "log" end
-        local spots = QuestSpots(Q, q, state, area)
+        local spots = QuestSpots(Q, id, q, state, area)
         if #spots == 0 or (state == "available" and not Available(id)) then return end
         local list = out.normal
         if DungeonAreas()[q.zoneOrSort] then list = out.dungeon

@@ -7316,6 +7316,9 @@ local CHECKS = {
                 [608] = { name = "In log", questLevel = 10, objectives = { { { 500, "Talk" } } } },
                 [609] = { name = "Ready", questLevel = 10, finishedBy = { { 502 } } },
                 [610] = { name = "Elsewhere", questLevel = 10, startedBy = { { 501 } } },
+                [611] = { name = "Hallow", questLevel = 10, startedBy = { { 500 } }, zoneOrSort = -21 },
+                [612] = { name = "Credit", questLevel = 10, objectives = { [5] = { { 500, "Credit" } } } },
+                [613] = { name = "Boars", questLevel = 10, objectives = { { { 500, "Boar" }, { 502, "Wolf" } } } },
             }),
             Support = { Get = function(name)
                 if name == "QuestXP" then
@@ -7332,10 +7335,10 @@ local CHECKS = {
         local log = C_QuestLog
         local saved = {}
         for _, k in ipairs({ "GetLogIndexForQuestID", "IsQuestFlaggedCompleted", "IsComplete",
-            "GetSuggestedGroupSize", "GetQuestTagInfo" }) do saved[k] = log[k] end
+            "GetSuggestedGroupSize", "GetQuestTagInfo", "GetQuestObjectives" }) do saved[k] = log[k] end
         local getter, global = rawget(_G, "GetLibQuestieDB"), rawget(_G, "LibQuestieDB")
         local savedColor, savedColors = rawget(_G, "GetQuestDifficultyColor"), rawget(_G, "QuestDifficultyColors")
-        local completed, inLog, ready = { [602] = true }, { [608] = true, [609] = true }, { [609] = true }
+        local completed, inLog, ready = { [602] = true }, { [608] = true, [609] = true, [612] = true, [613] = true }, { [609] = true }
         local trivial, standard = {}, {}
         local ok, e = pcall(function()
             log.GetLogIndexForQuestID = function(id) return inLog[id] and 1 or nil end
@@ -7343,6 +7346,11 @@ local CHECKS = {
             log.IsComplete = function(id) return ready[id] or false end
             log.GetSuggestedGroupSize = function(id) return id == 605 and 5 or 1 end
             log.GetQuestTagInfo = function() return nil end
+            -- (the boars done, the wolves open)
+            log.GetQuestObjectives = function(id)
+                if id == 613 then return { { type = "monster", finished = true }, { type = "monster", finished = false } } end
+                return {}
+            end
             rawset(_G, "QuestDifficultyColors", { trivial = trivial, standard = standard })
             rawset(_G, "GetQuestDifficultyColor", function(level) return level < 5 and trivial or standard end)
             rawset(_G, "GetLibQuestieDB", function() return lib end)
@@ -7356,6 +7364,9 @@ local CHECKS = {
             assert(byId[603] == nil, "a quest with a pre-quest not done listed")
             assert(byId[606] == nil, "a repeatable quest listed as available")
             assert(byId[610] == nil, "a quest with no place in the zone listed")
+            assert(byId[611] == nil, "a holiday quest listed as available")
+            assert(byId[612] and byId[612].state == "log", "a kill credit gives no place")
+            assert(#byId[613].spots == 1 and byId[613].spots[1].x == 60, "a finished objective gives a place")
             assert(#zone.dungeon == 1 and zone.dungeon[1].id == 604, "the dungeon quest apart")
             assert(#zone.group == 1 and zone.group[1].id == 605, "the group quest apart")
             for _, q in ipairs(zone.normal) do
