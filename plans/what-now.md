@@ -113,7 +113,7 @@ Decided: Names too long for their column are cut by the game's own ellipsis, nev
 - [ ] Check: D-Pad geht Zeile für Zeile und klappt die erreichte Station auf, LB/RB springt zur nächsten Station
 - [ ] Check: eine Station mit 41 Quests scrollt innerhalb des Rahmens, die Fensterhöhe bleibt gleich
 - [ ] Check: A setzt den Pfeil und schließt, X öffnet die Wiki-Seite der Quest und fehlt ohne Wiki-Modul
-- [ ] Check: ohne QuestieDB, ohne Quests und ohne Position steht ein Hinweis statt der Liste
+- [x] Check: ohne QuestieDB, ohne Quests und ohne Position steht ein Hinweis statt der Liste
 
 Depends on: S-406, S-402
 

@@ -7288,6 +7288,34 @@ local CHECKS = {
             W.Open()
             check(not W.list:IsShown() and V.message:find("no quests"), "no quests say nothing")
             W.win:Hide()
+            -- (two stations at one spot, as a hub's turn-in comes back: each its own row, the pad reaches the later one)
+            local hub = Station(1, 1)
+            local back = Station(3, 1)
+            back.spot = hub.spot
+            round = { hub, Station(2, 1), back }
+            round.group, round.dungeon, round.count = {}, {}, 3
+            W.Open()
+            for _ = 1, 4 do V.Press("DOWN", true) end
+            check(V.open == V.stationRows[3].key and V.open ~= V.stationRows[1].key, "the later station at the same spot is not reached")
+            check(V.pick == V.open, "the later station is not picked")
+            W.win:Hide()
+            -- (the round's centres move on a reload: the picked station and quest stay picked)
+            round = { Station(1, 1), Station(2, 1) }
+            round.group, round.dungeon, round.count = {}, {}, 2
+            W.Open()
+            for _ = 1, 2 do V.Press("DOWN", true) end
+            local st2 = V.open
+            check(st2 == V.stationRows[2].key, "station 2 is not open")
+            V.Press("DOWN", true)
+            check(V.pick == st2 .. "#201", "the quest of station 2 is not picked")
+            local moved = Station(2, 1)
+            moved.spot = { area = 12, x = 55, y = 60 }
+            round = { Station(1, 1), moved }
+            round.group, round.dungeon, round.count = {}, {}, 2
+            V:Load()
+            check(V.open == V.stationRows[2].key and V.open ~= st2, "the round's moved centre dropped the open station")
+            check(V.pick == V.open .. "#201", "the picked quest was not kept after a reload")
+            W.win:Hide()
             -- (the frame: 41 quests in one station and ten stations, every row inside the list, the window's size kept)
             round = { Station(1, 41) }
             for i = 2, 10 do round[i] = Station(i, 1) end

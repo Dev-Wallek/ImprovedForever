@@ -91,12 +91,23 @@ local function GroupRow(q, area)
     return QuestRow("g", "g", q, STATE_KIND[q.state] or "objective", spot)
 end
 
-local function Known(key)
-    if key == "g" then return view.groupRow ~= nil end
-    for _, st in ipairs(view.stationRows) do
-        if st.key == key then return true end
+-- The quest a row stands for: a quest row's own, a station's first
+function view:QuestOf(key)
+    local i = self:Index(key)
+    local r = i and self:Rows()[i]
+    if not r then return nil end
+    if r.quest then return r.quest.id end
+    local q = r.qrows and r.qrows[1]
+    return q and q.quest.id
+end
+
+-- The first station of the round that holds a quest
+function view:StationHolding(id)
+    for _, st in ipairs(self.stationRows) do
+        for _, r in ipairs(st.qrows) do
+            if r.quest.id == id then return st end
+        end
     end
-    return false
 end
 
 -- The list's rows: each station, the open one's quests under it; then the
@@ -170,6 +181,9 @@ end
 
 function view:Load()
     lastRead = GetTime()
+    local openQ = self:QuestOf(self.open)
+    local pickQ = self.pick ~= self.open and self:QuestOf(self.pick)
+    local wasGroup = self.open == "g"
     local round, message, area = Read()
     self.round, self.message = round, message
     self.stationRows, self.groupRow, self.gqrows = {}, nil, {}
@@ -177,8 +191,11 @@ function view:Load()
     if round then
         local best = 0
         for _, st in ipairs(round) do best = math.max(best, st.xp or 0) end
+        local spots = {}
         for i, st in ipairs(round) do
-            st.key = "s" .. SpotKey(st.spot)
+            local base = "s" .. SpotKey(st.spot)
+            spots[base] = (spots[base] or 0) + 1
+            st.key = spots[base] > 1 and base .. "~" .. spots[base] or base
             st.open = st.key
             st.qrows = StationRows(st)
             st.label = i .. "  " .. (st.name or "")
@@ -193,9 +210,11 @@ function view:Load()
             self.groupRow = { key = "g", open = "g", label = ("Group & dungeon (%d)"):format(extra), cells = {} }
         end
         Marks()
-        if not Known(self.open) then self.open, self.pick = nil, nil end
-        if not self.open then self.open = (self.stationRows[1] or self.groupRow).key end
-        if not (self.pick and self:Index(self.pick)) then self.pick = self.open end
+        -- (the picked station stays picked while its quests are in the round)
+        local held = not wasGroup and openQ and self:StationHolding(openQ)
+        self.open = (wasGroup and self.groupRow and "g") or (held and held.key) or (self.stationRows[1] or self.groupRow).key
+        local row = pickQ and self.open .. "#" .. pickQ
+        self.pick = row and self:Index(row) and row or self.open
     end
 end
 
