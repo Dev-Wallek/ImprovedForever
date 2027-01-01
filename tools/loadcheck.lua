@@ -2484,6 +2484,7 @@ local CHECKS = {
             assert(units == 4 and hours == 1, "sold " .. tostring(units) .. " in " .. tostring(hours) .. " h")
             assert(A.Sold(-6) == 1, "gear gone dearer: " .. tostring(A.Sold(-6)))
             assert(A.SaleText(-3) == nil, "a speed from 1 h watched")
+            assert(A.SaleText(-3, nil, {}):find("collecting, 1.0 of 2 h", 1, true), "no word on a forecast still to come")
             Scan(T + 3600 + 9 * 3600, { { 1, 150, 150, "Fay", -3, 3 } })
             assert(A.Sold(-3) == 4, "scans 9 h apart compared")
             -- (4 sold in 2 h watched: 48 a day; then 24 h watched: 4 a day)

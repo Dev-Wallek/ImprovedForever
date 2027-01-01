@@ -1387,7 +1387,7 @@ function A.Sold(itemID, days, house, version)
 end
 
 -- How fast it sells here: units a day and the hours the scans watched,
--- "≈ 40 sold a day · watched 6 h"; nil: watched under WATCH_MIN hours.
+-- "≈ 40 sold a day · watched 6 h"; nil: watched under WATCH_MIN hours (with at: says so).
 -- With at = { listings, price, qty, version (gear's: its sales and listings alone) }: the time until one more listed at the
 -- lowest price goes (no qty) or until `qty` of the player's own go at `price`;
 -- the units listed at that price or under it (own ones too) sell first
@@ -1400,7 +1400,11 @@ end
 function A.SaleText(itemID, house, at)
     local version = at and at.version
     local units, hours = A.Sold(itemID, nil, house, version)
-    if not units or hours < WATCH_MIN then return nil end
+    if not units or hours < WATCH_MIN then
+        -- (a forecast asked for: why there is none yet; no scans, none to come)
+        if not (at and A.Settings().scan) then return nil end
+        return ("|cff9d917aSale forecast: still collecting, %.1f of %d h watched|r"):format(hours or 0, WATCH_MIN)
+    end
     local perHour = units / hours
     local perDay = perHour * 24
     local text
