@@ -2069,6 +2069,56 @@ local CHECKS = {
         assert(ok, "card lines errored: " .. tostring(text))
         assert(text:find("At the auction house:|r [^\n]* min$"), "card auction line without its age: " .. text)
     end },
+    -- (a trainer's service by its name and a recipe item: the recipe's cost and what it brings, no craftable count)
+    { name = "profession card learning", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local PR = IF and IF.Professions
+        if not (PR and PR.Bundled) then return end
+        local GD, card = IF.GameData, _G.ImprovedForeverProfessionCard
+        local names = { "ClassTrainerFrame", "C_Trainer", "GetTrainerServiceInfo", "GetTrainerSelectionIndex", "C_Spell",
+            "GetMoneyString", "Enum", "ProfessionsFrame", "GameTooltip", "ClassTrainer_SetSelection" }
+        local was = {}
+        for _, n in ipairs(names) do was[n] = rawget(_G, n) end
+        local skills, secret, service = GD.PlayerSkills, IF.Secret, "Spell 2158"
+        local ok, err = pcall(function()
+            local trainer = CreateFrame("Frame")
+            trainer.__shown = true
+            trainer.IsShown = function() return true end
+            _G.ClassTrainerFrame, _G.ProfessionsFrame = trainer, false
+            _G.C_Trainer = { GetTrainerType = function() return 2 end }
+            _G.Enum = setmetatable({ TrainerType = { Tradeskills = 2 } }, { __index = was.Enum })
+            _G.GetTrainerSelectionIndex = function() return 3 end
+            _G.GetTrainerServiceInfo = function(i) return i == 3 and service or nil end
+            _G.C_Spell = { GetSpellName = function(id) return "Spell " .. id end }
+            _G.GetMoneyString = function(c) return c .. "c" end
+            IF.Secret = function() return false end
+            GD.PlayerSkills = function() return { [165] = 60 } end
+            local shown
+            card.Show, card.Hide = function() shown = true end, function() shown = false end
+            PR.RefreshCard()
+            assert(shown, "no card for a trainer's recipe")
+            service = "Journeyman"
+            PR.RefreshCard()
+            assert(shown == false, "a card for a service that is no recipe")
+            local recipe = PR.Bundled(2158)
+            assert(recipe.output == 2307 and #recipe.reagents == 2 and recipe.reagents[1].per == 7, "the bundled recipe")
+            local text = PR.CardLines(recipe, 60)
+            assert(text:find("Reagents per craft:", 1, true) and text:find("At the auction house:", 1, true)
+                and not text:find("You can make", 1, true), "a trainer's lines: " .. text)
+            assert(not PR.CardLines(recipe, nil):find("Chance", 1, true), "a chance without the profession")
+            local lines = {}
+            _G.GameTooltip = { AddLine = function(_, t) lines[#lines + 1] = t end }
+            PR.RecipeTip(_G.GameTooltip, { id = 2406 })
+            assert(lines[1] == "Makes: Spell 2158" and #lines >= 3, "a recipe item's tooltip: " .. table.concat(lines, " / "))
+            lines = {}
+            PR.RecipeTip(_G.GameTooltip, { id = 2318 })
+            assert(#lines == 0, "lines on an item that teaches nothing")
+        end)
+        card.Show, card.Hide = nil, nil
+        GD.PlayerSkills, IF.Secret = skills, secret
+        for _, n in ipairs(names) do rawset(_G, n, was[n]) end
+        if not ok then error(err, 0) end
+    end },
     -- (an item's trend: its last day against the median of the days before)
     { name = "auction trend", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction

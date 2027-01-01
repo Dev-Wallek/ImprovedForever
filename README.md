@@ -28,7 +28,7 @@ the core, **Improved Forever**:
 | `ImprovedForever_Map` | The peek map; on the flight map, where finished quests are handed in. |
 | `ImprovedForever_Panel` | A slim leather bar across the top with a golden line, an icon per display: left your experience (as a share or in points), the experience of your finished quests (and whether it levels you up), the time to the next level at this session's pace and your lowest weapon skill under its most; right your money (this session's gain if you like) and the durability of your gear; each display shown, hidden and ordered within its side in its tab. Rested reminders in the chat (full rest, logging out outside an inn or a city), with tips if you like. |
 | `ImprovedForever_Bags` | Bags & Bank: your bags, bank and equipment, and every other character's of yours, anywhere, in a window like the game's bags (`/if bags`); only to look at. |
-| `ImprovedForever_Professions` | Beside the profession window, the recipe it shows: its colours on a bar with your skill, the chance of a point, about how many crafts until it turns grey, what its reagents cost (vendor or auction) and what the result brings. |
+| `ImprovedForever_Professions` | Beside the profession window, the recipe it shows: its colours on a bar with your skill, the chance of a point, about how many crafts until it turns grey, what its reagents cost (vendor or auction) and what the result brings. The same beside a profession trainer's window, and in short in a recipe item's tooltip. |
 | `ImprovedForever_Threat` | A threat meter for your target (you, your pet, your party, off by default), with a warning before you lose or pull the aggro; with Immersion's party cards low, right of them (over the cooldowns when too few would fit after it), else under your target. |
 | `ImprovedForever_Chat` | The chat with the controller: pick a line, then an item or other link in it. |
 | `ImprovedForever_Auction` | The controller auction window, prices over time, tasks, what is listed under a vendor's pay, a watchlist that buys up to your price. Other addons read its prices (see Development). |
@@ -60,7 +60,7 @@ the core, **Improved Forever**:
   panel throws junk away from the controller; from the loot window when the bags are full, it destroys junk
   and loots in its place. The auction window's Sell tab sorts the bags by the same verdict.
 - **Wiki**: hold R3 on an item (bags, loot window, auction house) for everything about it: what drops
-  it, who sells it, the recipes that make or use it, its quests and auction prices. Drops, vendors and
+  it, who sells it, the recipes that make or use it, its quests and auction prices. In the profession window: L2 held + A. Drops, vendors and
   quests come from [QuestieDB](https://github.com/Questie/QuestieDB)'s data: the addon when installed, else
   a copy that ships with the core.
 - **Fishing**: with a pole in hand or in your bags, R2 twice (or a double right-click) starts fishing mode,
