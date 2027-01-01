@@ -51,7 +51,7 @@ local lookedAt = {}            -- [itemID] = when its last search was sent
 local BULK_MAX, BULK_WAIT, SEARCH_AGAIN = 100, 5, 10
 local bulkAt, bulkIDs          -- the goods' request sent (its answer waited for), and the goods in it
 local bulkNext = 1             -- the first good of the next request
-local bulkSeen = {}            -- [itemID] = { price, qty } of the last answer (nil: not listed there)
+local bulkSeen = {}            -- [itemID] = { price (nil: not listed there), qty, at } of the last answer
 local bulkHot = {}             -- [itemID] = true: its price at its max or less changed, searched at once
 local editing                  -- the entry whose max is being typed (with the mouse)
 local waiting                  -- the entry a held press waits to buy
@@ -116,8 +116,26 @@ local function Listed(e)
     return list
 end
 
--- What a press on it buys (A.Cheap): units, cost, how many are that cheap
+-- The bulk answer of a good, when it is newer than its single search's (nil: the single one stands)
+local function Bulk(e)
+    local b, all = bulkSeen[e.id], A.Listed(e.id)
+    if b and (not all or b.at > all.at) then return b end
+end
+
+-- What the house is seen to list of it, in Listed's form, and when: the bulk answer's lowest
+-- price and count, or the single search's listings (nil: not seen yet)
+local function Seen(e)
+    local b = Bulk(e)
+    if b then return b.price and { { b.price, b.qty } } or {}, b.at end
+    local list, all = Listed(e), A.Listed(e.id)
+    if list and all then return list, all.at end
+end
+
+-- What a press on it buys (A.Cheap): units, cost, how many are that cheap. A good the bulk
+-- answer has above its max (or not listed) buys nothing, whatever the single search saw.
 local function Cheap(e)
+    local b = Bulk(e)
+    if b and not (b.price and e.max and b.price <= e.max) then return 0, 0, 0 end
     local list, info = e.max and Listed(e), Info(e)
     if not (list and info) then return 0, 0, 0 end
     return A.Cheap(list, e.max, not info.isCommodity and 1 or nil, GetMoney())
@@ -190,7 +208,7 @@ end
 -- latest lowest price); under a step: none again
 local function StepMax(e, dir, fast)
     if not e.max then
-        local list = Listed(e)
+        local list = Seen(e)
         e.max = list and list[1] and list[1][1] or (A.Price(e.id)) or 100
         e.max = math.max(1, math.floor(e.max))
         return
@@ -402,7 +420,7 @@ end
 local function RenderRow(r, e, i)
     local info = Info(e)
     local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[info and info.quality or 1]
-    local list = Listed(e)
+    local list = Seen(e)
     local lowest = list and list[1] and list[1][1]
     local units, cost, up = Cheap(e)
     local D = DT.Get()
@@ -459,11 +477,12 @@ end
 local function RenderStatus()
     local on, oldest, newest = 0, nil, 0
     for _, e in ipairs(List()) do
-        local all = e.on and A.Listed(e.id)
+        local at
+        if e.on then at = select(2, Seen(e)) end
         if e.on then on = on + 1 end
-        if all then
-            oldest = math.min(oldest or all.at, all.at)
-            newest = math.max(newest, all.at)
+        if at then
+            oldest = math.min(oldest or at, at)
+            newest = math.max(newest, at)
         end
     end
     local text = on .. " of " .. #List() .. " searched"
@@ -486,13 +505,13 @@ local function Trails(now)
     if now - trailedAt < TRAIL_EVERY then return end
     trailedAt = now
     for _, e in ipairs(List()) do
-        local all = e.on and A.Listed(e.id)
+        local list, at
+        if e.on then list, at = Seen(e) end
         local points = trails[e.id] or {}
         trails[e.id] = points
-        if all and all.at ~= points.at then
-            local lowest = Listed(e)[1]
-            points.at = all.at
-            points[#points + 1] = { all.at, lowest and lowest[1] }
+        if at and at ~= points.at then
+            points.at = at
+            points[#points + 1] = { at, list[1] and list[1][1] }
         end
         IF.AuctionChart.TrimTrail(points, now)
     end
@@ -654,7 +673,9 @@ local function BulkTick(now)
     bulkNext = bulkNext + #ids
     bulkIDs, bulkAt = ids, now
     -- (a Buy list still incomplete: loaded again when its tab is shown)
-    if BY.sweeping or BY.sweepMore or BY.searching then BY.stale = true end
+    if BY.sweeping or BY.sweepMore or BY.searching or AH.HasFullBrowseResults and not AH.HasFullBrowseResults() then
+        BY.stale = true
+    end
 end
 
 -- The house's browse answer to the goods' request: each one's lowest price and how many are
@@ -666,14 +687,16 @@ function WL.Answer()
     for _, r in ipairs(AH.GetBrowseResults() or {}) do
         if r.itemKey and r.minPrice then got[r.itemKey.itemID] = r end
     end
+    local now = GetTime()
     for _, id in ipairs(bulkIDs) do
         local r, old = got[id], bulkSeen[id]
-        local new = r and { price = r.minPrice, qty = r.totalQuantity }
+        local new = { price = r and r.minPrice, qty = r and r.totalQuantity, at = now }
+        -- (a price or count changed: searched at once, and kept so until it is)
+        if new.price and (not old or old.price ~= new.price or old.qty ~= new.qty) then bulkHot[id] = true end
         bulkSeen[id] = new
-        bulkHot[id] = new and (not old or old.price ~= new.price or old.qty ~= new.qty) or nil
         local i = Find(id)
         local e = i and List()[i]
-        if e and not (new and e.max and new.price <= e.max) then struck[id] = false end
+        if e and not (new.price and e.max and new.price <= e.max) then struck[id] = false end
     end
     return true
 end
@@ -683,7 +706,7 @@ end
 local function Due(now)
     for _, e in ipairs(List()) do
         local b = e.on and bulkSeen[e.id]
-        if b and e.max and b.price <= e.max and (bulkHot[e.id] or now - (lookedAt[e.id] or 0) >= SEARCH_AGAIN) then
+        if b and b.price and e.max and b.price <= e.max and (bulkHot[e.id] or now - (lookedAt[e.id] or 0) >= SEARCH_AGAIN) then
             return e
         end
     end
@@ -714,8 +737,10 @@ function WL.Update(now)
     BY.InFront(e and e.on and Cheap(e) > 0 and Result(e) or nil, Deal, now)
     -- (at its max: the house is the press's, the deal in front keeps it fresh)
     if pressed and Cheap(pressed) > 0 then return end
-    BulkTick(now)
-    e = A.Quiet(nil, pressed ~= nil) and (pressed or Due(now) or Next())
+    -- (a due search goes before the house's request: one search at a time in the throttle)
+    local due = pressed or Due(now)
+    if not due then BulkTick(now) end
+    e = A.Quiet(nil, pressed ~= nil) and (due or Next())
     if not e then return end
     local commodity = Info(e).isCommodity
     lookedAt[e.id], BY.backAt, bulkHot[e.id] = now, now, nil

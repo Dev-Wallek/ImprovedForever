@@ -3576,9 +3576,11 @@ local CHECKS = {
             -- (a frame of time: the answer to the request sent in it, the house's browse)
             local function tick(by, browse)
                 rig.now = rig.now + by
+                local sent = #rig.bulks
                 page.Update(rig.now)
                 rig.browse = browse or {}
-                fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+                -- (the house answers only the request sent in this frame)
+                if #rig.bulks > sent then fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
             end
             local asked = {}
             A.Search = function(id) asked[#asked + 1] = id end
@@ -3618,8 +3620,10 @@ local CHECKS = {
             tick(1, hit)
             assert(#asked == 2, "an unchanged hit not searched at 10 s")
             tick(1, { { itemKey = { itemID = -41 }, minPrice = 85, totalQuantity = 5 } })
+            local bulks = #rig.bulks
             tick(1, { { itemKey = { itemID = -41 }, minPrice = 85, totalQuantity = 5 } })
             assert(#asked == 3, "a cheaper hit not searched at once: " .. #asked)
+            assert(#rig.bulks == bulks, "a bulk request went out before the hit's single search")
             -- (no sound before the single search; the Buy list and the house prices are left alone)
             A.Search = searchItem
             rawset(_G, "PlaySound", function() plays = plays + 1 end)

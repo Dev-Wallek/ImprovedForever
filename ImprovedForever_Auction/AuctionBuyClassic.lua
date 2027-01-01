@@ -2183,9 +2183,10 @@ function BY.SetTab(key)
     if old then old.Hide() else buyPage:Hide() end
     if GameTooltip:GetOwner() == win then GameTooltip:Hide() end
     BY.tab, BY.held = key, nil
-    -- (a list the watchlist's request cut short: loaded again)
-    if key == "buy" and BY.stale then
-        BY.stale, BY.sweeping, BY.sweepMore, BY.searching, BY.filling = false, false, false, false, false
+    -- (a list the watchlist's request cut short: loaded again, below)
+    local again = key == "buy" and BY.stale
+    if again then
+        BY.stale, BY.swept, BY.sweeping, BY.sweepMore, BY.searching, BY.filling = false, false, false, false, false, false
     end
     -- (an item's screen open: closed, back home)
     DT().Close(true)
@@ -2201,6 +2202,7 @@ function BY.SetTab(key)
     end
     PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB or 841)
     BY.Render()
+    if again then BY.Query() end
 end
 
 -- dir: 1 the tab below, -1 the one above (round from the ends)
