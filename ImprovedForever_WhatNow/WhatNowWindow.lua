@@ -186,7 +186,7 @@ function view:Load()
     lastRead = GetTime()
     local openQ = self:QuestOf(self.open)
     local pickQ = self.pick ~= self.open and self:QuestOf(self.pick)
-    local wasGroup = self.open == "g"
+    local wasGroup, wasNext = self.open == "g", self.open == "n"
     local round, message, area = Read()
     self.round, self.message = round, message
     self.stationRows, self.groupRow, self.gqrows, self.nextRow = {}, nil, {}, nil
@@ -220,8 +220,8 @@ function view:Load()
         Marks()
         -- (the picked station stays picked while its quests are in the round)
         local held = not wasGroup and openQ and self:StationHolding(openQ)
-        self.open = (wasGroup and self.groupRow and "g") or (held and held.key)
-            or (self.stationRows[1] or self.groupRow or self.nextRow).key
+        self.open = (wasGroup and self.groupRow and "g") or (wasNext and self.nextRow and "n")
+            or (held and held.key) or (self.stationRows[1] or self.groupRow or self.nextRow).key
         local row = pickQ and self.open .. "#" .. pickQ
         self.pick = row and self:Index(row) and row or self.open
     end
@@ -262,6 +262,8 @@ function view:Render()
     local above = round and self.message and 24 or 0
     list:SetPoint("TOPLEFT", win, "TOPLEFT", MARGIN, -(TOP + above))
     list:SetHeight(LIST_H - above)
+    -- (the map keeps the window's top: it hangs from the list, lifted by the same)
+    mapPanel:SetPoint("TOPLEFT", list, "TOPRIGHT", GAP, above)
     if round then
         note:SetPoint("TOPLEFT", win, "TOPLEFT", MARGIN, -TOP)
         note:SetWidth(SIDE_W)

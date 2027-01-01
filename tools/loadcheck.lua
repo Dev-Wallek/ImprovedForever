@@ -7299,6 +7299,8 @@ local CHECKS = {
             check(V:Rows()[#V:Rows()] == V.nextRow, "the next zone row is not the last row")
             for _ = 1, 8 do V.Press("DOWN", true) end
             check(V.pick == "n", "the next zone row cannot be picked")
+            V:Load()
+            check(V.pick == "n" and V.open == "n", "a reload dropped the picked next zone row")
             local spot2
             Set(ZM, "Waypoint", function(s) spot2 = s return true end)
             V.Press("A", true)
@@ -7313,6 +7315,9 @@ local CHECKS = {
             round = { group = {}, dungeon = {}, count = 0 }
             W.Open()
             check(W.list:IsShown() and W.note:IsShown() and V.message:find("no quests") and V.nextRow, "no quests do not stand above the next zone row")
+            local _, anchor, anchorPoint, _, mapY = W.mapPanel:GetPoint(1)
+            -- (the map panel keeps the window's top: lifted by the list's 24 that the message moves it down)
+            check(anchor == W.list and anchorPoint == "TOPRIGHT" and mapY == 24, "the map panel moved with the list for the message")
             W.win:Hide()
             -- (two stations at one spot, as a hub's turn-in comes back: each its own row, the pad reaches the later one)
             local hub = Station(1, 1)

@@ -207,3 +207,4 @@
 | ImprovedForever/plans/what-now.md | S-402 | Kartenbild und Wegpunkt für alle Module | ✅ | 2027-01-01 |
 | ImprovedForever/plans/what-now.md | S-406 | Daten für das Fenster | ✅ | 2027-01-01 |
 | ImprovedForever/plans/what-now.md | S-383 | Fenster | ✅ | 2027-01-01 |
+| ImprovedForever/plans/what-now.md | S-384 | Nächste passende Zone | ✅ | 2027-01-01 |
