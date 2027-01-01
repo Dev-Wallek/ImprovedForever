@@ -6899,6 +6899,37 @@ local CHECKS = {
         IF.charDB.diary, _G.C_DateAndTime = unpack(was, 1, 2)
         if not ok then error(e, 0) end
     end },
+    -- (S-393: Y switches the views, LB / RB page the weeks and stop at this one, X takes all characters, A opens the picked day)
+    { name = "diary week: Y switches the views, the weeks stop at this one, A opens the picked day", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.Diary and IF.Diary.Window) then return end
+        local Dy = IF.Diary
+        local V = Dy.Window
+        local was = IF.charDB.diary
+        local ok, e = pcall(function()
+            local key = date("%Y-%m-%d")
+            IF.charDB.diary = { v = 1, d = { [key] = { "720;level;21" } } }
+            Dy.Open()
+            V.Press("Y", true)
+            assert(V.mode == "week", "Y opens the week view")
+            V.Press("LB", true)
+            assert(V.ago == 1, "LB goes a week back: " .. V.ago)
+            V.Press("RB", true)
+            V.Press("RB", true)
+            assert(V.ago == 0, "RB stops at this week")
+            V.Press("X", true)
+            assert(V.all == true, "X takes all characters")
+            V.Press("X", true)
+            assert(V.all == false, "X gives them back")
+            V.Press("A", true)
+            assert(V.mode == "days" and V.days[V.sel] == key, "A opens today in the day view")
+            V.Press("Y", true)
+            assert(V.mode == "week", "Y from the day view goes to the week")
+            Dy.Toggle()
+        end)
+        IF.charDB.diary = was
+        if not ok then error(e, 0) end
+    end },
     -- (the rares by map, from the bundled data: Mother Fang in Elwynn Forest, none in an instance)
     { name = "rares by map", fn = function()
         local GD = rawget(_G, "ImprovedForever") and ImprovedForever.GameData
