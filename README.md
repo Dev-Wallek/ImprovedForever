@@ -61,8 +61,8 @@ the core, **Improved Forever**:
   and loots in its place. The auction window's Sell tab sorts the bags by the same verdict.
 - **Wiki**: hold R3 on an item (bags, loot window, auction house) for everything about it: what drops
   it, who sells it, the recipes that make or use it, its quests and auction prices. In the profession window: L2 held + A. Drops, vendors and
-  quests come from [QuestieDB](https://github.com/Questie/QuestieDB)'s data: the addon when installed, else
-  a copy that ships with the core.
+  quests come from the [QuestieDB](https://github.com/Questie/QuestieDB) addon; without it the Wiki leaves them
+  out and says so.
 - **Fishing**: with a pole in hand or in your bags, R2 twice (or a double right-click) starts fishing mode,
   putting the pole on: R2 casts, R2 twice puts your best lure on, Circle or Esc stops and puts your weapons
   back on (a fight does too). Each cast is its own scene (the HUD steps back, the
@@ -135,14 +135,10 @@ was never seen.
 stand-in for the game's API, and drives the configuration panel: it catches a module reaching for
 one that isn't loaded.
 
-`vendor/QuestieDB` is a git submodule of [QuestieDB](https://github.com/Questie/QuestieDB), for its API
-types and data (`git submodule update --init`). `python tools/make_library_data.py` copies what the
-Wiki and the item verdict need from it into the core's `ImprovedForever/WorldData.lua`, which ships; the
-submodule itself isn't packaged.
-
-- `python tools/sync_forever_data.py` syncs all the game data with WoW Forever (QuestieDB moved to its
-  latest, `RecipeData.lua` and `WorldData.lua` rebuilt) and checks the IDs written in the code; `--check`
-  only checks.
+- `python tools/sync_forever_data.py` syncs all the game data with WoW Forever (`RecipeData.lua`,
+  `WikiItems.lua` and `NpcData.lua` rebuilt) and checks the spells written in the code; `--check` only checks.
+- `python tools/make_npc_data.py` regenerates the core's `ImprovedForever/NpcData.lua`, creatures' portraits and
+  the recipes' trainers, from cMaNGOS and Forever's client tables.
 - `python tools/make_library.py` regenerates the core's `ImprovedForever/RecipeData.lua` from Forever's own
   recipe tables (wago.tools).
 - The other `tools/make_*.py` regenerate the TGA textures (`ImprovedForever/textures/`).
@@ -166,7 +162,7 @@ with a suffix (`Wheel-v0.7.0-beta1`) makes a pre-release.
 ## Credits
 
 The Wiki's drop, vendor and quest data comes from [QuestieDB](https://github.com/Questie/QuestieDB)
-by the Questie team; creatures' display ids (their portraits) from
+by the Questie team; creatures' display ids (their portraits) and the recipes' trainers from
 [cMaNGOS classic-db](https://github.com/cmangos/classic-db) (GPL-3.0).
 
 Parts of the code are adapted from

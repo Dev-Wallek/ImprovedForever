@@ -15,7 +15,7 @@ IF.Tasks = TK
 -- Reagents vendors sell (the trade supply vendors'), known before any is
 -- seen at a vendor, without the Wiki's data: thread, dyes, vials, flux,
 -- spices, salt, water, bleach, parchment, rods... (Forever's items, checked
--- against QuestieDB's Forever vendors; with the Wiki loaded its data
+-- against QuestieDB's Forever vendors; with QuestieDB installed its data
 -- answers for any item)
 local SEED_VENDOR = {
     2320, 2321, 4291, 8343, 14341,                  -- coarse, fine, silken, heavy silken, rune thread

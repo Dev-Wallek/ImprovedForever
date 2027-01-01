@@ -338,6 +338,7 @@ local function Notes(p)
     local paragraphs = {}
     paragraphs[#paragraphs + 1] = Paragraph(said, "creatures", "chests", "gathering", "items", "here", "people")
     paragraphs[#paragraphs + 1] = Paragraph(said, "contents", "profession", "quests", "worth")
+    paragraphs[#paragraphs + 1] = LB.NoData()
     if #paragraphs == 0 then
         paragraphs[1] = "Little is written of it yet. Perhaps a traveller will add to these pages one day."
     end
@@ -944,6 +945,7 @@ function LB.OpenTarget()
     local kind, _, _, _, _, npc = strsplit("-", guid or "")
     if kind ~= "Creature" then return IF.Print("Wiki: target a creature first.") end
     local p = LB.Page("npc", tonumber(npc))
+    if not p and LB.NoData() then return IF.Print("Wiki: " .. LB.NoData()) end
     if not p then return IF.Print("Wiki: " .. (UnitName("target") or "it") .. " isn't in the Wiki.") end
     LB.origin = nil
     book:Open(p, {})

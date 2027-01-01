@@ -1,9 +1,8 @@
--- Game data every module may read, and the only reader of WorldData.lua:
+-- Game data every module may read, and the only reader of NpcData.lua:
 -- drops, vendors, quests, names, zones and rares from QuestieDB (the Questie
--- team's data addon, read through its LibQuestieDB API) when it's installed,
--- else from our copy of its Forever data (WorldData.lua, made by
--- tools/make_library_data.py). Creatures' portraits and the trainers come
--- from WorldData.lua either way (cMaNGOS's, not QuestieDB's). Recipes from
+-- team's data addon, read through its LibQuestieDB API); without it those
+-- are left out. Creatures' portraits and the trainers come from NpcData.lua
+-- (cMaNGOS's, made by tools/make_npc_data.py). Recipes from
 -- RecipeData.lua (made by tools/make_library.py from the game's own tables)
 -- and from the recipes seen whenever a profession window opens (the Wiki's
 -- LB.Learn).
@@ -23,141 +22,8 @@ GD.GATHER_SPELLS = {
 }
 
 ---------------------------------------------------------------------------
--- QuestieDB (LibQuestieDB) when installed (its data the newest), else our
--- copy of it, read through the same Get / GetAll; looked for once needed
+-- QuestieDB (LibQuestieDB), looked for once needed
 ---------------------------------------------------------------------------
--- "a|b||c" -> { "a", "b", "", "c" }
-local function SplitRow(s)
-    local out = {}
-    for part in (s .. "|"):gmatch("(.-)|") do out[#out + 1] = part end
-    return out
-end
-
-local function Ids(s)
-    local list = {}
-    for n in s:gmatch("%d+") do list[#list + 1] = tonumber(n) end
-    return #list > 0 and list or nil
-end
-
-local function Text(s)
-    return s ~= "" and s or nil
-end
-
--- "12:40.5,80.3,40.9,80.7;40:..." -> { [12] = { { 40.5, 80.3 }, ... } }
-local function Spawns(s)
-    local spawns
-    for zone, list in s:gmatch("(%d+):([^;]*)") do
-        local points, x = {}, nil
-        for v in list:gmatch("[^,]+") do
-            if x then
-                points[#points + 1] = { x, tonumber(v) }
-                x = nil
-            else
-                x = tonumber(v)
-            end
-        end
-        spawns = spawns or {}
-        spawns[tonumber(zone)] = points
-    end
-    return spawns
-end
-
-local DECODE = {
-    items = function(f)
-        return { npcDrops = Ids(f[1]), objectDrops = Ids(f[2]), itemDrops = Ids(f[3]), vendors = Ids(f[4]),
-            questRewards = Ids(f[5]), startQuest = tonumber(f[6]), relatedQuests = Ids(f[7]) }
-    end,
-    npcs = function(f)
-        return { name = Text(f[1]), minLevel = tonumber(f[2]), maxLevel = tonumber(f[3]), rank = tonumber(f[4]),
-            zoneID = tonumber(f[5]), subName = Text(f[6]), friendlyToFaction = Text(f[7]), spawns = Spawns(f[8]) }
-    end,
-    objects = function(f)
-        return { name = Text(f[1]), zoneID = tonumber(f[2]), spawns = Spawns(f[3]) }
-    end,
-    quests = function(f)
-        local objectives
-        for line in (f[12] or ""):gmatch("[^~]+") do
-            line = line:match("^%s*(.-)%s*$")
-            if line ~= "" then
-                objectives = objectives or {}
-                objectives[#objectives + 1] = line
-            end
-        end
-        return { name = Text(f[1]), questLevel = tonumber(f[2]), zoneOrSort = tonumber(f[3]),
-            requiredLevel = tonumber(f[4]), startedBy = { Ids(f[5] or ""), Ids(f[6] or ""), Ids(f[7] or "") },
-            finishedBy = { Ids(f[8] or ""), Ids(f[9] or "") }, preQuestSingle = Ids(f[10] or ""),
-            nextQuestInChain = tonumber(f[11]), objectivesText = objectives, requiredRaces = tonumber(f[13]),
-            requiredClasses = tonumber(f[14]), exclusiveTo = Ids(f[15] or "") }
-    end,
-}
-
--- One kind of our rows as an entity of LibQuestieDB's (Get keeps the rows
--- it decodes; GetAll, for passes over many, doesn't)
-local function Entity(kind)
-    local rows, decode, cache = IF.WorldData[kind] or {}, DECODE[kind], {}
-    local ids, byName
-    local function Row(id)
-        local r = cache[id]
-        if r == nil then
-            local s = rows[id]
-            r = s and decode(SplitRow(s)) or false
-            cache[id] = r
-        end
-        return r or nil
-    end
-    local function AllIds()
-        if not ids then
-            ids = {}
-            for id in pairs(rows) do ids[#ids + 1] = id end
-            table.sort(ids)
-        end
-        return ids
-    end
-    return {
-        Get = function(id, key)
-            local r = Row(id)
-            return r and r[key]
-        end,
-        GetAll = function(id, keys)
-            local r = cache[id]
-            if r == nil then
-                local s = rows[id]
-                r = s and decode(SplitRow(s))
-            end
-            if not r then return nil end
-            local out = { n = #keys }
-            for i, key in ipairs(keys) do out[i] = r[key] end
-            return out
-        end,
-        GetAllIds = AllIds,
-        -- (an item row starts with its drops, not a name)
-        IdsByName = function(name)
-            if not byName then
-                byName = {}
-                for _, id in ipairs(kind ~= "items" and AllIds() or {}) do
-                    local n = rows[id]:match("^([^|]+)")
-                    if n then
-                        byName[n] = byName[n] or {}
-                        table.insert(byName[n], id)
-                    end
-                end
-            end
-            return byName[name]
-        end,
-    }
-end
-
-local function Bundled()
-    local data = IF.WorldData
-    if not (data and data.items) then return nil end
-    local zones = { private = { areaIdToUiMapId = data.areaToUi } }
-    return {
-        bundled = true, source = data.source,
-        Item = Entity("items"), Npc = Entity("npcs"), Object = Entity("objects"), Quest = Entity("quests"),
-        Support = { Get = function(name) return name == "ZoneDB" and zones or nil end },
-    }
-end
-
 -- The installed library: through GetLibQuestieDB (QuestieDB 1.1), else
 -- through the global of 1.0
 local function Library()
@@ -173,18 +39,10 @@ local function Library()
     end
 end
 
-local qdb                      -- the library (or our copy); false: neither
+local qdb                      -- the library; false: none that fits
 function GD.Q()
-    if qdb == nil then qdb = Library() or Bundled() or false end
+    if qdb == nil then qdb = Library() or false end
     return qdb or nil
-end
-
--- "found" (QuestieDB installed), "bundled" (ours: QuestieDB missing, or its
--- version doesn't fit) or "missing"
-function GD.QStatus()
-    local q = GD.Q()
-    if not q then return "missing" end
-    return q.bundled and "bundled" or "found"
 end
 
 -- QuestieDB gives 0 for a number and "" for a string an entity lacks:
@@ -490,19 +348,17 @@ function GD.EnglishName(entity, id)
     return GD.Field(entity, id, "name")
 end
 
--- A creature's display id for its portrait (WorldData.lua's, cMaNGOS's)
+-- A creature's display id for its portrait (NpcData.lua's, cMaNGOS's)
 function GD.Display(npcID)
-    local looks = IF.WorldData and IF.WorldData.displays
-    return looks and looks[npcID] or nil
+    return IF.NpcData.displays[npcID]
 end
 
 -- The NPCs that teach a recipe (a list of IDs), and true when the recipe
 -- comes with its profession (skill: any of the profession's trainers)
 function GD.Trainers(spell, skill)
-    local data = IF.WorldData
-    if not (data and data.trainerSets) then return {} end
+    local data = IF.NpcData
     local set = data.trainers[spell]
-    local starter = set == nil and data.starters and data.starters[spell] ~= nil
+    local starter = set == nil and data.starters[spell] ~= nil
     if starter then set = skill and data.professionTrainers[skill] end
     local ids = {}
     for id in (set and data.trainerSets[set] or ""):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
@@ -513,8 +369,8 @@ end
 -- the ones that come with its profession (starters)
 local taught
 function GD.TaughtBy(npcID)
-    local data, recipes = IF.WorldData, IF.RecipeData and IF.RecipeData.recipes
-    if not (data and data.trainerSets and recipes) then return nil end
+    local data, recipes = IF.NpcData, IF.RecipeData and IF.RecipeData.recipes
+    if not recipes then return nil end
     if not taught then
         taught = {}
         local inSet = {}
@@ -530,7 +386,7 @@ function GD.TaughtBy(npcID)
         end
         for spell, set in pairs(data.trainers) do add(set, spell) end
         for spell, row in pairs(recipes) do
-            if data.starters and data.starters[spell] and data.professionTrainers[row[1]] then
+            if data.starters[spell] and data.professionTrainers[row[1]] then
                 add(data.professionTrainers[row[1]], spell)
             end
         end
@@ -540,8 +396,8 @@ end
 
 -- The skill rank and the level a trainer asks for a recipe; nil: not known
 function GD.TrainerAsks(spell)
-    local data = IF.WorldData
-    return data and data.trainerSkill and data.trainerSkill[spell], data and data.trainerLevel and data.trainerLevel[spell]
+    local data = IF.NpcData
+    return data.trainerSkill[spell], data.trainerLevel[spell]
 end
 
 -- The skill a recipe is learnt at: its trainer's, else its recipe item's; nil: not known

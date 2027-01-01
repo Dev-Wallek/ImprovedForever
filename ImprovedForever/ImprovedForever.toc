@@ -39,7 +39,7 @@ Touchpad.lua
 BindEditor.lua
 General.lua
 RecipeData.lua
-WorldData.lua
+NpcData.lua
 FishingData.lua
 GameData.lua
 Ledger.lua

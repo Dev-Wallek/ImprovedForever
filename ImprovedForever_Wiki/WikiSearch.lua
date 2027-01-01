@@ -327,12 +327,12 @@ end
 function Search:notes()
     if self.total == 0 then
         return { "Nothing in these pages goes by that name" .. (AnyFilter(Filters()) and " with these filters" or "")
-            .. ". A part of it will do: “silk” finds Silk Cloth and Bolt of Silk Cloth." }, nil, {}
+            .. ". A part of it will do: “silk” finds Silk Cloth and Bolt of Silk Cloth.", LB.NoData() }, nil, {}
     end
     if not self.total then
         return { "Look up anything these pages know by its name: an item, a creature, a quest, a chest or a"
             .. " plant. A part of it will do. Or choose a filter, a weapon's type, a rarity, a level, and"
-            .. " find all it lets through." }, nil, {}
+            .. " find all it lets through.", LB.NoData() }, nil, {}
     end
     return {}, nil, self.lines
 end

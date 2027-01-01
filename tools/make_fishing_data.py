@@ -36,7 +36,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_library_data import fetch, sql_rows, wago_table, CMANGOS_DUMP  # noqa: E402
+from make_npc_data import fetch, sql_rows, wago_table, CMANGOS_DUMP  # noqa: E402
 import gzip  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent

@@ -46,7 +46,7 @@ end
 
 function Rares:notes()
     if #self.lines == 0 then
-        return { "No rare creature is known to roam this zone." }, nil, {}
+        return { LB.NoData() or "No rare creature is known to roam this zone." }, nil, {}
     end
     return { "Rare creatures said to roam here, the weakest first; each keeps to a few places only." }, nil,
         self.lines
@@ -64,7 +64,7 @@ function Dungeon:heading()
 end
 
 function Dungeon:notes()
-    if #self.lines == 0 then return { "Little is written of what lives in here." }, nil, {} end
+    if #self.lines == 0 then return { LB.NoData() or "Little is written of what lives in here." }, nil, {} end
     return { "All that is said to live in here, the weakest first; each has its own page with what it drops." }, nil,
         self.lines
 end

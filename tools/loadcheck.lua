@@ -10,8 +10,7 @@
 --   luajit tools/loadcheck.lua all        every folder with a TOC
 --   luajit tools/loadcheck.lua each       core + each module alone, then all
 local ROOT = "./"
--- "bare" as the first argument: WorldData.lua's quest data emptied as it
--- loads (no QuestieDB, no copy of it)
+-- "bare" as the first argument: without the stand-in for QuestieDB (STAND_IN)
 local BARE = (...) == "bare"
 
 ---------------------------------------------------------------------------
@@ -172,8 +171,7 @@ end
 ---------------------------------------------------------------------------
 local env = _G
 setmetatable(env, { __index = function(_, k)
-    -- (our own globals and saved variables: nil until set; QuestieDB isn't
-    -- installed)
+    -- (our own globals and saved variables, QuestieDB: nil until set)
     if type(k) == "string" and (k:find("^ImprovedForever") or k:find("^Questie") or k:find("LibQuestieDB$")) then
         return nil
     end
@@ -387,6 +385,70 @@ local function report(where, err)
     print("  ERROR " .. where .. ": " .. table.concat(lines, "\n      "))
 end
 
+---------------------------------------------------------------------------
+-- QuestieDB: a stand-in with its habits (0 for a missing number, "" for a
+-- missing text), a few rows of its Forever data
+---------------------------------------------------------------------------
+local ZERO = { startQuest = 1, rank = 1, zoneID = 1, minLevel = 1, maxLevel = 1, sourceItemId = 1,
+    questLevel = 1, zoneOrSort = 1, requiredLevel = 1, requiredRaces = 1, requiredClasses = 1,
+    nextQuestInChain = 1 }
+local TEXT = { name = 1, subName = 1, friendlyToFaction = 1 }
+local function Entity(rows)
+    local e = {}
+    function e.Get(id, key)
+        local r = rows[id]
+        if not r then return nil end
+        local v = r[key]
+        if v == nil then
+            if ZERO[key] then return 0 end
+            if TEXT[key] then return "" end
+        end
+        return v
+    end
+    function e.GetAll(id, keys)
+        if not rows[id] then return nil end
+        local out = { n = #keys }
+        for i, key in ipairs(keys) do out[i] = e.Get(id, key) end
+        return out
+    end
+    function e.GetAllIds()
+        local ids = {}
+        for id in pairs(rows) do ids[#ids + 1] = id end
+        table.sort(ids)
+        return ids
+    end
+    function e.IdsByName(name)
+        local ids = {}
+        for _, id in ipairs(e.GetAllIds()) do
+            if rows[id].name == name then ids[#ids + 1] = id end
+        end
+        return #ids > 0 and ids or nil
+    end
+    function e.GetRaw(id, key)
+        local r = rows[id]
+        return r and (key == "name" and r.raw or r[key])
+    end
+    return e
+end
+local STAND_IN
+do
+    local inside = { [718] = { { -1, -1 } } }
+    STAND_IN = {
+        Item = Entity({}), Object = Entity({}), Quest = Entity({}),
+        Npc = Entity({
+            [240] = { name = "Marshal Dughan", minLevel = 25, maxLevel = 25, zoneID = 12, friendlyToFaction = "A",
+                spawns = { [12] = { { 42.1, 65.9 } } } },
+            [471] = { name = "Mother Fang", minLevel = 7, maxLevel = 10, rank = 4, zoneID = 12,
+                spawns = { [12] = { { 62.1, 48 } } } },
+            [3636] = { name = "Deviate Ravager", minLevel = 18, maxLevel = 19, rank = 1, zoneID = 718, spawns = inside },
+            [3654] = { name = "Mutanus the Devourer", minLevel = 22, maxLevel = 22, rank = 1, zoneID = 718, spawns = inside },
+            [3669] = { name = "Lord Cobrahn", minLevel = 20, maxLevel = 20, rank = 1, zoneID = 718, spawns = inside },
+        }),
+        Support = { Get = function() return { private = { areaIdToUiMapId = "return { [12] = 1429 }" } } end },
+    }
+end
+if not BARE then rawset(_G, "GetLibQuestieDB", function() return STAND_IN end) end
+
 local function readToc(folder)
     local fh = io.open(ROOT .. folder .. "/" .. folder .. ".toc")
     if not fh then return nil end
@@ -434,10 +496,6 @@ local function loadAddon(folder, loaded, wanted)
             else
                 local ok, e = xpcall(function() return chunk(folder, private) end, debug.traceback)
                 if not ok then report(folder .. "/" .. file, e) end
-                if BARE and file:find("WorldData%.lua$") and ok then
-                    local data = ImprovedForever.WorldData
-                    data.items, data.npcs, data.objects, data.quests, data.areaToUi = nil, nil, nil, nil, nil
-                end
             end
         end
     end
@@ -1020,7 +1078,7 @@ local CHECKS = {
     { name = "button names for the pad", fn = function()
         local found = {}
         local p = io.popen("cd " .. ROOT .. " && grep -rlE 'Cross|Circle|Square|Triangle' --include='*.lua' ImprovedForever*"
-            .. " | grep -vE 'WorldData|WikiItems|/Pad\\.lua$'")
+            .. " | grep -vE 'NpcData|WikiItems|/Pad\\.lua$'")
         for file in p:lines() do
             local n = 0
             for line in io.lines(ROOT .. file) do
@@ -6930,7 +6988,7 @@ local CHECKS = {
         IF.charDB.diary = was
         if not ok then error(e, 0) end
     end },
-    -- (the rares by map, from the bundled data: Mother Fang in Elwynn Forest, none in an instance)
+    -- (the rares by map, from the stand-in: Mother Fang in Elwynn Forest, none in an instance)
     { name = "rares by map", fn = function()
         local GD = rawget(_G, "ImprovedForever") and ImprovedForever.GameData
         if not (GD and GD.Rares) or BARE then return end
@@ -6943,13 +7001,12 @@ local CHECKS = {
             for _, r in ipairs(list) do assert(r.points[1][1] >= 0, r.name .. ": an instance's spawn on a map") end
         end
     end },
-    -- (S-198: no QuestieDB and none of our quest data: every reader leaves its part out and raises nothing)
+    -- (no QuestieDB: every reader leaves its part out and raises nothing)
     { name = "no quest data", fn = function()
         if not BARE then return end
         local IF = ImprovedForever
         local GD = IF.GameData
         assert(GD.Q() == nil, "GD.Q found data in a run without any")
-        assert(GD.QStatus() == "missing", "status: " .. tostring(GD.QStatus()))
         local function none(v, what)
             assert(v == nil or (type(v) == "table" and next(v) == nil), what .. " answered " .. tostring(v))
         end
@@ -6971,56 +7028,18 @@ local CHECKS = {
             none(W.Trainers(2018, 164), "Wiki Trainers")
             W.ToggleSearch()
             W.ToggleSearch()
+            -- (the pages say why they are short)
+            local said = W.Page("item", 2589):notes()
+            assert(said[#said] == W.NoData() and W.NoData():find("QuestieDB"), "an item's page names no QuestieDB")
         end
         -- (what stays: the portraits and the trainers' asks)
         assert(GD.Display(3) == 987, "portrait of NPC 3")
         assert(GD.TrainerAsks(2153) == 15, "skill a trainer asks")
         assert(IF.GameData.LearnRank(2153) == 15, "LearnRank")
     end },
-    -- (S-198: GameData over a stand-in QuestieDB with its habits: 0 for a missing number, "" for a missing text)
+    -- (GameData over a library of rows made for it)
     { name = "GameData over a library", fn = function()
         if BARE then return end
-        local ZERO = { startQuest = 1, rank = 1, zoneID = 1, minLevel = 1, maxLevel = 1, sourceItemId = 1,
-            questLevel = 1, zoneOrSort = 1, requiredLevel = 1, requiredRaces = 1, requiredClasses = 1,
-            nextQuestInChain = 1 }
-        local TEXT = { name = 1, subName = 1, friendlyToFaction = 1 }
-        local function Entity(rows)
-            local e = {}
-            function e.Get(id, key)
-                local r = rows[id]
-                if not r then return nil end
-                local v = r[key]
-                if v == nil then
-                    if ZERO[key] then return 0 end
-                    if TEXT[key] then return "" end
-                end
-                return v
-            end
-            function e.GetAll(id, keys)
-                if not rows[id] then return nil end
-                local out = { n = #keys }
-                for i, key in ipairs(keys) do out[i] = e.Get(id, key) end
-                return out
-            end
-            function e.GetAllIds()
-                local ids = {}
-                for id in pairs(rows) do ids[#ids + 1] = id end
-                table.sort(ids)
-                return ids
-            end
-            function e.IdsByName(name)
-                local ids = {}
-                for _, id in ipairs(e.GetAllIds()) do
-                    if rows[id].name == name then ids[#ids + 1] = id end
-                end
-                return #ids > 0 and ids or nil
-            end
-            function e.GetRaw(id, key)
-                local r = rows[id]
-                return r and (key == "name" and r.raw or r[key])
-            end
-            return e
-        end
         local lib = {
             Item = Entity({
                 [100] = { relatedQuests = { 5 } }, [101] = {}, [102] = { startQuest = 7 }, [103] = {}, [104] = {},
@@ -7051,8 +7070,8 @@ local CHECKS = {
                     areaIdToUiMapIdOverride = "return { [10] = 1429 }" } }
             end },
         }
-        local function Load(wanted)
-            local IF = { OnLogin = function() end, WorldData = wanted }
+        local function Load()
+            local IF = { OnLogin = function() end, NpcData = { displays = { [201] = 77 } } }
             assert(loadfile(ROOT .. "ImprovedForever/GameData.lua"))("ImprovedForever", IF)
             return IF.GameData
         end
@@ -7069,9 +7088,8 @@ local CHECKS = {
                 return lib
             end)
             rawset(_G, "LibQuestieDB", old)
-            -- (our copy has rows too: it must not be asked)
-            local GD = Load({ displays = { [201] = 77 }, items = { [998] = "|||5||9|10", [999] = "5623||||||" } })
-            assert(GD.Q() == lib and GD.QStatus() == "found", "the library not found through GetLibQuestieDB")
+            local GD = Load()
+            assert(GD.Q() == lib, "the library not found through GetLibQuestieDB")
             C_QuestLog.GetLogIndexForQuestID = function(id) return id == 12 and 1 or nil end
             local completed = {}
             C_QuestLog.IsQuestFlaggedCompleted = function(id) return completed[id] or false end
@@ -7085,7 +7103,7 @@ local CHECKS = {
             assert(List(select(2, GD.ItemQuests(103))) == "8", "a quest known only by its source item")
             assert(List(select(2, GD.ItemQuests(104))) == "9", "a quest known only by its required source items")
             assert(List(select(2, GD.ItemQuests(106))) == "6", "a quest counted twice")
-            assert(GD.ItemQuests(998) == nil and select(2, GD.ItemQuests(998)) == nil, "our copy's item row was asked")
+            assert(GD.ItemQuests(998) == nil and select(2, GD.ItemQuests(998)) == nil, "quests of an unknown item")
             assert(GD.SoldByVendor(105) and not GD.SoldByVendor(100) and not GD.SoldByVendor(998), "SoldByVendor")
             assert(List(GD.QuestItems(6)) == "101,106", "QuestItems(6): " .. List(GD.QuestItems(6)))
             assert(List(GD.QuestItems(5)) == "100", "QuestItems(5): " .. List(GD.QuestItems(5)))
@@ -7121,19 +7139,10 @@ local CHECKS = {
             end
             -- the library found through the old global alone
             rawset(_G, "GetLibQuestieDB", nil)
-            assert(Load({}).Q() == old, "the library not found through the global")
-            -- our copy alone: the same answers from its rows
+            assert(Load().Q() == old, "the library not found through the global")
+            -- neither: no data
             rawset(_G, "LibQuestieDB", nil)
-            local B = Load({ displays = { [61] = 5 },
-                items = { [50] = "||||||7" },
-                npcs = { [60] = "Bob|1|1|0|0|||", [61] = "Bob|1|1|0|0|||", [62] = "Bob|1|1|0|0|||" },
-                objects = {}, quests = { [7] = "Seven|5|0||60||||||||" } })
-            assert(B.QStatus() == "bundled", "our copy not used")
-            assert(List(select(2, B.ItemQuests(50))) == "7" and List(B.QuestItems(7)) == "50", "our copy's item quests")
-            kind, ids = B.QuestNpc("Bob")
-            assert(kind == "start" and List(ids) == "7", "our copy's NPC quests")
-            assert(B.NpcByName("Bob") == 61, "our copy's NPC with a portrait")
-            assert(List(B.Q().Npc.GetAllIds()) == "60,61,62", "our copy's ids")
+            assert(Load().Q() == nil, "data without a library")
         end)
         rawset(_G, "GetLibQuestieDB", getter)
         rawset(_G, "LibQuestieDB", global)
@@ -10611,7 +10620,7 @@ CHECKS[#CHECKS + 1] = { name = "wiki: a dungeon's page", fn = function()
             for i, l in ipairs(p.lines) do
                 if l.id == 3654 then mutanus = i end
             end
-            assert(#p.lines > 10 and mutanus and mutanus > #p.lines / 2, open .. ": Mutanus not among the strongest of " .. #p.lines)
+            assert(#p.lines == 3 and mutanus == 3, open .. ": Mutanus not the strongest of " .. #p.lines)
             book:Close()
         end
     end)
@@ -10636,7 +10645,7 @@ if args[1] == "each" then
     print("== all")
     local ok = os.execute("luajit " .. script .. " all")
     if ok ~= 0 and ok ~= true then total = total + 1 end
-    print("== all, without quest data")
+    print("== all, without QuestieDB")
     ok = os.execute("luajit " .. script .. " bare all")
     if ok ~= 0 and ok ~= true then total = total + 1 end
     os.exit(total == 0 and 0 or 1)

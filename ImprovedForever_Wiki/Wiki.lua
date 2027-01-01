@@ -3,8 +3,8 @@
 -- window: its own R3, AuctionBuyClassic.lua) opens its page (WikiPage.lua).
 -- This file: what is known (the sources below), what is focused, the hold.
 -- Drops, vendors, quests and recipes come from the core (GameData.lua:
--- QuestieDB when installed, else our copy of its Forever data; the game's
--- own recipe tables) and from the recipes seen whenever a profession
+-- QuestieDB's, none without that addon; the trainers and the recipes: the
+-- addon's own tables) and from the recipes seen whenever a profession
 -- window opens (LB.Learn).
 -- Never in combat.
 local IF = ImprovedForever
@@ -72,11 +72,17 @@ local function ItemID(item)
 end
 
 ---------------------------------------------------------------------------
--- QuestieDB, else our copy of it; the recipes: the core's (GameData.lua)
+-- QuestieDB, when installed; the recipes: the core's (GameData.lua)
 ---------------------------------------------------------------------------
 local GD = IF.GameData
 local Field, Fields = GD.Field, GD.Fields
-LB.Q, LB.QStatus = GD.Q, GD.QStatus
+LB.Q = GD.Q
+
+-- What a page says where QuestieDB's data would stand; nil with the data there
+function LB.NoData()
+    if LB.Q() then return nil end
+    return "Drops, vendors, creatures and quests come from the QuestieDB addon: it isn't installed, or its version doesn't fit."
+end
 
 -- Zones: QuestieDB's are area ids; the map's are UiMap ids (its tables are
 -- Lua source strings, the Forever overrides on top)
@@ -291,7 +297,7 @@ function LB.Thing(objectID)
 end
 
 -- What creatures drop and sell, what chests and nodes hold, what container
--- items hold: built once from the bundled data (items' npcDrops, objectDrops,
+-- items hold: built once from QuestieDB (items' npcDrops, objectDrops,
 -- itemDrops and vendors read backwards)
 local loot, holds, contents, wares, rewards
 local function Backwards()
@@ -540,7 +546,7 @@ function LB.Faction(e)
     return e
 end
 
--- The trainers who teach a recipe, by zone (WikiData.lua's, from
+-- The trainers who teach a recipe, by zone (NpcData.lua's, from
 -- cMaNGOS); a recipe that comes with its profession: any of the profession's
 -- trainers (second return: true then)
 function LB.Trainers(spell, skill)

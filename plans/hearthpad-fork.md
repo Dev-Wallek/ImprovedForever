@@ -42,8 +42,9 @@ Kind: human
 
 ### S-199 `WorldData.lua` und `vendor/QuestieDB` entfernen
 Dazu die Erzeuger in `tools/sync_forever_data.py`. Das Wiki zeigt an den leeren Stellen (Beute, Händler, Quests) einen Hinweis auf QuestieDB.
-- [ ] Größe des Pakets vorher und nachher steht hier
-- [ ] `luajit tools/loadcheck.lua each` ist grün, mit und ohne QuestieDB-Attrappe
+Porträts und Lehrer stehen bis S-201 in `NpcData.lua` (144 KB, `tools/make_npc_data.py`). Die Liste der Händlerpreise bleibt die der letzten `RecipeData.lua`, weil keine Client-Tabelle die Ware der Händler nennt.
+- [x] Größe des Pakets (`ImprovedForever-All.zip`): vorher 2.956 KB, nachher 2.131 KB
+- [x] `luajit tools/loadcheck.lua each` ist grün, mit und ohne QuestieDB-Attrappe
 
 Depends on: S-198, S-200, S-280
 
@@ -57,7 +58,7 @@ Depends on: none
 Kind: spike
 
 ### S-201 Daten-Addon für Porträts und Lehrer
-Eigenes kleines Repo unter GPLv3, erzeugt aus den cMaNGOS-Daten (Porträts rund 80 KB, dazu die Lehrer der Rezepte). `IF.GameData` fragt dieses Addon, sonst kein Porträt.
+Eigenes kleines Repo unter GPLv3, erzeugt aus den cMaNGOS-Daten (Porträts rund 80 KB, dazu die Lehrer der Rezepte). `IF.GameData` fragt dieses Addon, sonst kein Porträt; `NpcData.lua` geht dorthin.
 
 Depends on: S-199, S-200
 

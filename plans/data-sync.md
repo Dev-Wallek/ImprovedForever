@@ -5,7 +5,7 @@ Die mitgelieferten Daten folgen dem Live-Client von selbst: Eine wöchentliche G
 Quellen: wago.tools (Forevers Client-Tabellen: Rezepte, Zauber, Stufen, Bosse), cMaNGOS (Lehrer, ihre Kosten, Porträts; steht weder in QuestieDB noch im Client), das installierte Addon QuestieDB (Quests, NPCs, Beute, Händler, Erfahrung je Quest), das sich selbst um seine Aktualität kümmert. Die Daten aus cMaNGOS liegen im Daten-Addon (`hearthpad-fork.md` S-201), einem eigenen Repo unter GPLv3.
 
 ### S-376 Woher kommen die Questdaten?
-`hearthpad-fork.md` S-199 entfernt `WorldData.lua` und `vendor/QuestieDB` zugunsten des installierten Addons QuestieDB. Das Addon bringt Erfahrung je Quest (`Support.Get("QuestXP").db`) und Dungeons samt Eingängen für Forever schon mit (gelesen in v1.1.20).
+Die Questdaten kommen aus dem installierten Addon QuestieDB, nicht aus dem Repo. Es bringt Erfahrung je Quest (`Support.Get("QuestXP").db`) und Dungeons samt Eingängen für Forever schon mit (gelesen in v1.1.20).
 
 - [x] Entschieden
 
@@ -15,7 +15,7 @@ Kind: decision
 Refs: ImprovedForever/plans/hearthpad-fork.md S-199, S-280
 
 ### S-377 Sync-Skript: Live-Client statt Beta, erster Lauf
-`forever_build()` nimmt heute den höchsten Build ab 1.16 aus allen Produkten, also auch die Beta. Künftig zählt nur das Produkt `wowf`. Danach ein voller Lauf von `tools/sync_forever_data.py`, nach S-199 ohne QuestieDB.
+`forever_build()` nimmt heute den höchsten Build ab 1.16 aus allen Produkten, also auch die Beta. Künftig zählt nur das Produkt `wowf`. Danach ein voller Lauf von `tools/sync_forever_data.py`.
 - [ ] Der gewählte Build ist der neueste von `wowf`, auch wenn eine Beta höher ist
 - [ ] Der Lauf endet ohne Fehler, `luajit tools/loadcheck.lua each` ist grün
 - [ ] Anzahl der Einträge je Datenart vorher und nachher steht hier

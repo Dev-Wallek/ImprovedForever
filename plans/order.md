@@ -25,7 +25,6 @@ Debug-Auslesen (`debug-live.md`)
 
 Abtrennen als Hearthpad Forever (`hearthpad-fork.md`)
 
-- S-199
 - S-201 to S-209
 
 Spieldaten aktuell halten (`data-sync.md`)

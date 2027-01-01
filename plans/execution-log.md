@@ -200,3 +200,4 @@
 | ImprovedForever/plans/diary-week.md | S-394 | Tests im Spiel | ✅ | 2027-01-01 |
 | ImprovedForever/plans/hearthpad-fork.md | S-200 | Porträts lernen | ✅ | 2027-01-01 |
 | ImprovedForever/plans/hearthpad-fork.md | S-280 | QuestieDB installieren | ✅ | 2027-01-01 |
+| ImprovedForever/plans/hearthpad-fork.md | S-199 | `WorldData.lua` und `vendor/QuestieDB` entfernen | ✅ | 2027-01-01 |

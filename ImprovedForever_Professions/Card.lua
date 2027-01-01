@@ -184,11 +184,10 @@ local function TrainerRecipe()
     if not (ok and service) or IF.Secret(service) then return nil end
     if service ~= lastService then
         local found
-        local trainers = IF.WorldData and IF.WorldData.trainers or {}
         for spell in pairs(IF.GameData.Recipes().rows) do
             if C_Spell.GetSpellName(spell) == service then
                 found = spell
-                if trainers[spell] then break end
+                if IF.GameData.Trainers(spell)[1] then break end
             end
         end
         lastService, lastSpell = found and service, found

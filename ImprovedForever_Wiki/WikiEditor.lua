@@ -12,12 +12,6 @@ local function S()
     return LB.Settings()
 end
 
-local QUESTIE = {
-    found = "Installed: its data is read (the newest).",
-    bundled = "Not installed (or its version doesn't fit): the copy of its data that comes with the addon is read.",
-    missing = "|cffff7a5cNo data|r: neither QuestieDB nor the addon's copy of it is there.",
-}
-
 local ITEMS = {
     Item({
         key = "enabled", group = "wiki", label = "Wiki",
@@ -49,11 +43,11 @@ local ITEMS = {
         "Hold middle mouse button")),
     Item({
         key = "questie", group = "sources", label = "QuestieDB",
-        tip = "Drops, vendors and quests come from QuestieDB's data (by the Questie team): the QuestieDB addon when"
-            .. " installed, else the copy that comes with this addon.",
+        tip = "Drops, vendors and quests come from QuestieDB (by the Questie team), an addon of its own. Without it the"
+            .. " Wiki leaves them out.",
         text = function()
-            local q = LB.Q()
-            return QUESTIE[LB.QStatus()] .. (q and q.bundled and q.source and ("|n" .. q.source) or "")
+            return LB.NoData() and "|cffff7a5cNo data|r: install the QuestieDB addon (or a version that fits)."
+                or "Installed: its data is read."
         end,
     }),
     Item({

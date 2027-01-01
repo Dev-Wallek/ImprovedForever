@@ -141,8 +141,8 @@ focus the way Forever's native windows do. The shared code is
 - Whether a bag item is junk, kept, for the auction house or for a vendor is
   `IF.ItemValue.Judge(bag, slot)` (`ImprovedForever/ItemValue.lua`). Every module
   asks it (Junk, the Destroy panel, the auction Sell tab); don't write another.
-- Its data is the core's: `IF.GameData` (`GameData.lua`: QuestieDB or our
-  `WorldData.lua`, the recipes of `RecipeData.lua` and the ones seen in game).
+- Its data is the core's: `IF.GameData` (`GameData.lua`: the QuestieDB addon when
+  installed, `NpcData.lua`, the recipes of `RecipeData.lua` and the ones seen in game).
   The Auction module hands it prices with `IF.ItemValue.UseAuction`.
 - The player's junk / not junk marks are per character
   (`IF.charDB.junkMarks`), by item ID.
@@ -152,8 +152,9 @@ focus the way Forever's native windows do. The shared code is
   match WoW Forever (client 1.60.x), not Classic Era: Forever changed recipes,
   spells and items.
 - Sync and check with `/sync-forever-data` (`python3 tools/sync_forever_data.py`).
-  It pulls QuestieDB, rebuilds the Wiki's data from Forever's own client tables
-  and QuestieDB's corrected data, and checks the IDs written in the code.
+  It rebuilds recipes, items, trainers and portraits from Forever's own client
+  tables and cMaNGOS, and checks the spells written in the code. Drops, vendors,
+  quests and NPCs are the QuestieDB addon's: bundle none of them.
 - When adding a hardcoded ID or name, check it against Forever's data, then rerun
   `python3 tools/sync_forever_data.py --check`.
 

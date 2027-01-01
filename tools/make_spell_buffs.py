@@ -7,7 +7,7 @@ tables (SpellEffect + SpellName, build of the Forever client). The Spell tracker
 Keyed by spell name (a rank is the spell)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-import make_library_data as m
+import make_npc_data as m
 
 names = {int(r["ID"]): r["Name_lang"] for r in m.wago_table("SpellName")}
 eff = m.wago_table("SpellEffect")
