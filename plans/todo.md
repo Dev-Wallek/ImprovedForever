@@ -29,7 +29,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 ## Als Nächstes (Belegung und Verkauf)
 
 - Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3 öffnet (Test 117), ob Autorun bei L3-Kombis mitläuft, prüft Test 123; S-105 gebaut; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 gebaut (doppelte Belegungen ziehen auf ihre Aktionen um), im Spiel zu prüfen; als Nächstes S-107.
-- Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. S-117: die Kamera dreht am Anfang mit, Ursache bekannt, S-118 wartet auf die Wahl des Nutzers. S-121 erledigt; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
+- Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. S-117: die Kamera dreht am Anfang mit, S-118 gebaut, wartet auf Test 125. S-121 erledigt; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
 ## Zurückgestellt ohne Priorität (Addons-Modul, `controller-addons.md`, seit 21.12.)
 
 - S-28 Tab "Addons" im ImprovedForever-Fenster, Ausführen, Hintergrund bei neuen Fenstern (im Test: `ForeverTestPad/tests/tests.md` 23–33)

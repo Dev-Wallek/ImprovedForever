@@ -108,7 +108,7 @@ end
 -- still pushed: the sticks stay taken a moment, until it is back near the
 -- middle (at most RELEASE_MAX: the left stick can't walk meanwhile), so the
 -- camera doesn't swing round as the ring goes.
-local RELEASE_SQ, RELEASE_MAX = 0.2 * 0.2, 0.5
+local RELEASE_SQ, RELEASE_MAX = 0.05 * 0.05, 0.5
 local afterCapture = CreateFrame("Frame", nil, UIParent)
 afterCapture:SetAllPoints(UIParent)
 afterCapture:SetFrameStrata("DIALOG")
@@ -128,8 +128,8 @@ end
 -- The sticks are taken only while the aim (right) stick is pushed. A frame taking the sticks stops a
 -- character already walking for as long as it is shown (the left stick then reaches the game only as
 -- keys, past a threshold it has already crossed), so with the wheel up and the aim stick still the
--- character keeps walking; pushing the aim stick takes both, as before.
-local AIM_ON_SQ, AIM_OFF_SQ = 0.3 * 0.3, 0.2 * 0.2
+-- character keeps walking; pushing the aim stick takes both, early, since it turns the camera until then.
+local AIM_ON_SQ, AIM_OFF_SQ = 0.1 * 0.1, RELEASE_SQ
 local capturing = false
 local function SetCapture(on)
     if on == capturing then return end
