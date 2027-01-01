@@ -205,3 +205,4 @@
 | ImprovedForever/plans/what-now.md | S-381 | Auswahl der Quests | ✅ | 2027-01-01 |
 | ImprovedForever/plans/what-now.md | S-382 | Runde | ✅ | 2027-01-01 |
 | ImprovedForever/plans/what-now.md | S-402 | Kartenbild und Wegpunkt für alle Module | ✅ | 2027-01-01 |
+| ImprovedForever/plans/what-now.md | S-406 | Daten für das Fenster | ✅ | 2027-01-01 |

@@ -7482,6 +7482,7 @@ local CHECKS = {
         for _, k in ipairs({ "GetLogIndexForQuestID", "IsQuestFlaggedCompleted", "IsComplete", "ReadyForTurnIn",
             "GetSuggestedGroupSize", "GetQuestTagInfo", "GetQuestObjectives" }) do saved[k] = log[k] end
         local savedMap = { map.GetWorldPosFromMapPos, map.GetBestMapForUnit, map.GetPlayerMapPosition }
+        local savedExplore, savedArea = C_MapExplorationInfo.GetExploredAreaIDsAtPosition, map.GetAreaInfo
         local getter = rawget(_G, "GetLibQuestieDB")
         local savedColor, savedColors = rawget(_G, "GetQuestDifficultyColor"), rawget(_G, "QuestDifficultyColors")
         local savedVector, savedBoards = rawget(_G, "CreateVector2D"), rawget(_G, "GetNumQuestLeaderBoards")
@@ -7540,6 +7541,40 @@ local CHECKS = {
             }, {}), { [721] = true }, {}).ZoneRound(10)
             assert(#unplaced == 1 and #unplaced[1].steps == 1 and unplaced[1].steps[1].kind == "objective",
                 "a turn-in stands before an open objective with no place")
+            -- the round's count of normal quests and its group and dungeon lists; one pass over the quests
+            assert(rounds.count == 4 and #rounds.group == 0 and #rounds.dungeon == 0, "the round's quest counts")
+            local passes = 0
+            local once = Game(Zone(quests, npcs, xp), {}, {})
+            log.GetSuggestedGroupSize = function() passes = passes + 1; return 1 end
+            once.ZoneQuests(10)
+            local perZone = passes
+            passes = 0
+            once.ZoneRound(10)
+            assert(perZone > 0 and passes == perZone, "the round takes one pass over the quests")
+            -- a station is named by the game's area for its spot, else by its first quest; a step carries its state, level and xp
+            local spotZone = Zone({ [730] = { name = "Near", questLevel = 10, startedBy = { { 800 } } },
+                [731] = { name = "Unknown xp", questLevel = 10, startedBy = { { 800 } } } },
+                { [800] = { name = "A", spawns = { [10] = { { 10, 0 } } } } }, { [730] = { 0, 10 } })
+            local areaAt
+            C_MapExplorationInfo.GetExploredAreaIDsAtPosition = function(uiMap, pos)
+                assert(uiMap == 5 and pos.x <= 1 and pos.y <= 1, "the spot as fractions of the map")
+                return areaAt and { areaAt } or nil
+            end
+            map.GetAreaInfo = function(id) return id == 77 and "Elwynn" or nil end
+            local function Named(areaId)
+                areaAt = areaId
+                return Game(spotZone, {}, {}).ZoneRound(10)[1]
+            end
+            local named = Named(77)
+            assert(named.name == "Elwynn" and named.spot.area == 10 and named.spot.x == 10 and named.spot.y == 0,
+                "a station is named by its area and carries its spot")
+            local unnamed = Named(nil)
+            assert(unnamed.name == unnamed.steps[1].name, "a station without an area is named by its first quest")
+            local byQuest = {}
+            for _, st in ipairs(named.steps) do byQuest[st.quest] = st end
+            assert(byQuest[730].state == "available" and byQuest[730].level == 10 and byQuest[730].xp == 10,
+                "a step carries its quest's state, level and experience")
+            assert(byQuest[731].state == "available" and byQuest[731].xp == nil, "an unknown experience stays nil")
             -- 150 quests of 20 places each: ten stations at most, and in time
             local bigQuests, bigNpcs = {}, {}
             for i = 0, 149 do
@@ -7557,6 +7592,7 @@ local CHECKS = {
         end)
         for k, f in pairs(saved) do log[k] = f end
         map.GetWorldPosFromMapPos, map.GetBestMapForUnit, map.GetPlayerMapPosition = savedMap[1], savedMap[2], savedMap[3]
+        C_MapExplorationInfo.GetExploredAreaIDsAtPosition, map.GetAreaInfo = savedExplore, savedArea
         rawset(_G, "GetLibQuestieDB", getter)
         rawset(_G, "GetQuestDifficultyColor", savedColor)
         rawset(_G, "QuestDifficultyColors", savedColors)

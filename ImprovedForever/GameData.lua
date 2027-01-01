@@ -510,18 +510,23 @@ local function Nearest(places, from)
     return best, bestD
 end
 
--- The round's steps of the normal quests: { quest, name, xp, kind, places } in world yards,
--- a step without a place left out
-local function RoundSteps(normal, map)
+-- The round's steps of the normal quests: { quest, name, state, level, xp, kind, places } in
+-- world yards, each place with its spot (map percent) too; a step without a place left out
+local function RoundSteps(normal, map, area)
     local steps = {}
     for _, q in ipairs(normal) do
         for _, step in ipairs(q.steps) do
             local places = {}
             for _, spot in ipairs(step.spots) do
-                places[#places + 1] = Yards(map, spot.x / 100, spot.y / 100)
+                local place = Yards(map, spot.x / 100, spot.y / 100)
+                if place then
+                    place.spot = { area = area, x = spot.x, y = spot.y }
+                    places[#places + 1] = place
+                end
             end
             if #places > 0 then
-                steps[#steps + 1] = { quest = q.id, name = q.name, xp = q.xp, kind = step.kind, places = places }
+                steps[#steps + 1] = { quest = q.id, name = q.name, state = q.state, level = q.level,
+                    xp = q.xp, kind = step.kind, places = places }
             end
         end
     end
@@ -557,19 +562,27 @@ end
 -- The round from the player's place: the next station is, among those that may come
 -- next (a pick-up or objective, or a turn-in whose objectives are all placed), one of
 -- the stations up to SIMILAR_WAY farther than the nearest one; the most experience,
--- at equal experience the nearer. Nil without QuestieDB, the zone's map or the player's place
+-- at equal experience the nearer. Nil without QuestieDB, the zone's map or the player's place.
+-- The zone's group and dungeon quests and the count of its normal ones come with the stations.
+-- The name of the area the game gives for a spot (map percent), nil when it gives none
+local function AreaName(spot, map)
+    local ids = C_MapExplorationInfo.GetExploredAreaIDsAtPosition(map, CreateVector2D(spot.x / 100, spot.y / 100))
+    local id = type(ids) == "table" and ids[1]
+    return id and C_Map.GetAreaInfo(id) or nil
+end
+
 function GD.ZoneRound(area)
     local zone = GD.ZoneQuests(area)
     local map = GD.ZoneTable("areaIdToUiMapId")[area]
     local at = PlayerYards()
     if not (zone and at and type(map) == "number" and map ~= 0) then return nil end
-    local steps = RoundSteps(zone.normal, map)
+    local steps = RoundSteps(zone.normal, map, area)
     local open = {}
     for _, s in ipairs(steps) do
         open[s.quest] = open[s.quest] or 0
         if s.kind == "objective" then open[s.quest] = open[s.quest] + 1 end
     end
-    local stations = {}
+    local stations = { group = zone.group, dungeon = zone.dungeon, count = #zone.normal }
     while #stations < ROUND_STATIONS do
         local nearest = math.huge
         for _, s in ipairs(steps) do
@@ -588,12 +601,14 @@ function GD.ZoneRound(area)
                 end
             end
         end
-        local station = { x = chosen.center.x, y = chosen.center.y, xp = chosen.xp, steps = {} }
+        local station = { x = chosen.center.x, y = chosen.center.y, spot = chosen.center.spot, xp = chosen.xp, steps = {} }
         for _, s in ipairs(chosen.members) do
             s.done = true
             if s.kind == "objective" then open[s.quest] = open[s.quest] - 1 end
-            station.steps[#station.steps + 1] = { quest = s.quest, name = s.name, kind = s.kind }
+            station.steps[#station.steps + 1] = { quest = s.quest, name = s.name, kind = s.kind,
+                state = s.state, level = s.level, xp = s.xp }
         end
+        station.name = AreaName(station.spot, map) or station.steps[1].name
         stations[#stations + 1] = station
         at = chosen.center
     end
