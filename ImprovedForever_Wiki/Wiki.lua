@@ -84,27 +84,7 @@ function LB.NoData()
     return "Drops, vendors, creatures and quests come from the QuestieDB addon: it isn't installed, or its version doesn't fit."
 end
 
--- Zones: QuestieDB's are area ids; the map's are UiMap ids (its tables are
--- Lua source strings, the Forever overrides on top)
-local areaToUi, uiToArea
-local function ZoneMaps()
-    if areaToUi then return end
-    areaToUi, uiToArea = GD.ZoneTable("areaIdToUiMapId"), GD.ZoneTable("uiMapIdToAreaId")
-    for area, ui in pairs(areaToUi) do
-        if ui ~= 0 and not uiToArea[ui] then uiToArea[ui] = area end
-    end
-end
-
-local function ZoneName(area)
-    local name = area and C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
-    return name or (area and area > 0 and ("zone " .. area)) or "Unknown zone"
-end
-
-local function PlayerArea()
-    ZoneMaps()
-    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-    return map and uiToArea[map], map
-end
+local ZoneName, PlayerArea, UiMap = IF.ZoneMap.ZoneName, IF.ZoneMap.PlayerArea, IF.ZoneMap.UiMap
 
 ---------------------------------------------------------------------------
 -- The sources: lists of lines, each { name, line, icon, quality, ... } or
@@ -124,8 +104,7 @@ local function NearestSpawn(spawns, here)
     if here and spawns[here] then best = first(here, spawns[here]) end
     if best then
         -- (in the player's zone: the closest of them)
-        ZoneMaps()
-        local map = areaToUi[here]
+        local map = UiMap(here)
         local pos = map and C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(map, "player")
         if pos then
             local px, py = pos:GetXY()
@@ -808,37 +787,12 @@ LB.Portrait = IF.Book.Portrait
 ---------------------------------------------------------------------------
 -- For the page (WikiPage.lua): the helpers it shares, the waypoint
 ---------------------------------------------------------------------------
-LB.ItemInfo, LB.ItemIcon, LB.ItemID, LB.ZoneName, LB.PlayerArea = ItemInfo, ItemIcon, ItemID, ZoneName, PlayerArea
+LB.ItemInfo, LB.ItemIcon, LB.ItemID, LB.ZoneName = ItemInfo, ItemIcon, ItemID, ZoneName
 LB.SkillName, LB.SpellName, LB.Join, LB.ICONS = SkillName, SpellName, Join, ICONS
 
 function LB.SpotText(spot)
     if not spot then return nil end
     return ZoneName(spot.area) .. format("  %.1f, %.1f", spot.x, spot.y)
-end
-
--- A waypoint at the line's nearest spawn (the map's own pin, tracked): true
--- when set
-function LB.Waypoint(line)
-    local spot = line.spot
-    if not spot then return false end
-    ZoneMaps()
-    local map = areaToUi[spot.area]
-    local point = map and map ~= 0 and UiMapPoint and UiMapPoint.CreateFromCoordinates(map, spot.x / 100, spot.y / 100)
-    if point and C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(map) then
-        C_Map.SetUserWaypoint(point)
-        if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-            C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-        end
-        return true
-    end
-    return false
-end
-
--- A zone's (an area id's) world map, or nil
-function LB.UiMap(area)
-    ZoneMaps()
-    local map = area and areaToUi[area]
-    return map and map ~= 0 and map or nil
 end
 
 ---------------------------------------------------------------------------

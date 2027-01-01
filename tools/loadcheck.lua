@@ -1362,6 +1362,56 @@ local CHECKS = {
         left.__shown, right.__shown = false, false
         rawset(UIParent, "GetEffectiveScale", scale)
     end },
+    { name = "zone map of the core, no Wiki", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if BARE then return end
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        check(IF and IF.ZoneMap, "the core has no zone map")
+        local Z = IF.ZoneMap
+        local saved = {}
+        local function Set(t, k, v)
+            saved[#saved + 1] = { t, k, rawget(t, k) }
+            rawset(t, k, v)
+        end
+        -- (the stand-in QuestieDB's zone: area 12 is map 1429)
+        check(Z.UiMap(12) == 1429, "the zone's map")
+        check(Z.UiMap(nil) == nil and Z.UiMap(999999) == nil, "a zone with no map")
+        local layer = { layerWidth = 1024, layerHeight = 512, tileWidth = 256, tileHeight = 256 }
+        local files = {}
+        for i = 1, 8 do files[i] = 1000 + i end
+        Set(C_Map, "GetMapArtLayers", function(map) return map == 1429 and { layer } or nil end)
+        Set(C_Map, "GetMapArtLayerTextures", function() return files end)
+        Set(_G, "C_MapExplorationInfo", { GetExploredMapTextures = function() return {} end })
+        Set(_G, "UiMapPoint", { CreateFromCoordinates = function(map, x, y) return { map = map, x = x, y = y } end })
+        Set(C_Map, "CanSetUserWaypointOnMap", function(map) return map == 1429 end)
+        local point
+        Set(C_Map, "SetUserWaypoint", function(p) point = p end)
+        local ok, e = pcall(function()
+            local wide, narrow = Z.New(CreateFrame("Frame"), 760), Z.New(CreateFrame("Frame"), 400)
+            check(wide:Draw(1429) and narrow:Draw(1429), "the art not drawn")
+            check(#wide.tiles == 8 and #narrow.tiles == 8, "the base tiles not drawn")
+            local w1, h1 = wide.art:GetSize()
+            local w2, h2 = narrow.art:GetSize()
+            check(w1 == 760 and h1 == 380, "the wide map's size not from its art")
+            check(w2 == 400 and h2 == 200, "the narrow map's size not from its art")
+            check(not Z.New(CreateFrame("Frame"), 300):Draw(999), "a map with no art drawn")
+            check(Z.Waypoint({ area = 12, x = 50, y = 20 }), "the waypoint not set")
+            check(point and point.map == 1429 and point.x == 0.5 and point.y == 0.2, "the waypoint not on the zone's map")
+            check(not Z.Waypoint(nil) and not Z.Waypoint({ area = 999999, x = 1, y = 1 }), "a waypoint set with no map")
+        end)
+        for i = #saved, 1, -1 do rawset(saved[i][1], saved[i][2], saved[i][3]) end
+        if not ok then error(e, 0) end
+    end },
+    { name = "zone map left the Wiki, no forwarding left", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local LB = IF and IF.Wiki
+        if not LB then return end
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        check(LB.UiMap == nil, "the Wiki still forwards UiMap")
+        check(LB.Waypoint == nil, "the Wiki still has its own waypoint")
+        check(LB.PlayerArea == nil, "the Wiki still exports PlayerArea")
+        check(IF.ZoneMap and IF.ZoneMap.UiMap and IF.ZoneMap.Waypoint, "the zone map is not the core's")
+    end },
     -- (the core's dropdown: an action closes it and runs; a hold entry runs
     -- only when Cross is let go after its hold, whatever else is let go)
     { name = "dropdown actions", fn = function()

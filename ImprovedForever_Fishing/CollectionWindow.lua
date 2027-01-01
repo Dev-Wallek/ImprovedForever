@@ -197,8 +197,7 @@ local levels = {}
 local function ZoneLevels(area)
     if levels[area] == nil then
         levels[area] = false
-        local LB = IF.Wiki
-        local map = area and LB and LB.UiMap and LB.UiMap(area)
+        local map = IF.ZoneMap.UiMap(area)
         if map and C_Map and C_Map.GetMapLevels then
             local okLevels, low, high = pcall(C_Map.GetMapLevels, map)
             if okLevels and type(low) == "number" and low > 0 then levels[area] = { low, high or low } end

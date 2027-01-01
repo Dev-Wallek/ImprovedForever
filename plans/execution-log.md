@@ -204,3 +204,4 @@
 | ImprovedForever/plans/auction-rebuild.md | S-266 | Alle Artikel in einer Anfrage | ✅ | 2027-01-01 |
 | ImprovedForever/plans/what-now.md | S-381 | Auswahl der Quests | ✅ | 2027-01-01 |
 | ImprovedForever/plans/what-now.md | S-382 | Runde | ✅ | 2027-01-01 |
+| ImprovedForever/plans/what-now.md | S-402 | Kartenbild und Wegpunkt für alle Module | ✅ | 2027-01-01 |

@@ -42,6 +42,7 @@ RecipeData.lua
 NpcData.lua
 FishingData.lua
 GameData.lua
+ZoneMap.lua
 Ledger.lua
 LedgerSources.lua
 Recipes.lua
