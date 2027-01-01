@@ -1680,6 +1680,15 @@ local function Send()
     A.lastQuery = search
 end
 
+-- The prices of many goods in one request (its answer is read by the watchlist
+-- alone); it is one of the minute's searches. false: none sent.
+function A.SendBulk(itemKeys)
+    if not A.Free() or SearchesInMinute() >= SEARCH_LIMIT then return false end
+    AH.SearchForItemKeys(itemKeys, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } })
+    A.searchedAt[#A.searchedAt + 1] = GetTime()
+    return true
+end
+
 -- itemLevel: gear's own (results of that level preferred, when there are
 -- any); itemKey: a browse result's (buying), searched as it is
 function A.Search(itemID, commodity, itemLevel, fn, itemKey)

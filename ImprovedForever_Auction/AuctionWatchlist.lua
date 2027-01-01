@@ -48,6 +48,11 @@ local f, box, rows, search, money, emptyText, status, age
 local sel, top = 1, 1
 local struck = {}              -- [itemID] = its last search had something at its max buy-in or less
 local lookedAt = {}            -- [itemID] = when its last search was sent
+local BULK_MAX, BULK_WAIT, SEARCH_AGAIN = 100, 5, 10
+local bulkAt, bulkIDs          -- the goods' request sent (its answer waited for), and the goods in it
+local bulkNext = 1             -- the first good of the next request
+local bulkSeen = {}            -- [itemID] = { price, qty } of the last answer (nil: not listed there)
+local bulkHot = {}             -- [itemID] = true: its price at its max or less changed, searched at once
 local editing                  -- the entry whose max is being typed (with the mouse)
 local waiting                  -- the entry a held press waits to buy
 local clicked, clickedAt       -- the entry whose Buy field the mouse pressed last, and when
@@ -610,12 +615,78 @@ local function Pressed(now)
     return e and e.on and e.max and Info(e) and e or nil
 end
 
+-- The gear on the list, in turn (the stackable goods come from the bulk request)
 local function Next()
     local best
     for _, e in ipairs(List()) do
-        if e.on and Info(e) and (not best or (lookedAt[e.id] or 0) < (lookedAt[best.id] or 0)) then best = e end
+        if e.on and Info(e) and not Info(e).isCommodity
+            and (not best or (lookedAt[e.id] or 0) < (lookedAt[best.id] or 0)) then
+            best = e
+        end
     end
     return best
+end
+
+-- The stackable goods on the list: their prices come in one request
+local function Goods()
+    local goods = {}
+    for _, e in ipairs(List()) do
+        local info = e.on and Info(e)
+        if info and info.isCommodity then goods[#goods + 1] = e end
+    end
+    return goods
+end
+
+-- The goods' prices in one request (BULK_MAX at most; the rest in turn after) when the
+-- house is quiet; the next one waits for this one's answer, or BULK_WAIT seconds
+local function BulkTick(now)
+    if bulkAt and now - bulkAt >= BULK_WAIT then bulkAt = nil end
+    if bulkAt or BY.tab ~= "watch" or not A.Quiet(nil) then return end
+    local goods = Goods()
+    if #goods == 0 then return end
+    if #goods <= BULK_MAX or bulkNext > #goods then bulkNext = 1 end
+    local ids, keys = {}, {}
+    for i = bulkNext, math.min(bulkNext + BULK_MAX - 1, #goods) do
+        ids[#ids + 1] = goods[i].id
+        keys[#keys + 1] = AH.MakeItemKey(goods[i].id)
+    end
+    if not A.SendBulk(keys) then return end
+    bulkNext = bulkNext + #ids
+    bulkIDs, bulkAt = ids, now
+    -- (a Buy list still incomplete: loaded again when its tab is shown)
+    if BY.sweeping or BY.sweepMore or BY.searching then BY.stale = true end
+end
+
+-- The house's browse answer to the goods' request: each one's lowest price and how many are
+-- up, kept for this list only. A good not in it counts as not listed.
+function WL.Answer()
+    if not bulkAt then return false end
+    bulkAt = nil
+    local got = {}
+    for _, r in ipairs(AH.GetBrowseResults() or {}) do
+        if r.itemKey and r.minPrice then got[r.itemKey.itemID] = r end
+    end
+    for _, id in ipairs(bulkIDs) do
+        local r, old = got[id], bulkSeen[id]
+        local new = r and { price = r.minPrice, qty = r.totalQuantity }
+        bulkSeen[id] = new
+        bulkHot[id] = new and (not old or old.price ~= new.price or old.qty ~= new.qty) or nil
+        local i = Find(id)
+        local e = i and List()[i]
+        if e and not (new and e.max and new.price <= e.max) then struck[id] = false end
+    end
+    return true
+end
+
+-- A good due a single search: its bulk price at its max or less, changed since the last
+-- answer, or not searched for SEARCH_AGAIN seconds
+local function Due(now)
+    for _, e in ipairs(List()) do
+        local b = e.on and bulkSeen[e.id]
+        if b and e.max and b.price <= e.max and (bulkHot[e.id] or now - (lookedAt[e.id] or 0) >= SEARCH_AGAIN) then
+            return e
+        end
+    end
 end
 
 function WL.Update(now)
@@ -643,10 +714,11 @@ function WL.Update(now)
     BY.InFront(e and e.on and Cheap(e) > 0 and Result(e) or nil, Deal, now)
     -- (at its max: the house is the press's, the deal in front keeps it fresh)
     if pressed and Cheap(pressed) > 0 then return end
-    e = A.Quiet(nil, pressed ~= nil) and (pressed or Next())
+    BulkTick(now)
+    e = A.Quiet(nil, pressed ~= nil) and (pressed or Due(now) or Next())
     if not e then return end
     local commodity = Info(e).isCommodity
-    lookedAt[e.id], BY.backAt = now, now
+    lookedAt[e.id], BY.backAt, bulkHot[e.id] = now, now, nil
     A.Search(e.id, commodity, nil, function() Searched(e) end, not commodity and AH.MakeItemKey(e.id) or nil)
 end
 

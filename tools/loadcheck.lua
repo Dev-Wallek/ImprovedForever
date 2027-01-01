@@ -697,12 +697,12 @@ local function AuctionRig(commodity)
     local IF = ImprovedForever
     local DT, BY, A, AH, CI = IF.AuctionDetail, IF.AuctionBuy, IF.Auction, C_AuctionHouse, C_Item
     local key = { itemID = commodity and -41 or -40, itemLevel = 0, itemSuffix = 0 }
-    local rig = { now = 5000, calls = {}, rows = {}, key = key, DT = DT, BY = BY, A = A, money = 1000000, left = 30 }
+    local rig = { now = 5000, calls = {}, rows = {}, bulks = {}, key = key, DT = DT, BY = BY, A = A, money = 1000000, left = 30 }
     local names = { "IsThrottledMessageSystemReady", "GetItemKeyInfo", "HasFullItemSearchResults",
         "GetNumItemSearchResults", "GetItemSearchResultInfo", "HasFullCommoditySearchResults",
         "GetNumCommoditySearchResults", "GetCommoditySearchResultInfo", "SendSearchQuery", "PlaceBid",
         "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase",
-        "GetQuoteDurationRemaining" }
+        "GetQuoteDurationRemaining", "SearchForItemKeys", "GetBrowseResults" }
     local saved = {}
     for _, n in ipairs(names) do saved[n] = AH[n] end
     local function Record(name)
@@ -727,6 +727,9 @@ local function AuctionRig(commodity)
         local r = rig.rows[i]
         return { unitPrice = r[2], quantity = r[3] or 1, auctionID = r[1], numOwnerItems = r[4] or 0 }
     end
+    -- (the goods' request: its keys kept; the house's browse answer is rig.browse)
+    AH.SearchForItemKeys = function(keys) rig.bulks[#rig.bulks + 1] = keys end
+    AH.GetBrowseResults = function() return rig.browse or {} end
     local was = { CI.GetItemInfo, rawget(_G, "GetMoney"), BY.IsShown, GetTime, A.IsOpen, IF.Input.Pad,
         BY.window.__shown, BY.tab, BY.armed, BY.detailFocus }
     CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, 100 end
@@ -3540,6 +3543,110 @@ local CHECKS = {
         if not ok then error(err, 0) end
     end },
     -- (the server takes 100 searches a minute: 10 kept for the player, a buy never counted)
+    -- (the watchlist's prices: the stackable goods in one request (100 at most, the rest in turn),
+    -- gear apart; a hit searched at once once its price changed, else each 10 s; the sound after
+    -- that search only; the Buy list and the house prices left alone)
+    { name = "auction watchlist prices in one request", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local WL = IF and IF.AuctionWatchlist
+        if not WL then return end
+        local AH = C_AuctionHouse
+        local rig = AuctionRig(true)
+        local BY, A = rig.BY, rig.A
+        local db = rawget(_G, "ImprovedForeverAuctionDB")
+        local kept, copper, info = db and db.watchlist, AH.SupportsCopperValues, AH.GetItemKeyInfo
+        local makeKey, quiet, searchItem = AH.MakeItemKey, A.Quiet, A.Search
+        local watchSound, results = A.Settings().watchSound, BY.results
+        local play, plays = rawget(_G, "PlaySound"), 0
+        AH.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0 } end
+        AH.SupportsCopperValues = function() return true end
+        AH.GetItemKeyInfo = function(key) return { isCommodity = key.itemID ~= -2, itemName = "Test", quality = 1 } end
+        ImprovedForeverAuctionDB = db or {}
+        local list = {}
+        ImprovedForeverAuctionDB.watchlist = list
+        local ok, err = pcall(function()
+            local page
+            for _, t in ipairs(BY.TABS) do
+                if t.key == "watch" then page = t end
+            end
+            assert(page == WL, "no Watchlist tab")
+            if not page.frame then page.frame = page.Build(CreateFrame("Frame")) end
+            BY.tab = "watch"
+            page.Show()
+            -- (a frame of time: the answer to the request sent in it, the house's browse)
+            local function tick(by, browse)
+                rig.now = rig.now + by
+                page.Update(rig.now)
+                rig.browse = browse or {}
+                fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+            end
+            local asked = {}
+            A.Search = function(id) asked[#asked + 1] = id end
+            -- (101 goods: 100, then the 101st, then 100 again)
+            for i = 1, 101 do list[i] = { id = -1000 - i, on = true } end
+            tick(6)
+            tick(6)
+            tick(6)
+            assert(#rig.bulks == 3, "requests: " .. #rig.bulks)
+            assert(#rig.bulks[1] == 100 and #rig.bulks[2] == 1 and #rig.bulks[3] == 100,
+                "sizes: " .. #rig.bulks[1] .. " " .. #rig.bulks[2] .. " " .. #rig.bulks[3])
+            assert(rig.bulks[2][1].itemID == -1101, "the second request not the 101st good")
+            assert(#asked == 0, "searched without a hit: " .. table.concat(asked, " "))
+            -- (gear: searched alone, kept out of the request)
+            list = {}
+            ImprovedForeverAuctionDB.watchlist = list
+            list[1], list[2] = { id = -41, on = true, max = 100 }, { id = -2, on = true, max = 100 }
+            rig.bulks, asked = {}, {}
+            tick(6)
+            assert(#rig.bulks == 1 and #rig.bulks[1] == 1 and rig.bulks[1][1].itemID == -41, "gear in a request")
+            assert(#asked > 0, "the gear not searched")
+            for _, id in ipairs(asked) do assert(id == -2, "a good searched alone: " .. id) end
+            -- (a hit: one single search at once when its price changed; unchanged, none
+            -- for 10 s, then one)
+            list[1], list[2] = { id = -41, on = true, max = 100 }
+            asked = {}
+            A.Search = function(id) asked[#asked + 1] = id end
+            local hit = { { itemKey = { itemID = -41 }, minPrice = 90, totalQuantity = 5 } }
+            tick(6, hit)
+            assert(#asked == 0, "a search before the price is known")
+            tick(1, hit)
+            assert(#asked == 1, "a changed hit not searched at once: " .. #asked)
+            tick(1, hit)
+            assert(#asked == 1, "an unchanged hit searched within 10 s")
+            tick(8, hit)
+            assert(#asked == 1, "an unchanged hit searched at 9 s")
+            tick(1, hit)
+            assert(#asked == 2, "an unchanged hit not searched at 10 s")
+            tick(1, { { itemKey = { itemID = -41 }, minPrice = 85, totalQuantity = 5 } })
+            tick(1, { { itemKey = { itemID = -41 }, minPrice = 85, totalQuantity = 5 } })
+            assert(#asked == 3, "a cheaper hit not searched at once: " .. #asked)
+            -- (no sound before the single search; the Buy list and the house prices are left alone)
+            A.Search = searchItem
+            rawset(_G, "PlaySound", function() plays = plays + 1 end)
+            A.Settings().watchSound = true
+            local shown = { 7 }
+            BY.results = shown
+            rig.rows = { { 1, 80, 5 } }
+            tick(6, { { itemKey = { itemID = -41 }, minPrice = 80, totalQuantity = 5 } })
+            assert(plays == 0, "a sound before the single search")
+            assert(A.Listed(-41) == nil and BY.results == shown, "the watchlist's answer changed the Buy list or the house prices")
+            rig.now = rig.now + 1
+            page.Update(rig.now)
+            assert(plays == 0, "a sound before its answer")
+            rig.answer()
+            assert(plays == 1, "no sound once the single search answered: " .. plays)
+            tick(6)
+        end)
+        ImprovedForeverAuctionDB.watchlist = kept
+        AH.MakeItemKey, AH.SupportsCopperValues, AH.GetItemKeyInfo = makeKey, copper, info
+        A.Quiet, A.Search, A.Settings().watchSound = quiet, searchItem, watchSound
+        BY.results = results
+        rawset(_G, "PlaySound", play)
+        -- (the real search of the goods left its listings in the session: the Buy tab's deals read them)
+        A.Clear()
+        rig.restore()
+        if not ok then error(err, 0) end
+    end },
     { name = "auction searches a minute", fn = function()
         local A = rawget(_G, "ImprovedForever") and ImprovedForever.Auction
         if not (A and A.searchedAt) then return end
@@ -4843,17 +4950,19 @@ local CHECKS = {
             page.Render()
             page.Hints()
             page.MouseHints()
-            -- (in turn, those that are on; one off never; none while the house is busy)
+            -- (the goods that are on in one request; one off never; none while the house is busy)
             local asked = {}
             A.Search = function(id, commodity, _, fn) asked[#asked + 1] = id end
             for _ = 1, 4 do
                 rig.now = rig.now + 1
                 page.Update(rig.now)
             end
-            assert(table.concat(asked, " ") == "-41 -42 -41 -42", "searched: " .. table.concat(asked, " "))
+            assert(#asked == 0, "searched without a hit: " .. table.concat(asked, " "))
+            assert(#rig.bulks == 1 and #rig.bulks[1] == 2 and rig.bulks[1][1].itemID == -41
+                and rig.bulks[1][2].itemID == -42, "the goods not asked in one request")
             A.Quiet = function() return false end
             page.Update(rig.now + 1)
-            assert(#asked == 4, "searched while the house is busy")
+            assert(#asked == 0 and #rig.bulks == 1, "asked while the house is busy")
             A.Quiet, A.Search = quiet, searchItem
             -- (a sound as one that is on, picked or not, comes to its max, once until that is gone; off: none)
             local play, plays, heard = rawget(_G, "PlaySound"), 0, {}
@@ -4869,10 +4978,13 @@ local CHECKS = {
                         searchItem(id, commodity, nil, fn)
                         rig.answer()
                     end
-                    for _ = 1, 2 do
-                        rig.now = rig.now + 5
-                        page.Update(rig.now)
-                    end
+                    -- (the price in the request's answer, then its single search)
+                    rig.now = rig.now + 5
+                    page.Update(rig.now)
+                    rig.browse = { { itemKey = { itemID = -41 }, minPrice = price, totalQuantity = 5 } }
+                    if on then fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+                    rig.now = rig.now + 5
+                    page.Update(rig.now)
                     heard[#heard + 1] = plays
                 end
             end

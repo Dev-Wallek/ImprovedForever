@@ -2183,6 +2183,10 @@ function BY.SetTab(key)
     if old then old.Hide() else buyPage:Hide() end
     if GameTooltip:GetOwner() == win then GameTooltip:Hide() end
     BY.tab, BY.held = key, nil
+    -- (a list the watchlist's request cut short: loaded again)
+    if key == "buy" and BY.stale then
+        BY.stale, BY.sweeping, BY.sweepMore, BY.searching, BY.filling = false, false, false, false, false
+    end
     -- (an item's screen open: closed, back home)
     DT().Close(true)
     DT().Home()
@@ -2771,6 +2775,9 @@ events:SetScript("OnEvent", function(_, event, ...)
         win:Hide()
         SyncNative()
     elseif not win:IsShown() then
+        return
+    elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" and IF.AuctionWatchlist.Answer() then
+        -- (the watchlist's prices request: not this list's)
         return
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
         ResultsIn((...))
