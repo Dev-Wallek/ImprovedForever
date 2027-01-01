@@ -7588,6 +7588,40 @@ local CHECKS = {
         _G.issecretvalue = was
         if not ok then error(e, 0) end
     end },
+    -- (S-373: characters by their full name: namesakes keep their own entries, the old "-Olaaf" entry is renamed at login, AltSkills counts a namesake as a twink)
+    { name = "characters by full name", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        if not (IF and IF.GameData and IF.Ledger) then return end
+        local GD, L = IF.GameData, IF.Ledger
+        local wasName, wasFull, wasLedger, wasSkills = UnitName, GetUnitName, IF.db.ledger, IF.db.charSkills
+        local ok, e = pcall(function()
+            local faction = UnitFactionGroup("player")
+            local full = "Olaaf Faalo"
+            UnitName = function() return "Olaaf" end
+            GetUnitName = function() return full end
+            -- (the entry and the booking index of the update's first name)
+            IF.db.ledger = { chars = { "Realm-Olaaf" }, e = {}, d = {}, bal = {} }
+            IF.db.charSkills = { ["Realm-Olaaf"] = { realm = "Realm", faction = faction, name = "Olaaf", seen = time() } }
+            GD.Rename()
+            local skills = IF.db.charSkills
+            assert(skills["Realm-Olaaf"] == nil and skills["Realm-Olaaf Faalo"] and skills["Realm-Olaaf Faalo"].name == "Olaaf", "the old entry is renamed")
+            assert(IF.db.ledger.chars[1] == "Realm-Olaaf Faalo" and #IF.db.ledger.chars == 1, "the booking index keeps its character")
+            GD.RecordSkills()
+            assert(L.Me() == 1 and #IF.db.ledger.chars == 1, "no second ledger character after login")
+            local n = 0
+            for _ in pairs(skills) do n = n + 1 end
+            assert(n == 1, "no second charSkills entry after login: " .. n)
+            -- (a second Olaaf: his own entry and his own index)
+            full = "Olaaf Smith"
+            GD.RecordSkills()
+            assert(skills["Realm-Olaaf Smith"] and skills["Realm-Olaaf Faalo"], "namesakes, two entries")
+            assert(L.Me() == 2 and #IF.db.ledger.chars == 2, "namesakes, two ledger characters")
+            local alts = GD.AltSkills()
+            assert(#alts == 1 and alts[1].full == "Olaaf Faalo", "the namesake counts as a twink: " .. #alts)
+        end)
+        UnitName, GetUnitName, IF.db.ledger, IF.db.charSkills = wasName, wasFull, wasLedger, wasSkills
+        if not ok then error(e, 0) end
+    end },
     -- (S-229: bookings over days and characters sum up the same before and after compaction)
     { name = "ledger: sums", fn = function()
         local IF = rawget(_G, "ImprovedForever")
