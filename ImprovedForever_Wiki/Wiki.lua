@@ -1025,6 +1025,8 @@ watcher:SetScript("OnUpdate", function()
         and (uiFocus or AnyBagOpen() or LootOpen()) and not (IF.Destroy and IF.Destroy.panel:IsShown())
         and not (IF.AuctionBuy and IF.AuctionBuy.window and IF.AuctionBuy.window:IsShown())
     local key = LB.Key()
+    -- (the profession window's RS is its Set Amount: LT + A opens the Wiki there)
+    if key == "PADRSTICK" and IF.Recipes.Legend() then active = false end
     local down = key ~= nil and IsKeyDown(key)
     if not active or not down then
         if hold then LB.HoldHide() end
@@ -1053,6 +1055,34 @@ watcher:SetScript("OnUpdate", function()
     LB.HoldHide()
     if tipsBefore ~= nil and TipsOff() ~= tipsBefore and IF.Destroy then IF.Destroy.SetTipsOff(tipsBefore) end
     LB.Open(hold.item, hold.origin)
+end)
+
+---------------------------------------------------------------------------
+-- The profession window: LT held + A opens the page of what the recipe under
+-- the cursor (else the one shown) makes, the prompt in the window's legend.
+-- Watched, never bound, as Add Task's RT + A (the Auction module's).
+---------------------------------------------------------------------------
+local RECIPE_HELD, RECIPE_KEY = "PADLTRIGGER", "PAD1"
+local recipePrompt = IF.LegendPrompt({ { { RECIPE_HELD, RECIPE_KEY }, nil, "Wiki", plus = true } })
+local recipeDown, recipeShown = false, false   -- (the prompt up last frame: a press that closed a window isn't one here)
+local recipeRead, recipeMakes                  -- the recipe read last, the item it makes (nil: none, an enchant)
+CreateFrame("Frame"):SetScript("OnUpdate", function()
+    if not IF.db or not IsKeyDown then return end
+    local legend = LB.Settings().enabled and not IF.InCombat() and not IF.Focus.Holding() and IF.Recipes.Legend()
+    local recipe = legend and (IF.Recipes.Cursor() or IF.Recipes.Shown())
+    if recipe and recipe ~= recipeRead then
+        local read = IF.Recipes.Read(recipe)
+        recipeRead, recipeMakes = read and recipe, read and read.output
+    end
+    local open = recipe and recipe == recipeRead and recipeMakes
+    local down = IsKeyDown(RECIPE_KEY)
+    local press = down and not recipeDown and recipeShown
+    recipeDown, recipeShown = down, open and true or false
+    recipePrompt:Join(open and legend.promptContainerFrame or nil)
+    if open and press and IsKeyDown(RECIPE_HELD) then
+        LB.originFrame = _G.ProfessionsFrame
+        LB.Open(open, "ui")
+    end
 end)
 
 ---------------------------------------------------------------------------

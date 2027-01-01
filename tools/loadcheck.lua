@@ -1499,6 +1499,15 @@ local CHECKS = {
             check(not prompt:IsShown(), "no box, prompt shown")
             -- (rawget: a stand-in frame answers an unset field with a stub, not nil)
             check(rawget(prompt, "defs") == nil, "a prompt with no box keeps its defs: the input's relayout shows it")
+            -- (two at the same box: side by side; the first gone, the second at the box)
+            local second = IF.LegendPrompt({ { "PAD4", nil, "Wiki" } })
+            prompt:Join(box)
+            second:Join(box)
+            check(select(2, second:GetPoint(1)) == prompt, "a second prompt over the first")
+            prompt:Join(nil)
+            second:Join(box)
+            check(select(2, second:GetPoint(1)) == box, "the second prompt stays beside a hidden one")
+            second:Join(nil)
             check(not touched, "the game's box was set")
         end)
         IF.Input.Pad = padWas
@@ -5470,6 +5479,53 @@ local CHECKS = {
         button.SetPoint = setPoint
         TC.Open = open
         for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+        if not ok then error(err, 0) end
+    end },
+    -- (the profession window's Wiki: LT held + A on a recipe opens what it makes, A alone never, nothing for an enchant)
+    { name = "wiki from the profession window", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local LB = IF and IF.Wiki
+        if not (LB and IF.Recipes) then return end
+        local R, down, opened, makes = IF.Recipes, {}, {}, 2454
+        local watch
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts and f.__scripts.OnUpdate
+            for i = 1, 20 do
+                local name = fn and debug.getupvalue(fn, i)
+                if not name then break end
+                if name == "recipePrompt" then watch = fn end
+            end
+        end
+        assert(watch, "no watch")
+        local was = { key = rawget(_G, "IsKeyDown"), open = LB.Open, legend = R.Legend, cursor = R.Cursor,
+            read = R.Read, holding = IF.Focus.Holding, combat = IF.InCombat }
+        rawset(_G, "IsKeyDown", function(key) return down[key] or false end)
+        LB.Open = function(item, origin) opened[#opened + 1] = item .. origin end
+        R.Legend = function() return { promptContainerFrame = CreateFrame("Frame") } end
+        R.Cursor = function() return makes or 7 end
+        R.Read = function() return { output = makes } end
+        IF.Focus.Holding, IF.InCombat = function() end, function() return false end
+        local function Tap() down.PAD1 = true watch() watch() down.PAD1 = nil watch() end
+        local ok, err = pcall(function()
+            watch()
+            Tap()
+            assert(#opened == 0, "A alone opened the Wiki")
+            down.PADLTRIGGER = true
+            Tap()
+            assert(#opened == 1 and opened[1] == "2454ui", "LT + A opened " .. tostring(opened[1]))
+            makes = nil
+            Tap()
+            assert(#opened == 1, "a page for an enchant")
+            makes = 2454
+            IF.Focus.Holding = function() return true end
+            Tap()
+            assert(#opened == 1, "opened while a window of ours has the pad")
+        end)
+        R.Legend = function() end
+        watch()
+        rawset(_G, "IsKeyDown", was.key)
+        LB.Open, R.Legend, R.Cursor, R.Read = was.open, was.legend, was.cursor, was.read
+        IF.Focus.Holding, IF.InCombat = was.holding, was.combat
         if not ok then error(err, 0) end
     end },
     { name = "auction filter drawer", fn = function()

@@ -485,22 +485,33 @@ end
 -- A prompt of ours joined to the right edge of the game's legend box, in
 -- IF.InputLegend's look: legend:Join(box) lays it out beside box, the same
 -- top and bottom, the borders merged by LEGEND_JOIN (a gap: a positive
--- number); Join(nil) hides it for good (its defs go, so the input's relayout
--- leaves it be). The box is only read, never set.
+-- number), or beside the prompt made before it that is at the same box;
+-- Join(nil) hides it for good (its defs go, so the input's relayout leaves
+-- it be). The box is only read, never set.
 local LEGEND_JOIN = -6
+local joined = {}   -- (every prompt, as made)
 function IF.LegendPrompt(defs)
     local legend = IF.InputLegend(UIParent)
     legend:SetClampedToScreen(false)
+    joined[#joined + 1] = legend
     function legend:Join(box)
-        if not box then return self:Set(nil) end
-        -- (laid out again only when the box is another one, or the prompt was hidden)
-        if self.box == box and self:IsShown() then return end
-        self.box = box
-        self:SetFrameStrata(box:GetFrameStrata())
-        self:SetFrameLevel(box:GetFrameLevel() + 2)
+        if not box then
+            self.box = nil
+            return self:Set(nil)
+        end
+        local at = box
+        for _, other in ipairs(joined) do
+            if other == self then break end
+            if other.box == box and other:IsShown() then at = other end
+        end
+        -- (laid out again only when it goes beside another one, or the prompt was hidden)
+        if self.at == at and self:IsShown() then return end
+        self.box, self.at = box, at
+        self:SetFrameStrata(at:GetFrameStrata())
+        self:SetFrameLevel(at:GetFrameLevel() + 2)
         self:ClearAllPoints()
-        self:SetPoint("TOPLEFT", box, "TOPRIGHT", LEGEND_JOIN, 0)
-        self:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", LEGEND_JOIN, 0)
+        self:SetPoint("TOPLEFT", at, "TOPRIGHT", LEGEND_JOIN, 0)
+        self:SetPoint("BOTTOMLEFT", at, "BOTTOMRIGHT", LEGEND_JOIN, 0)
         self:Set(defs)
     end
     return legend

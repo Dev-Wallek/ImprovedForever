@@ -45,6 +45,29 @@ function R.Shown()
     return ok and info and info.recipeID or nil
 end
 
+-- The profession window's legend, while it shows (its crafting page's; read only)
+function R.Legend()
+    local frame = _G.ProfessionsFrame
+    local footer = frame and frame:IsShown() and frame.craftingPageFooter
+    local legend = footer and footer.isShown and footer.inputLegend
+    return legend and legend:IsVisible() and legend or nil
+end
+
+-- The recipe of the profession window's list the game's cursor is on (read only; nil: none)
+function R.Cursor()
+    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
+    local list = page and page.RecipeList
+    local nav = _G.SmartNavigation
+    if not (list and list:IsVisible() and nav and nav.GetCurrentButton) then return nil end
+    local ok, id = pcall(function()
+        local row = nav:GetCurrentButton()
+        while row and not row.GetElementData do row = row:GetParent() end
+        local info = row and row:GetElementData():GetData().recipeInfo
+        return info and info.recipeID
+    end)
+    return ok and id or nil
+end
+
 -- How many the bags allow now
 function R.Craftable(recipeID)
     local ui = C_TradeSkillUI

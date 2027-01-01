@@ -394,29 +394,6 @@ local ADD_KEY, ADD_HELD = "PAD1", "PADRTRIGGER"
 local addPrompt = IF.LegendPrompt({ { { ADD_HELD, ADD_KEY }, nil, "Add Task", plus = true } })
 local addWasDown, addShown = false, false   -- (the prompt up last frame: a press that closed the panel isn't one here)
 
--- The profession window's legend, while it shows (its crafting page's)
-local function ProfessionLegend()
-    local frame = _G.ProfessionsFrame
-    local footer = frame and frame:IsShown() and frame.craftingPageFooter
-    local legend = footer and footer.isShown and footer.inputLegend
-    return legend and legend:IsVisible() and legend or nil
-end
-
--- The recipe of the profession window's list the game's cursor is on (read only; nil: none)
-local function CursorRecipe()
-    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
-    local list = page and page.RecipeList
-    local nav = _G.SmartNavigation
-    if not (list and list:IsVisible() and nav and nav.GetCurrentButton) then return nil end
-    local ok, id = pcall(function()
-        local row = nav:GetCurrentButton()
-        while row and not row.GetElementData do row = row:GetParent() end
-        local info = row and row:GetElementData():GetData().recipeInfo
-        return info and info.recipeID
-    end)
-    return ok and id or nil
-end
-
 -- An Add Task button of ours at the bottom right of the recipe shown, else
 -- under the profession window (our own frame, only placed against the game's)
 local addButton = K.NewFrame("Button", "ImprovedForeverAddTaskButton", UIParent, "UIPanelButtonTemplate")
@@ -467,8 +444,8 @@ watch:SetScript("OnUpdate", function()
     local down = IsKeyDown and IsKeyDown(ADD_KEY) or false
     local press = down and not addWasDown and addShown
     addWasDown = down
-    local recipe = not panel:IsShown() and not IF.InCombat() and (CursorRecipe() or shown)
-    local legend = recipe and ProfessionLegend() or nil
+    local recipe = not panel:IsShown() and not IF.InCombat() and (IF.Recipes.Cursor() or shown)
+    local legend = recipe and IF.Recipes.Legend() or nil
     addShown = legend ~= nil
     addPrompt:Join(legend and legend.promptContainerFrame)
     if press and IsKeyDown(ADD_HELD) then
@@ -480,9 +457,9 @@ end)
 -- /if addprobe: why "Add Task" shows or not (each check's answer)
 function TC.Probe()
     local frame = _G.ProfessionsFrame
-    local legend = ProfessionLegend()
+    local legend = IF.Recipes.Legend()
     IF.Print("addprobe: window " .. tostring(frame and frame:IsShown()) .. ", recipe " .. tostring(IF.Recipes.Shown())
-        .. ", cursor on list " .. tostring(CursorRecipe()) .. ", legend " .. tostring(legend ~= nil)
+        .. ", cursor on list " .. tostring(IF.Recipes.Cursor()) .. ", legend " .. tostring(legend ~= nil)
         .. (legend and (", wrap " .. tostring(legend.wrapAroundRowWidth)) or ""))
     if legend then
         local box = legend.promptContainerFrame
