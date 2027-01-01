@@ -41,6 +41,18 @@ Entwürfe: https://claude.ai/artifact/8tJt3ZgDa1skZnFPdYqsSH, gewählt Schnäppc
 
 ### S-266 Alle Artikel in einer Anfrage
 `SearchForItemKeys` für die ganze Merkliste; die Einzelsuche bleibt für Treffer. Die Sonde (01.01.2027) bestätigt es: 1, 10, 50 und 100 Artikel kommen je in einer Anfrage vollständig, meist in 0,2 bis 0,9 s (einmal 3,35 s); 99 Anfragen hintereinander, keine verloren.
+Decided: The watchlist asks for the prices of all its stackable goods (commodities) with one C_AuctionHouse.SearchForItemKeys call, at most 100 item keys per call; with more goods the calls take turns.
+Decided: Gear (not a commodity) keeps the single search as today and is never in the bulk request.
+Decided: Each bulk request counts as one search against the minute limit (SEARCH_LIMIT with SEARCH_RESERVE), and none is sent when A.SearchesInMinute() says the limit is reached.
+Decided: The bulk answer is read from AUCTION_HOUSE_BROWSE_RESULTS_UPDATED and C_AuctionHouse.GetBrowseResults() (minPrice, totalQuantity), only while the watchlist waits for its own request.
+Decided: A good whose price in the bulk answer is at or under the player's max price, and whose price or quantity differs from the last answer, gets a single search at once; while it stays at or under the max unchanged, a single search at most every 10 seconds.
+Decided: The watchlist's sound plays only after the single search confirmed the price, never from the bulk answer alone.
+Decided: An item missing from the bulk answer counts as not listed for the watchlist only.
+Decided: The Buy tab never reads the watchlist's bulk answer as its own: A.BrowseHouse, BY.Swept and ResultsIn leave it alone, so no other good is counted as gone.
+Decided: A Buy list that was still incomplete when the watchlist sent its request is loaded again when the player switches back to the Buy tab.
+Decided: Buying stays as it is: only on the last single search's auction, by the player's press.
+Decided: No window, text or layout changes.
+Decided: tools/loadcheck.lua has checks for: 101 goods make two requests in turn, gear is left out, a hit triggers one single search, an unchanged hit none within 10 seconds, no sound before the single search, and a watchlist answer does not change the Buy tab's list or the kept house prices.
 
 Depends on: S-265
 
