@@ -2081,6 +2081,10 @@ local CHECKS = {
             assert(spells(list.trainer) == "1001", "trainer group: " .. spells(list.trainer))
             assert(spells(list.recipe) == "1002,1004", "recipe group: " .. spells(list.recipe))
             assert(spells(list.later) == "1003,1005", "later group: " .. spells(list.later))
+            GD.NoteLearned(1001)
+            GD.NoteLearned(1007)
+            assert(spells(GD.LearnList(165).trainer) == "", "a recipe just learned leaves the list")
+            assert(me.learned[1007] == nil, "an unopened profession's recipe is noted")
             me.opened = {}
             assert(GD.LearnList(165).opened == false, "an unopened profession lists recipes")
         end)

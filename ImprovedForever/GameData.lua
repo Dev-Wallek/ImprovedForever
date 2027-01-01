@@ -853,6 +853,13 @@ function GD.RecordLearned()
     end
 end
 
+-- A recipe learned with the profession window closed (an unopened profession
+-- is read whole when its window opens)
+function GD.NoteLearned(spell)
+    local me, row = GD.Character(), GD.Recipes().rows[spell]
+    if me and me.opened and row and me.opened[row[1]] then me.learned[spell] = row[1] end
+end
+
 -- A profession's recipes the character has not learned, in three groups:
 -- trainer (now, from a trainer), recipe (now, from a recipe item or of
 -- unknown source), later. Before its window was opened on this character:
@@ -901,18 +908,21 @@ for event in pairs(SKILL_EVENTS) do
 end
 -- (his quests and bags matter to the others once he is logged out)
 pcall(skillEvents.RegisterEvent, skillEvents, "PLAYER_LOGOUT")
+pcall(skillEvents.RegisterEvent, skillEvents, "NEW_RECIPE_LEARNED")
 -- (what an upgrade for them is measured by)
 for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE" }) do
     pcall(skillEvents.RegisterEvent, skillEvents, event)
 end
 -- (an enchant put on a worn item: only the worn links are read again)
 skillEvents:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+-- (level: of PLAYER_LEVEL_UP; NEW_RECIPE_LEARNED gives the recipe there)
 skillEvents:SetScript("OnEvent", function(_, event, level)
     if event == "UNIT_INVENTORY_CHANGED" then
         local me = GD.Character(GetRealmName() or "", GD.FullName("player") or "")
         if me then me.worn = ReadWorn() end
         return
     end
+    if event == "NEW_RECIPE_LEARNED" then return GD.NoteLearned(level) end
     if SKILL_EVENTS[event] then skills = nil end
     GD.RecordSkills(event == "PLAYER_LEVEL_UP" and level or nil)
     if event == "TRADE_SKILL_LIST_UPDATE" then GD.RecordLearned() end
