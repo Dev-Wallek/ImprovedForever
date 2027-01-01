@@ -17,6 +17,7 @@
 - Both lists open and update without a stutter.
 - New setting "Watchlist sound" (off by default): a sound when an item on the open Watchlist reaches your max buy-in.
 - Watchlist: each item shows its lowest price over the last 30 seconds. Hold or tap the buy button while waiting: that item alone is searched, and letting go buys once a price is at your max.
+- Watchlist: the left stick's click, or a mouse click on an item's icon or name, opens the item's screen with its chart and offers; {B} goes back to the list.
 - The age of the prices shows tenths of a second, and in the Watchlist and the Buy tab no message covers it.
 - Task lists at the auction house and a vendor: hold {X} removes a task, {Y} opens its menu (quantity, remove), a right-click too.
 - New: a profession's tasks in a window beside the profession window: progress and what is missing; {A} crafts, hold {X} removes, {Y} opens its menu, L2/R2 switch windows. Not for a linked or a guild profession.

@@ -1,7 +1,7 @@
 -- The auction window's item screen (AuctionBuyClassic.lua's window): one
 -- item's chart, prices and auctions, and buying it. Beside the Buy tab's
 -- list (a preview of the pick; Cross goes into it), or in another page
--- (the Tasks tab: DT.Into, DT.Home).
+-- (the Tasks and Watchlist tabs: DT.Into, DT.Home).
 -- Goods sold by the unit (commodities): their cheapest price steps and a
 -- button an amount, each with what it costs in all: all at the lowest
 -- price ("Under vendor pay: all of it": all under that), 1, 5, 10, 20, an
@@ -208,7 +208,9 @@ local dStatus = K.ChatText(detail, 12, KC.warn)
 dStatus:SetJustifyH("CENTER")
 -- (with the mouse: a line of buttons over the item)
 local TOOLS_H = 28
+local returns                        -- in another page: closing it shows that page's list (DT.Into)
 local dList = BY.Button(detail, "Return to list", function()
+    if returns then return DT.Close() end
     BY.detailFocus = false
     BY.Render()
 end, 120)
@@ -1105,7 +1107,7 @@ local function RenderDetail()
     if not D then return end
     if D.deal then return end
     local top = Mouse() and TOOLS_H or 0
-    dList:SetShown(top > 0 and BY.detailFocus and detail:GetParent() == buyPage)
+    dList:SetShown(top > 0 and (returns or BY.detailFocus and detail:GetParent() == buyPage) or false)
     dWatch:SetShown(top > 0)
     dWatch:SetText(IF.AuctionWatchlist.Has(D.itemID) and "Unwatch" or "Watch")
     dIcon:SetPoint("TOPLEFT", 16, -14 - top)
@@ -1267,7 +1269,9 @@ end
 ---------------------------------------------------------------------------
 DT.OpenResult = Open
 
-function DT.Into(parent, left, top, right, bottom)
+-- toList: it covers the page's list, its "Return to list" (mouse) closes it
+function DT.Into(parent, left, top, right, bottom, toList)
+    returns = toList
     detail:SetParent(parent)
     detail:ClearAllPoints()
     detail:SetPoint("TOPLEFT", parent, "TOPLEFT", left, top)
@@ -1276,6 +1280,7 @@ function DT.Into(parent, left, top, right, bottom)
 end
 
 function DT.Home()
+    returns = nil
     detail:SetParent(buyPage)
     detail:ClearAllPoints()
     detail:SetAllPoints(content)

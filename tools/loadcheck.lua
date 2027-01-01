@@ -4896,6 +4896,17 @@ local CHECKS = {
             assert(DT.Said():find("Bought 9", 1, true), tostring(DT.Said()))
             page.Update(rig.now)
             assert(not DT.Get(), "the item kept in front with R2 let go")
+            -- (L3: its screen over the list, the round rests; Circle back to the same row)
+            page.Press("LS")
+            assert(DT.Get() and not DT.Get().deal and DT.ItemID() == -41, "L3 doesn't open the item")
+            assert(page.Hints():find("Back", 1, true), "the legend isn't the item screen's")
+            asked, A.Search = {}, function(id) asked[#asked + 1] = id end
+            A.Quiet = function() return true end
+            page.Update(rig.now + 60)
+            A.Quiet, A.Search = quiet, searchItem
+            assert(#asked == 0 and DT.Get(), "the list goes on under the item's screen")
+            assert(page.Press("B") and not DT.Get(), "Circle doesn't go back to the list")
+            assert(page.FocusedItem() == -41 and list[1].on and list[1].max == 150, "not the same row again")
             -- (down to none again; X takes it off)
             for _ = 1, 40 do page.Press("LEFT", true) if not list[1].max then break end end
             assert(not list[1].max, "the max never back to none")

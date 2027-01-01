@@ -17,6 +17,8 @@
 -- Trail), drawn every 0.1 s; its points are the answers, kept in memory only.
 -- The list is the account's: ImprovedForeverAuctionDB.watchlist = { { id,
 -- on, max (copper, nil: none) } }, in the order added.
+-- L3, or a click on its icon or name, opens an item's screen over the list,
+-- Circle goes back; the list's searches rest meanwhile.
 -- WL.Has(itemID), WL.Toggle(itemID).
 local IF = ImprovedForever
 
@@ -42,7 +44,7 @@ local UNITS_X, UNITS_W = BUY_X + BUY_W + 10, 64
 local MAX_X, MAX_W = UNITS_X + UNITS_W + 8, 190
 local LOWEST_X, LOWEST_W = MAX_X + MAX_W + 10, 100
 
-local f, rows, search, money, emptyText, status, age
+local f, box, rows, search, money, emptyText, status, age
 local sel, top = 1, 1
 local struck = {}              -- [itemID] = its last search had something at its max buy-in or less
 local lookedAt = {}            -- [itemID] = when its last search was sent
@@ -161,6 +163,21 @@ local function LetGo()
     DT.BuyDeal(result, Deal(result), true)
 end
 
+-- The item whose screen is over the list (nil: none)
+local function Opened()
+    local D = DT.Get()
+    return D and not D.deal and D.itemID or nil
+end
+
+-- (not while a buy is under way: its answer is still to come)
+local function OpenItem(e)
+    if DT.Busy() or not Info(e) then return end
+    for _, b in ipairs(money.boxes) do b:ClearFocus() end
+    editing, waiting, clicked = nil, nil, nil
+    DT.Open(e.id)
+    BY.Render()
+end
+
 ---------------------------------------------------------------------------
 -- Changing it
 ---------------------------------------------------------------------------
@@ -276,6 +293,8 @@ local function MakeRow(box, i)
             return Edit(e)
         elseif self.tick:IsMouseOver() then
             e.on = not e.on
+        elseif self.icon:IsMouseOver() or self.name:IsMouseOver() then
+            return OpenItem(e)
         end
         BY.Render()
     end)
@@ -300,7 +319,7 @@ function WL.Build(parent)
     f = K.NewFrame("Frame", nil, parent)
     f:SetAllPoints(parent)
     f:Hide()
-    local box = BY.Panel(f, 0.4)
+    box = BY.Panel(f, 0.4)
     box:SetPoint("TOPLEFT", 14, -30)
     box:SetPoint("BOTTOMRIGHT", -16, 36)
 
@@ -360,6 +379,7 @@ end
 
 function WL.Show()
     f:Show()
+    DT.Into(f, 14, -30, -16, 36, true)
 end
 
 function WL.Hide()
@@ -477,6 +497,12 @@ local function Trails(now)
 end
 
 function WL.Render()
+    local opened = Opened()
+    box:SetShown(not opened)
+    if opened then
+        DT.Render()
+        return BY.Tip()
+    end
     local list = List()
     sel = math.max(1, math.min(sel, #list))
     top = math.max(1, math.min(top, #list - ROWS + 1))
@@ -497,28 +523,36 @@ function WL.Render()
 end
 
 function WL.FocusedItem()
+    if Opened() then return Opened() end
     local e = Entry()
     return e and e.id
 end
 
 function WL.Hints()
+    if Opened() then return DT.Hints() .. Glyph("B") .. " Back" end
     return Glyph("RT") .. " + " .. Glyph("A") .. " Buy   " .. Glyph("DPAD_UD") .. " Move   " .. Glyph("DPAD_LR")
-        .. " Max   " .. Glyph("A") .. " On / off   " .. Glyph("Y") .. " All   " .. Glyph("X") .. " Remove   "
+        .. " Max   " .. Glyph("A") .. " On / off   " .. Glyph("LS") .. " Open   " .. Glyph("Y") .. " All   " .. Glyph("X") .. " Remove   "
         .. Glyph("BACK") .. " Add   " .. Glyph("B") .. " Close"
 end
 
 function WL.MouseHints()
+    if Opened() then return {} end
     local e = Entry()
     return { { "All on / off", function() ToggleAll() BY.Render() end },
         e and { "Remove", function() Remove(sel) BY.Render() end } or nil }
 end
 
 function WL.StickStep(dir)
+    if Opened() then return end
     Select(sel + dir)
     BY.Render()
 end
 
 function WL.Press(name, fast)
+    if Opened() then
+        DT.Press(name, fast)
+        return true
+    end
     if name ~= "A" and name ~= "RT" then waiting = nil end
     if name == "B" then return false end
     local e = Entry()
@@ -548,6 +582,9 @@ function WL.Press(name, fast)
         Remove(sel)
     elseif name == "Y" then
         ToggleAll()
+    elseif name == "LS" then
+        OpenItem(e)
+        return true
     end
     BY.Render()
     return true
@@ -582,6 +619,7 @@ local function Next()
 end
 
 function WL.Update(now)
+    if Opened() then return end
     -- (the age badge counts up, and falls back to the scan's when the answers stop; text only)
     RenderStatus()
     Trails(now)
