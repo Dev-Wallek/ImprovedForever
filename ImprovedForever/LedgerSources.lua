@@ -25,13 +25,16 @@ local function ItemID(link)
     if type(link) == "string" and not IF.Secret(link) then return tonumber(link:match("item:(%d+)")) end
 end
 
--- One of our other characters; "Name" or "Name-Realm"
+-- One of our other characters; the full name, or "<full name>-<realm>"
 local function Ours(name)
     if type(name) ~= "string" or IF.Secret(name) then return false end
     local n, realm = name:match("^([^-]+)-(.+)$")
     realm = realm or GetRealmName()
     n = n or name
-    return IF.GameData.Key(realm, n) ~= IF.GameData.Key() and IF.GameData.Character(realm, n) ~= nil
+    -- (the key holds the first name only: the whole name has to be his)
+    local first = n:match("^%S+")
+    local c = IF.GameData.Character(realm, first)
+    return c ~= nil and c.full == n and IF.GameData.Key(realm, first) ~= IF.GameData.Key()
 end
 
 local function Fits(h, delta)
@@ -125,7 +128,7 @@ local EVENTS = {
         if money and money > 0 then Offer({ src = "quest", sign = 1, amount = money }) end
     end,
     TRADE_SHOW = function()
-        local name = UnitName("NPC")
+        local name = IF.GameData.FullName("NPC")
         trade = name and not IF.Secret(name) and { with = name, net = 0 } or nil
     end,
     TRADE_ACCEPT_UPDATE = TradeRead,
@@ -229,6 +232,7 @@ local AH = C_AuctionHouse
 local SOLD = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
 local DURATION_HOURS = { 2, 8, 24 }
 local MAIL_KEPT = 31 * 86400
+local LETTER_LATE = 86400
 local pending = {}
 local cancelCost = {}
 local lastTotal
@@ -260,21 +264,25 @@ end
 
 -- An auction's state: nil open, 1 sold (a letter or the list's Sold says so), 2 gone after its end (sold or expired: the mailbox tells).
 -- Its name is the one it was posted under (a random suffix's too), as the seller's letter names it.
--- The open auction of this character that `count` of `name` at `bid` belongs to: the one at that price, else the oldest that fits.
+-- The open auction of this character that `count` of `name` at `bid` belongs to: the one at that price (of several, one known as sold), else the oldest that fits.
 -- `claimed` holds ids already taken by another letter of the same pass.
 local function Match(name, count, bid, claimed)
     if not name then return end
-    local me, ids, first = L.Me(), {}, nil
+    local me, ids, first, priced = L.Me(), {}, nil, nil
     for id in pairs(L.Auctions()) do ids[#ids + 1] = id end
     table.sort(ids)
     for _, id in ipairs(ids) do
         local e = Get(id)
         if e and e.c == me and not (claimed and claimed[id]) and (e.name or e.item and C_Item.GetItemNameByID(e.item)) == name and (not count or count <= e.qty) then
-            if bid and e.unit * (count or e.qty) == bid then return id, e end
+            if bid and e.unit * (count or e.qty) == bid then
+                if e.state == 1 then return id, e end
+                priced = priced or id
+            end
             first = first or id
         end
     end
-    if first then return first, Get(first) end
+    local id = priced or first
+    if id then return id, Get(id) end
 end
 
 local function Sale(money, inv)
@@ -423,7 +431,8 @@ On("OWNED_AUCTIONS_UPDATED", function()
 end)
 
 -- A seller's letter in the inbox: that auction is sold, whatever the owned list says later.
--- With the mailbox open, a lapsed auction without such a letter has expired.
+-- With the mailbox open, a lapsed auction without such a letter has expired,
+-- so has one marked as sold whose letter is not there LETTER_LATE seconds after its end.
 On("MAIL_INBOX_UPDATE", function()
     local claimed = {}
     local shown, total = 0, 0
@@ -441,10 +450,10 @@ On("MAIL_INBOX_UPDATE", function()
     end
     -- (letters not shown yet may be a seller's: no verdict until all are shown)
     if not open.mail or (total or 0) > (shown or 0) then return end
-    local me = L.Me()
+    local me, now = L.Me(), time()
     for id in pairs(L.Auctions()) do
         local e = Get(id)
-        if e and e.c == me and e.state == 2 then
+        if e and e.c == me and (e.state == 2 or e.state == 1 and not claimed[id] and now >= e.ends + LETTER_LATE) then
             L.Auctions()[id] = nil
             L.Book("ahexpired", 0, e.item, e.qty, e.house)
         end

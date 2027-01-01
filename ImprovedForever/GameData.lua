@@ -683,7 +683,7 @@ end
 
 -- Every character's professions, account-wide, for the item verdict:
 -- IF.db.charSkills = { ["<realm>-<name>"] = { realm, faction, name,
--- skills (PlayerSkills'), seen (time()), class (token), level, tree (the
+-- full (FullName's), skills (PlayerSkills'), seen (time()), class (token), level, tree (the
 -- talent tree with most points), worn ({ [slot] = link }: slots 1 to 19),
 -- weapons ({ [Enum.ItemWeaponSubclass] = true }: the types he has learned),
 -- dual (he can dual wield), quests (QuestItemNeeds, as of his last logout),
@@ -768,6 +768,11 @@ function GD.Key(realm, name)
     return (realm or GetRealmName()) .. "-" .. (name or UnitName("player"))
 end
 
+-- A player's first name and surname, as mail and trade name him (UnitName gives the first name only)
+function GD.FullName(unit)
+    return GetUnitName and GetUnitName(unit, false) or UnitName(unit)
+end
+
 -- One character's entry (realm as GetRealmName gives it, UnitName's name), or nil
 function GD.Character(realm, name)
     return IF.db and IF.db.charSkills and IF.db.charSkills[GD.Key(realm, name)]
@@ -787,7 +792,8 @@ function GD.RecordSkills(level)
     if not (realm and name) then return end
     local worn = ReadWorn()
     db.charSkills[GD.Key(realm, name)] = {
-        realm = realm, faction = UnitFactionGroup("player"), name = name, skills = GD.PlayerSkills(), seen = now,
+        realm = realm, faction = UnitFactionGroup("player"), name = name, full = GD.FullName("player"),
+        skills = GD.PlayerSkills(), seen = now,
         class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
         tree = IF.Upgrades and IF.Upgrades.MainTree(), worn = worn,
         weapons = ReadWeapons(), dual = CanDualWield and CanDualWield() or false,

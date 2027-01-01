@@ -553,7 +553,7 @@ local function LedgerRig(body)
             if not (ours[h.name] and hooks[h.name]) then hooks[h.name] = h.fn end
         end
         IF.db.ledger = nil
-        IF.db.charSkills = { ["Realm-Player"] = {}, ["Realm-Alt"] = {} }
+        IF.db.charSkills = { ["Realm-Player"] = { full = "Player" }, ["Realm-Alt"] = { full = "Alt" }, ["Realm-Twin"] = { full = "Twin Smith" } }
         C_Timer.After = function() end
         Set(_G, "GetMoney", function() return r.money end)
         Set(_G, "GetTime", function() return r.now end)
@@ -571,6 +571,7 @@ local function LedgerRig(body)
         Set(C_AuctionHouse, "GetOwnedAuctions", function() return r.owned or {} end)
         Set(C_AuctionHouse, "GetAuctionInfoByID", function() return r.auctionInfo end)
         Set(_G, "UnitName", function(u) if u == "NPC" then return r.npc end return r.me, "Realm" end)
+        Set(_G, "GetUnitName", function(u) if u == "NPC" then return r.npc end return r.me end)
         Set(_G, "ERR_TRADE_COMPLETE", "Trade complete.")
         Set(_G, "InRepairMode", function() return r.repairMode end)
         Set(_G, "GetRepairAllCost", function() return r.repairCost or 0 end)
@@ -7636,6 +7637,25 @@ local CHECKS = {
             Is("mail;-30;; mail;-200;;")
             r.Hook("SendMail", "Alt"); r.Move(9960)
             Is("mail;-30;; transfer;-200;;")
+            -- (a twink with a surname is ours, a stranger with his first name is not: letter, sent letter and trade)
+            r.Hook("SendMail", "Twin Smith"); r.Move(9730)
+            Is("mail;-30;; transfer;-200;;")
+            r.Hook("SendMail", "Twin Jones"); r.Move(9500)
+            Is("mail;-30;; mail;-200;;")
+            r.letters = { { sender = "Twin Smith", money = 200 }, { sender = "Twin Smith-Realm", money = 30 }, { sender = "Twin Jones", money = 230 } }
+            r.Hook("TakeInboxMoney", 1); r.Move(9700)
+            Is("transfer;200;;")
+            r.Hook("TakeInboxMoney", 2); r.Move(9730)
+            Is("transfer;30;;")
+            r.Hook("TakeInboxMoney", 3); r.Move(9960)
+            Is("mail;230;;")
+            r.npc, r.tradeMine = "Twin Smith", 50
+            r.Fire("TRADE_SHOW"); r.Fire("TRADE_ACCEPT_UPDATE"); r.Fire("UI_INFO_MESSAGE", 1, "Trade complete."); r.Move(9910)
+            Is("transfer;-50;;")
+            r.npc = "Twin Jones"
+            r.Fire("TRADE_SHOW"); r.Fire("TRADE_ACCEPT_UPDATE"); r.Fire("UI_INFO_MESSAGE", 1, "Trade complete."); r.Move(9860)
+            Is("trade;-50;;")
+            r.Move(9960); r.Clear(); r.Drain()
             r.npc, r.tradeMine = "Bob", 100
             r.Fire("TRADE_SHOW"); r.Fire("TRADE_ACCEPT_UPDATE"); r.Fire("UI_INFO_MESSAGE", 1, "Trade complete."); r.Move(9860)
             Is("trade;-100;;")
@@ -7754,6 +7774,17 @@ local CHECKS = {
             Want(DEP); assert(L.OpenAuctions()[1].state == 1, "marked as sold")
             Letter(20, 1000, 20, 50, true)
             Want(DEP .. SALE); assert(not Open_())
+            -- (two identical auctions, the second sold: the letter ends that one, the first is still open)
+            Case(); Post(1, 20, 50, 20); Post(2, 20, 50, 20); r.Fire("AUCTION_CANCELED", 2)
+            Letter(20, 1000, 20, 50, true)
+            assert(L.Auctions()[1] and not L.Auctions()[2], "the letter ended the auction that is still open")
+            -- (marked as sold, but no letter a day after its end: expired. Its letter still there or on its way: not)
+            Case(); Post(1, 20, 50, 20); r.Fire("AUCTION_CANCELED", 1); r.time = r.time + 9 * H; Mail()
+            Want(DEP); assert(Open_(), "the letter may be on its way")
+            r.time = r.time + 24 * H; Letter(20, 1000, 20, 50); Mail()
+            Want(DEP); assert(Open_(), "its letter is in the inbox")
+            r.letters = {}; Mail(); Mail()
+            Want(DEP .. " ahexpired;0;77;20;A"); assert(not Open_())
             -- (partial sales: 5 of 20, then the other 15)
             Case(); Post(1, 20, 50, 20); Letter(5, 250, 0, 12, true)
             Want(DEP .. " ahsale;250;77;5;A ahcut;-12;77;5;A")
@@ -8725,6 +8756,7 @@ local CHECKS = {
             IF.db.charSkills = {}
             fire("PLAYER_LOGOUT")
             local me = IF.db.charSkills["Realm-Player"]
+            assert(me.full == GD.FullName("player"), "the full name is stored")
             _G.IsPlayerSpell, _G.CanDualWield = known, dual
             C_Container.GetContainerNumSlots = numSlots
             for k, v in pairs(log) do C_QuestLog[k] = v end
