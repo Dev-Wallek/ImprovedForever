@@ -11,4 +11,5 @@
 
 Module.lua
 Diary.lua
+Week.lua
 DiaryWindow.lua

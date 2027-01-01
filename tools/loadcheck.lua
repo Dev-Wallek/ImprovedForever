@@ -10078,6 +10078,48 @@ CHECKS[#CHECKS + 1] = { name = "loot: a kill, a herb, a fish and a chest land un
     end)
 end }
 
+CHECKS[#CHECKS + 1] = { name = "week: seven days from Monday, local midnights, the new year and the clock changes included", fn = function()
+    local IF = rawget(_G, "ImprovedForever")
+    if not (IF and IF.Diary) then return end
+    for w = 0, 52 do
+        local t = time({ year = 2026, month = 1, day = 5 + 7 * w, hour = 12 })
+        local week = IF.Week.Numbers(t, false, t)
+        assert(#week.days == 7, "days of week " .. w)
+        for i, day in ipairs(week.days) do
+            local d = date("*t", day.t)
+            assert(d.hour == 0 and d.wday == (i % 7) + 1, "day " .. i .. " of week " .. w)
+        end
+    end
+    local ny = IF.Week.Numbers(time({ year = 2027, month = 1, day = 1, hour = 12 }), false, time())
+    assert(date("%Y-%m-%d", ny.days[1].t) == "2026-12-28" and date("%Y-%m-%d", ny.days[7].t) == "2027-01-03", "the new year's week")
+end }
+
+CHECKS[#CHECKS + 1] = { name = "week: an empty day is nil, no loot module leaves the other numbers, a source short of the week before has no comparison", fn = function()
+    local IF = rawget(_G, "ImprovedForever")
+    if not (IF and IF.Diary) then return end
+    local wasDiary, wasDamage, wasLedger, wasLoot, wasModule = IF.charDB.diary, IF.charDB.damage, IF.db.ledger, IF.db.loot, IF.Loot
+    IF.charDB.diary, IF.charDB.damage, IF.db.ledger, IF.db.loot = nil, nil, nil, nil
+    local ok, e = pcall(function()
+        local now = time({ year = 2026, month = 6, day = 10, hour = 12 })
+        local week = IF.Week.Numbers(now, false, now)
+        for _, day in ipairs(week.days) do
+            assert(day.earned == nil and day.loot == nil and day.damage == nil and day.quests == nil, "an empty day is nil")
+        end
+        -- (damage keeps 30 days: the week of June 1st, seen from July 20th, has no comparison)
+        local far = IF.Week.Numbers(now, false, time({ year = 2026, month = 7, day = 20, hour = 12 }))
+        assert(far.prev.damage == nil and far.prev.fights == nil, "damage keeps 30 days")
+        if IF.Finances then assert(far.prev.earned ~= nil, "finances keep 90 days") end
+        IF.Loot = nil
+        local noLoot = IF.Week.Numbers(now, false, now)
+        assert(noLoot.loot == nil and noLoot.item == nil and noLoot.days[1].loot == nil, "no loot without the module")
+        if IF.Damage then assert(noLoot.fights ~= nil, "the damage stays without the loot module") end
+    end)
+    IF.Loot = wasModule
+    IF.charDB.diary, IF.charDB.damage, IF.db.ledger, IF.db.loot = wasDiary, wasDamage, wasLedger, wasLoot
+    if IF.Damage then IF.Damage.Fights() end
+    assert(ok, e)
+end }
+
 CHECKS[#CHECKS + 1] = { name = "loot: time in a rest area doesn't count; gold per hour of a place is its worth over its time", fn = function()
     LootRig(function(f, IF, Lo)
         f.items[1] = { sell = 100, q = 1, bind = 0 }
