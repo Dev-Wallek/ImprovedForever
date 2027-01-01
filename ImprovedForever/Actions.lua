@@ -155,6 +155,9 @@ local WINDOWS = {
         buttons = { "ImprovedForeverFishCollectionToggle" } },
     { key = "destroy", label = "Destroy", ours = true, desc = "Opens the Destroy panel", icon = IF.TEX .. "ic_mod_destroy",
         macroIcon = "Interface\\Icons\\INV_Misc_Bag_08", buttons = { "ImprovedForeverDestroyToggle" } },
+    { key = "whatnow", label = "What now?", ours = true, desc = "Opens the What now? window: the quests to do next",
+        icon = "Interface\\Icons\\INV_Misc_Map_01", macroIcon = "Interface\\Icons\\INV_Misc_Map_01",
+        buttons = { "ImprovedForeverWhatNowToggle" } },
     -- (its press runs /reload itself: a /click to a button of ours is
     -- lost on key-down presses, the button answering only its release)
     { key = "reload", label = "Reload", ours = true, desc = "Reloads the interface (/reload)", macro = "/reload",

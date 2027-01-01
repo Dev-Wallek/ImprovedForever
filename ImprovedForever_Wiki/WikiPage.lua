@@ -932,6 +932,14 @@ function LB.Open(item, origin)
         { dim = origin ~= "auction", extra = origin == "ui" and { LB.originFrame } or nil })
 end
 
+-- A quest's page, out of combat (What now?'s X); true when it opened
+function LB.OpenQuest(questID)
+    if IF.InCombat() or not LB.Quest(questID) then return false end
+    LB.origin = nil
+    book:Open(LB.Page("quest", questID), {})
+    return true
+end
+
 -- The target's page (a creature: where it is, what it drops and sells), out of combat
 function LB.OpenTarget()
     if IF.InCombat() then return IF.Print("the Wiki opens after combat.") end

@@ -7182,6 +7182,143 @@ local CHECKS = {
         IF.charDB.diary = was
         if not ok then error(e, 0) end
     end },
+    -- (What now?: the rows walk by the pad, LB / RB jump, A and X, the list's frame, the messages; the round from a stand-in)
+    { name = "what now: rows, jumps, waypoint, Wiki, frame and messages", fn = function()
+        -- (in the run when all or its folder is named: then it must be there)
+        local inRun = false
+        for _, a in ipairs(arg or {}) do
+            if a == "all" or a == "ImprovedForever_WhatNow" then inRun = true end
+        end
+        if BARE or not inRun then return end
+        local IF = rawget(_G, "ImprovedForever")
+        assert(IF.WhatNow and IF.ZoneMap, "What now? is not loaded")
+        local W, V, ZM, GD = IF.WhatNow, IF.WhatNow.Window, IF.ZoneMap, IF.GameData
+        local function check(ok, msg) if not ok then error(msg, 0) end end
+        local function hasX() for _, d in ipairs(W.legend.defs or {}) do if d[1] == "PAD3" then return true end end return false end
+        local saved = {}
+        local function Set(t, k, v)
+            saved[#saved + 1] = { t, k, rawget(t, k) }
+            rawset(t, k, v)
+        end
+        local function Station(i, quests)
+            local st = { spot = { area = 12, x = 10 * i, y = 20 }, xp = 100 * i, name = "Station " .. i, steps = {} }
+            for q = 1, quests do
+                st.steps[#st.steps + 1] = { quest = i * 100 + q, name = "Quest " .. q, xp = 50,
+                    kind = q == 1 and "turnin" or "objective" }
+            end
+            return st
+        end
+        local realQ, round = GD.Q, nil
+        local layer = { layerWidth = 1024, layerHeight = 512, tileWidth = 256, tileHeight = 256 }
+        local files = {}
+        for i = 1, 8 do files[i] = 1000 + i end
+        local ok, e = pcall(function()
+            Set(C_Map, "GetMapArtLayers", function() return { layer } end)
+            Set(C_Map, "GetMapArtLayerTextures", function() return files end)
+            Set(_G, "C_MapExplorationInfo", { GetExploredMapTextures = function() return {} end })
+            Set(ZM, "PlayerArea", function() return 12, 1429 end)
+            Set(GD, "ZoneRound", function() return round end)
+            -- (the rows: station 1 open first; the pad walks them, LB / RB jump between stations)
+            round = { Station(1, 1), Station(2, 2), Station(3, 1) }
+            round.group, round.dungeon, round.count = {}, {}, 4
+            Set(IF, "Wiki", nil)
+            W.Open()
+            check(W.win:IsShown() and V.open == "s12:10:20" and V.pick == "s12:10:20", "the first station is not open and picked")
+            check(#V:Rows() == 4, "the rows of the round: " .. #V:Rows())
+            check(not hasX(), "X is offered without the Wiki")
+            V.Press("DOWN", true)
+            check(V.pick == "s12:10:20#101" and V.open == "s12:10:20", "DOWN does not go to the station's quest")
+            V.Press("DOWN", true)
+            check(V.open == "s12:20:20" and V.pick == "s12:20:20", "DOWN does not open the next station")
+            V.Press("DOWN", true)
+            check(V.pick == "s12:20:20#201", "DOWN does not go to the quest of the open station")
+            V.Press("LB", true)
+            check(V.open == "s12:10:20", "LB does not go to the previous station")
+            V.Press("RB", true)
+            check(V.open == "s12:20:20", "RB does not go to the next station")
+            V.Press("RB", true)
+            check(V.open == "s12:30:20", "RB does not go to the station after")
+            V.Press("RB", true)
+            check(V.open == "s12:30:20", "RB goes past the last station")
+            V.Press("UP", true)
+            check(V.pick == "s12:20:20" and V.open == "s12:20:20", "UP does not go back row by row")
+            -- (A: no waypoint, the window stays; with one, it closes)
+            local spot, said
+            Set(IF, "Print", function(m) said = m end)
+            Set(ZM, "Waypoint", function(s) spot = s return false end)
+            V.Press("A", true)
+            check(W.win:IsShown() and spot and spot.x == 20, "A without a waypoint closed the window")
+            check(said and said:find("waypoint"), "A without a waypoint said nothing in chat")
+            Set(ZM, "Waypoint", function(s) spot = s return true end)
+            V.Press("A", true)
+            check(not W.win:IsShown() and spot.x == 20, "A with a waypoint did not close the window")
+            -- (X: the station's first quest in the Wiki; without the Wiki nothing)
+            W.Open()
+            local opened
+            Set(IF, "Wiki", { OpenQuest = function(id) opened = id return true end })
+            V.Press("X", true)
+            check(opened == 101 and not W.win:IsShown(), "X did not open the first quest of the station")
+            Set(IF, "Wiki", { OpenQuest = function() return false end })
+            W.Open()
+            check(hasX(), "X is not offered with the Wiki")
+            V.Press("X", true)
+            check(W.win:IsShown(), "X closed the window when the Wiki page did not open")
+            Set(IF, "Wiki", nil)
+            W.Open()
+            check(not hasX(), "X is offered without the Wiki")
+            V.Press("X", true)
+            check(W.win:IsShown(), "X without the Wiki closed the window")
+            W.win:Hide()
+            Set(IF, "InCombat", function() return true end)
+            W.Open()
+            check(not W.win:IsShown(), "the window opened in combat")
+            Set(IF, "InCombat", function() return false end)
+            -- (the messages: no QuestieDB, no position, no quests; the list is then not shown)
+            Set(GD, "Q", function() return nil end)
+            W.Open()
+            check(not W.list:IsShown() and W.note:IsShown() and V.message:find("QuestieDB"), "no QuestieDB says nothing")
+            W.win:Hide()
+            Set(GD, "Q", realQ)
+            Set(ZM, "PlayerArea", function() return nil end)
+            W.Open()
+            check(not W.list:IsShown() and V.message:find("map"), "no position says nothing")
+            W.win:Hide()
+            Set(ZM, "PlayerArea", function() return 12, 1429 end)
+            round = { group = {}, dungeon = {}, count = 0 }
+            W.Open()
+            check(not W.list:IsShown() and V.message:find("no quests"), "no quests say nothing")
+            W.win:Hide()
+            -- (the frame: 41 quests in one station and ten stations, every row inside the list, the window's size kept)
+            round = { Station(1, 41) }
+            for i = 2, 10 do round[i] = Station(i, 1) end
+            round.group, round.dungeon, round.count = {}, {}, 50
+            W.Open()
+            local L = W.Layout
+            local function Fits()
+                check(W.win:GetHeight() == L.h and W.list:GetHeight() == L.listH, "the window's size moved")
+                local shown = false
+                for i, r in ipairs(W.list.rows) do
+                    if r:IsShown() then
+                        local _, _, _, _, y = r:GetPoint(1)
+                        check(-y >= 0 and -y + r:GetHeight() <= L.listH, ("row %d stands outside the list"):format(i))
+                        if r.index == V:Index(V.pick) then shown = true end
+                    end
+                end
+                check(shown, "the picked row is not shown")
+            end
+            Fits()
+            for _ = 1, 41 do
+                V.Press("DOWN", true)
+                Fits()
+            end
+            check(V.pick == "s12:10:20#141", "the last quest is not picked: " .. tostring(V.pick))
+            local _, rel, _, x = W.mapPanel:GetPoint(1)
+            check(rel == W.list and x == L.gap, "the map overlaps the list")
+            W.win:Hide()
+        end)
+        for i = #saved, 1, -1 do rawset(saved[i][1], saved[i][2], saved[i][3]) end
+        if not ok then error(e, 0) end
+    end },
     -- (the rares by map, from the stand-in: Mother Fang in Elwynn Forest, none in an instance)
     { name = "rares by map", fn = function()
         local GD = rawget(_G, "ImprovedForever") and ImprovedForever.GameData

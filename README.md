@@ -35,6 +35,7 @@ the core, **Improved Forever**:
 | `ImprovedForever_Junk` | Finds and marks junk, sells it with the vendor's Sell All Junk, destroys it from the bags or the loot window. Formerly Destroy. |
 | `ImprovedForever_Addons` | Every installed addon with the controller: its commands, settings pages and launchers gathered per addon in the panel's Addons tab (`/if addons`): a heading per addon, L1 / R1 to the next one, A runs a command as typed or opens a page or launcher; a window that opens meanwhile gets the controller, the panel waits behind it. |
 | `ImprovedForever_Diary` | Your days as a timeline: levels, quests, places, deaths and rare loot. |
+| `ImprovedForever_WhatNow` | What now?: the zone's quests as a short round from you, stations on the map with their quests by state and experience; needs QuestieDB. |
 | `ImprovedForever_Finances` | Your money in and out from every source, by day and by source, for this or all of your characters. |
 | `ImprovedForever_Damage` | Your fights from Forever's damage meter, kept for good: each fight's spells and enemy, your damage per second from level 1 to 60. |
 | `ImprovedForever_Loot` | What your looting is worth: by place, source and hour, for this or all of your characters; the run as a field in the Panel. |
