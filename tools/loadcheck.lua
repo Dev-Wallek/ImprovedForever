@@ -553,7 +553,7 @@ local function LedgerRig(body)
             if not (ours[h.name] and hooks[h.name]) then hooks[h.name] = h.fn end
         end
         IF.db.ledger = nil
-        IF.db.charSkills = { ["Realm-Player"] = { full = "Player" }, ["Realm-Alt"] = { full = "Alt" }, ["Realm-Twin"] = { full = "Twin Smith" } }
+        IF.db.charSkills = { ["Realm-Player"] = { full = "Player" }, ["Realm-Alt"] = { full = "Alt" }, ["Realm-Twin Smith"] = { full = "Twin Smith" } }
         C_Timer.After = function() end
         Set(_G, "GetMoney", function() return r.money end)
         Set(_G, "GetTime", function() return r.now end)
@@ -1010,11 +1010,11 @@ local CHECKS = {
         assert(other.ammo == nil, "ammo of a character that uses none")
         -- (the key of Bags -> the core's: first name, the realm after the first hyphen)
         local keys = IF.db.charSkills
-        IF.db.charSkills = { ["-Toller"] = { worn = { [1] = "|Hitem:5|h[A]|h" } }, ["Azjol-Nerub-Toller"] = { worn = { [1] = "|Hitem:6|h[A]|h" } } }
+        IF.db.charSkills = { ["-Toller Troll"] = { worn = { [1] = "|Hitem:5|h[A]|h" } }, ["Azjol-Nerub-Toller Troll"] = { worn = { [1] = "|Hitem:6|h[A]|h" } } }
         local a, b = BG.Gear("Toller Troll-"), BG.Gear("Toller Troll-Azjol-Nerub")
-        local none = BG.Gear("Nobody-")
+        local none, first = BG.Gear("Nobody-"), BG.Gear("Toller-")
         IF.db.charSkills = keys
-        assert(a and a[1] == "5" and b and b[1] == "6" and none == nil, "key mapping")
+        assert(a and a[1] == "5" and b and b[1] == "6" and none == nil and first == nil, "key mapping")
     end },
     -- (a face button in a text the player reads: {A} / {B} / {X} / {Y}, named for the pad in use, IF.PadText)
     { name = "button names for the pad", fn = function()

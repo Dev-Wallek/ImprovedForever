@@ -37,7 +37,7 @@ function F.Range(period, now)
 end
 
 local function Base(all)
-    return { char = not all and IF.GameData.Key() or nil }
+    return { char = not all and IF.GameData.Key(nil, IF.GameData.FullName("player")) or nil }
 end
 
 -- { earned, spent (negative), net, from, to, days = { { t = midnight, earned, spent } } oldest first,

@@ -765,7 +765,7 @@ end
 
 -- A character's key "<realm>-<name>" (the current one by default)
 function GD.Key(realm, name)
-    return (realm or GetRealmName()) .. "-" .. (name or UnitName("player"))
+    return (realm or GetRealmName()) .. "-" .. (name or GD.FullName("player"))
 end
 
 -- A player's first name and surname, as mail and trade name him (UnitName gives the first name only)
@@ -773,9 +773,30 @@ function GD.FullName(unit)
     return GetUnitName and GetUnitName(unit, false) or UnitName(unit)
 end
 
--- One character's entry (realm as GetRealmName gives it, UnitName's name), or nil
+-- One character's entry (realm as GetRealmName gives it, his full name), or nil
 function GD.Character(realm, name)
     return IF.db and IF.db.charSkills and IF.db.charSkills[GD.Key(realm, name)]
+end
+
+-- The player's entries under "<realm>-<UnitName>" move to "<realm>-<full name>", unless that one exists
+function GD.Rename()
+    local realm, first, full = GetRealmName() or "", UnitName("player"), GD.FullName("player")
+    if not (first and full) or full == first or not IF.db then return end
+    local old, new = realm .. "-" .. first, GD.Key(realm, full)
+    local skills = IF.db.charSkills
+    if skills and skills[old] and not skills[new] then
+        skills[new], skills[old] = skills[old], nil
+    end
+    local chars = IF.db.ledger and IF.db.ledger.chars
+    if chars then
+        local taken = false
+        for _, k in ipairs(chars) do taken = taken or k == new end
+        if not taken then
+            for i, k in ipairs(chars) do
+                if k == old then chars[i] = new end
+            end
+        end
+    end
 end
 
 -- (level: the one an event gives, the game's may lag behind it)
@@ -790,9 +811,10 @@ function GD.RecordSkills(level)
     end
     local realm, name = GetRealmName(), UnitName("player")
     if not (realm and name) then return end
+    local full = GD.FullName("player")
     local worn = ReadWorn()
-    db.charSkills[GD.Key(realm, name)] = {
-        realm = realm, faction = UnitFactionGroup("player"), name = name, full = GD.FullName("player"),
+    db.charSkills[GD.Key(realm, full)] = {
+        realm = realm, faction = UnitFactionGroup("player"), name = name, full = full,
         skills = GD.PlayerSkills(), seen = now,
         class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
         tree = IF.Upgrades and IF.Upgrades.MainTree(), worn = worn,
@@ -805,9 +827,10 @@ end
 -- faction): { { name, skills } }
 function GD.AltSkills()
     local list = {}
-    local realm, me, faction = GetRealmName(), UnitName("player"), UnitFactionGroup("player")
-    for _, c in pairs(IF.db and IF.db.charSkills or {}) do
-        if c.realm == realm and c.faction == faction and c.name ~= me then list[#list + 1] = c end
+    local realm, faction = GetRealmName(), UnitFactionGroup("player")
+    local me = GD.Key(realm, GD.FullName("player"))
+    for key, c in pairs(IF.db and IF.db.charSkills or {}) do
+        if c.realm == realm and c.faction == faction and key ~= me then list[#list + 1] = c end
     end
     return list
 end
@@ -827,11 +850,12 @@ end
 skillEvents:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 skillEvents:SetScript("OnEvent", function(_, event, level)
     if event == "UNIT_INVENTORY_CHANGED" then
-        local me = GD.Character(GetRealmName() or "", UnitName("player") or "")
+        local me = GD.Character(GetRealmName() or "", GD.FullName("player") or "")
         if me then me.worn = ReadWorn() end
         return
     end
     if SKILL_EVENTS[event] then skills = nil end
     GD.RecordSkills(event == "PLAYER_LEVEL_UP" and level or nil)
 end)
+IF.OnLogin(GD.Rename)
 IF.OnLogin(GD.RecordSkills)

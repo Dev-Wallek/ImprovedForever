@@ -41,7 +41,7 @@ local function CharIndex(key)
 end
 
 local function Me()
-    return CharIndex(IF.GameData.Key())
+    return CharIndex(IF.GameData.Key(nil, IF.GameData.FullName("player")))
 end
 L.Me = Me
 

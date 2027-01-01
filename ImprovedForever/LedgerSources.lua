@@ -31,10 +31,8 @@ local function Ours(name)
     local n, realm = name:match("^([^-]+)-(.+)$")
     realm = realm or GetRealmName()
     n = n or name
-    -- (the key holds the first name only: the whole name has to be his)
-    local first = n:match("^%S+")
-    local c = IF.GameData.Character(realm, first)
-    return c ~= nil and c.full == n and IF.GameData.Key(realm, first) ~= IF.GameData.Key()
+    local c = IF.GameData.Character(realm, n)
+    return c ~= nil and IF.GameData.Key(realm, n) ~= IF.GameData.Key(nil, IF.GameData.FullName("player"))
 end
 
 local function Fits(h, delta)

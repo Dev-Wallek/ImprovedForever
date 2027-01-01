@@ -92,7 +92,7 @@ end
 -- when the core has no entry (not logged in since, or forgotten)
 function BG.Gear(key)
     local name, realm = key:match("^([^-]+)%-(.*)$")
-    local c = name and IF.GameData.Character(realm, name:match("^%S+"))
+    local c = name and IF.GameData.Character(realm, name)
     if not c then return nil end
     local gear = {}
     for slot, link in pairs(c.worn or {}) do
