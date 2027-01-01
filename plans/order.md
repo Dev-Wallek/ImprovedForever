@@ -36,7 +36,9 @@ Spieldaten aktuell halten (`data-sync.md`)
 
 „What now?“ (`what-now.md`)
 
-- S-381 to S-385
+- S-381 to S-382
+- S-402
+- S-383 to S-385
 
 „Learn“ (`learn.md`)
 
