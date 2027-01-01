@@ -808,6 +808,7 @@ for _, e in ipairs({
     Radio("Upgrades only", "buyUpgrades", "only"),
     { kind = "title", text = "Sort by" },
     Radio("Price", "buySort", "price"),
+    Radio("Price, highest first", "buySort", "priceHigh"),
     Radio("Name", "buySort", "name"),
     Radio("Required level", "buySort", "level"),
 }) do ENTRIES[#ENTRIES + 1] = e end
@@ -1266,7 +1267,7 @@ local function SendQuery()
     local sorts = s.buySort == "name"
         and { { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false },
             { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
-        or { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false },
+        or { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = s.buySort == "priceHigh" },
             { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false } }
     AH.SendBrowseQuery({
         searchString = BY.search or "", sorts = sorts, filters = filters,
@@ -1646,11 +1647,22 @@ function BY.ToggleTips()
     end
 end
 
+-- A tooltip with no room right of the window (the game pushes it back over
+-- the window): left of the window, if it fits there -> moved
+local function FitTip()
+    local left, edge, winLeft = GameTooltip:GetLeft(), win:GetRight(), win:GetLeft()
+    if not (left and edge and winLeft) or left >= edge - 1 or winLeft < GameTooltip:GetWidth() + 8 then return false end
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint("TOPRIGHT", win, "TOPLEFT", -8, 0)
+    return true
+end
+
 -- What is worn in its place, beside the tooltip (gear: the game's own
 -- comparison), else no comparison left from before. The game puts it on
 -- the side with more room (left: over the window): moved to the
 -- tooltip's right, or under it when the screen ends first.
 function BY.Compare()
+    local moved = FitTip()
     local tips = {}
     for _, tip in ipairs({ _G.ShoppingTooltip1, _G.ShoppingTooltip2 }) do
         if tip then tips[#tips + 1] = tip end
@@ -1669,7 +1681,7 @@ function BY.Compare()
     end
     if #shown == 0 then return end
     local right = GameTooltip:GetRight() or 0
-    local fits = right + width <= GetScreenWidth()
+    local fits = not moved and right + width <= GetScreenWidth()
     for i, tip in ipairs(shown) do
         tip:ClearAllPoints()
         if i == 1 then
