@@ -38,6 +38,15 @@ Depends on: S-386
 
 ### S-388 Liste der Berufe
 Was das Spiel als gelernt meldet, steht nur bei offenem Berufsfenster bereit und wird je Charakter gemerkt. Vor dem ersten Öffnen sagt der Reiter, dass man das Berufsfenster einmal öffnen soll.
+Decided: This step is the list only, without a window; S-389 draws it.
+Decided: Three groups: "Now at the trainer", "Now as a recipe", "Later", each sorted by required skill.
+Decided: A recipe is "Now" when the character has the profession and its current skill reaches the required skill; character level or money do not matter.
+Decided: A recipe with both a trainer and a recipe item counts as the trainer's.
+Decided: A recipe whose required skill is unknown goes into "Later", at its end.
+Decided: A known source is a trainer, a starter recipe or a recipe item; any other recipe is marked "source unknown" and stands at the end of its group. Where the recipe item drops is not checked.
+Decided: Learned recipes are remembered per character when the player's own profession window opens; linked or other players' professions never count.
+Decided: A newly learned recipe leaves the list at once if the game reports it, else at the next opening of the profession window.
+Decided: Before a profession's window was opened once on this character, the list says so instead of listing recipes.
 - [ ] Check: ein Rezept steht in genau einer Gruppe, gelernte fehlen
 - [ ] Check: ohne bekannte Quelle steht es am Ende seiner Gruppe
 
