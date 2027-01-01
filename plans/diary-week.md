@@ -31,14 +31,13 @@ Decided: The numbers are for the current character; "all" covers only finances a
 Depends on: ImprovedForever/plans/full-name-keys.md S-374
 
 ### S-393 Ansicht im Fenster
-Nach dem Entwurf. LB/RB scrollen heute im Tagebuch und brauchen für Ansicht und Woche eine Belegung, die zu den anderen Fenstern passt: Varianten zeigen, der Nutzer wählt.
+Nach dem Entwurf. Die Belegung ist gewählt und steht unten.
 Decided: The layout is the plan's draft (Entwurf).
 Decided: Week view keys: D-pad left/right selects the day, LB/RB changes the week, A opens the selected day in the day view, X switches "all characters" on and off, Y goes to the day view, B closes.
 Decided: Day view: Y goes to the week view; LB/RB keep paging and all other keys stay as they are.
 Decided: Mouse: clicking a day opens it, arrows change the week, tabs switch Days and Week.
 Decided: Money is shown with the game's coin icons; the legend names buttons as the addon does elsewhere.
 Decided: Nothing overlaps or leaves the frame; the height is computed from the content.
-Question: Welche Variante (A, B oder C) soll gebaut werden? Empfehlung: C, weil sie zum Finanzfenster passt und die Belegung aus dem Entwurf unverändert lässt.
 
 Depends on: S-392
 
