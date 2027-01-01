@@ -10158,6 +10158,26 @@ CHECKS[#CHECKS + 1] = { name = "loot: all characters sum those of this realm onl
     end)
 end }
 
+-- (S-374: loot is kept by the full name; the first name's day is renamed at login, namesakes keep their own)
+CHECKS[#CHECKS + 1] = { name = "loot: namesakes keep their own loot, the first name's day moves to the full name", fn = function()
+    LootRig(function(f, IF, Lo)
+        local wasName, wasFull = UnitName, GetUnitName
+        local ok, e = pcall(function()
+            UnitName = function() return "Olaaf" end
+            GetUnitName = function() return "Olaaf Faalo" end
+            IF.db.loot = { v = 1, r = { [GetRealmName()] = { [f.Day(0)] = { u = {}, c = { Olaaf = { Westfall = { [""] = { s = 60, c = 0, m = { [1] = 2 } } } } } } } } }
+            Lo.Rename()
+            local day = IF.db.loot.r[GetRealmName()][f.Day(0)]
+            assert(day.c["Olaaf Faalo"] and day.c.Olaaf == nil, "the first name's day is renamed")
+            assert(Lo.Data(7, "all", false).value == 20, "the full name has the loot")
+            GetUnitName = function() return "Olaaf Smith" end
+            assert(Lo.Data(7, "all", false).value == 0, "a namesake has none of it")
+        end)
+        UnitName, GetUnitName = wasName, wasFull
+        if not ok then error(e, 0) end
+    end)
+end }
+
 CHECKS[#CHECKS + 1] = { name = "loot: coins booked in the ledger count, other sources don't", fn = function()
     LootRig(function(f, IF, Lo)
         IF.Ledger.Book("coin", 120, 1)

@@ -33,7 +33,7 @@ local function Realm()
     return db.r[name]
 end
 
-local function Me() return UnitName("player") end
+local function Me() return IF.GameData.FullName("player") end
 
 -- (the character's place today, made when asked for)
 local function DayRec(key)
@@ -187,6 +187,17 @@ function Lo.Restart()
     IF.charDB.loot.run = NewRun()
 end
 
+-- The player's loot under his first name moves to his full name, day by day, unless that day has one
+function Lo.Rename()
+    local first, full = UnitName("player"), Me()
+    if not (first and full) or full == first then return end
+    for _, day in pairs(Realm()) do
+        if day.c and day.c[first] and not day.c[full] then
+            day.c[full], day.c[first] = day.c[first], nil
+        end
+    end
+end
+
 -- Days older than 90 are dropped, in every realm
 function Lo.Prune(now)
     local cutoff = Key(now or time(), KEEP_DAYS)
@@ -200,6 +211,7 @@ end
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, ...) Lo.Handle(event, ...) end)
 IF.OnLogin(function()
+    Lo.Rename()
     Lo.Prune()
     for event in pairs(HANDLERS) do
         if event ~= "UNIT_SPELLCAST_SUCCEEDED" then events:RegisterEvent(event) end

@@ -192,3 +192,4 @@
 | ImprovedForever/plans/data-sync.md | S-376 | Woher kommen die Questdaten? | ✅ | 2027-01-01 |
 | ImprovedForever/plans/full-name-keys.md | S-375 | Auktionshaus: eigener Verkäufername | ✅ | 2027-01-01 |
 | ImprovedForever/plans/full-name-keys.md | S-373 | Kern und Geldbuch: Schlüssel aus dem vollen Namen | ✅ | 2027-01-01 |
+| ImprovedForever/plans/full-name-keys.md | S-374 | Loot: Schlüssel aus dem vollen Namen | ✅ | 2027-01-01 |
