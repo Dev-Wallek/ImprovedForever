@@ -3600,9 +3600,27 @@ local CHECKS = {
             list[1], list[2] = { id = -41, on = true, max = 100 }, { id = -2, on = true, max = 100 }
             rig.bulks, asked = {}, {}
             tick(6)
+            tick(6)
             assert(#rig.bulks == 1 and #rig.bulks[1] == 1 and rig.bulks[1][1].itemID == -41, "gear in a request")
             assert(#asked > 0, "the gear not searched")
             for _, id in ipairs(asked) do assert(id == -2, "a good searched alone: " .. id) end
+            -- (one message a frame, as at the minute's limit: the gear gets its turn)
+            local request = AH.SearchForItemKeys
+            local free
+            AH.SearchForItemKeys = function(keys) free = false; request(keys) end
+            A.Quiet = function() return free end
+            rig.bulks, asked = {}, {}
+            for _ = 1, 4 do
+                free = true
+                tick(1)
+            end
+            AH.SearchForItemKeys, A.Quiet = request, quiet
+            assert(#rig.bulks == 2 and #asked == 2, "gear and request not in turn: " .. #rig.bulks .. " " .. #asked)
+            -- (a bid goes only after its own search: the request counts as another one)
+            rig.now = rig.now + 6
+            page.Update(rig.now)
+            assert(A.lastQuery == "browse", "the request not known as the last search")
+            fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
             -- (a hit: one single search at once when its price changed; unchanged, none
             -- for 10 s, then one)
             list[1], list[2] = { id = -41, on = true, max = 100 }
@@ -3640,6 +3658,16 @@ local CHECKS = {
             rig.answer()
             assert(plays == 1, "no sound once the single search answered: " .. plays)
             tick(6)
+            -- (the house closed before the answer: the next visit's first browse is the Buy list's)
+            A.Search = function() end
+            local sent = #rig.bulks
+            for _ = 1, 2 do
+                rig.now = rig.now + 1
+                page.Update(rig.now)
+            end
+            assert(#rig.bulks > sent, "no request under way")
+            fire("AUCTION_HOUSE_CLOSED")
+            assert(not page.Answer(), "an answer still waited for after the house closed")
         end)
         ImprovedForeverAuctionDB.watchlist = kept
         AH.MakeItemKey, AH.SupportsCopperValues, AH.GetItemKeyInfo = makeKey, copper, info

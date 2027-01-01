@@ -51,6 +51,7 @@ local lookedAt = {}            -- [itemID] = when its last search was sent
 local BULK_MAX, BULK_WAIT, SEARCH_AGAIN = 100, 5, 10
 local bulkAt, bulkIDs          -- the goods' request sent (its answer waited for), and the goods in it
 local bulkNext = 1             -- the first good of the next request
+local bulkLast               -- the goods' request was the last one sent: the gear's turn
 local bulkSeen = {}            -- [itemID] = { price (nil: not listed there), qty, at } of the last answer
 local bulkHot = {}             -- [itemID] = true: its price at its max or less changed, searched at once
 local editing                  -- the entry whose max is being typed (with the mouse)
@@ -671,11 +672,16 @@ local function BulkTick(now)
     end
     if not A.SendBulk(keys) then return end
     bulkNext = bulkNext + #ids
-    bulkIDs, bulkAt = ids, now
+    bulkIDs, bulkAt, bulkLast = ids, now, true
     -- (a Buy list still incomplete: loaded again when its tab is shown)
     if BY.sweeping or BY.sweepMore or BY.searching or AH.HasFullBrowseResults and not AH.HasFullBrowseResults() then
         BY.stale = true
     end
+end
+
+-- The house closed: no answer comes any more
+function WL.Closed()
+    bulkAt = nil
 end
 
 -- The house's browse answer to the goods' request: each one's lowest price and how many are
@@ -737,13 +743,13 @@ function WL.Update(now)
     BY.InFront(e and e.on and Cheap(e) > 0 and Result(e) or nil, Deal, now)
     -- (at its max: the house is the press's, the deal in front keeps it fresh)
     if pressed and Cheap(pressed) > 0 then return end
-    -- (a due search goes before the house's request: one search at a time in the throttle)
-    local due = pressed or Due(now)
+    -- (a due search goes before the goods' request, the gear's in turn with it: one at a time in the throttle)
+    local due = pressed or Due(now) or bulkLast and Next()
     if not due then BulkTick(now) end
     e = A.Quiet(nil, pressed ~= nil) and (due or Next())
     if not e then return end
     local commodity = Info(e).isCommodity
-    lookedAt[e.id], BY.backAt, bulkHot[e.id] = now, now, nil
+    lookedAt[e.id], BY.backAt, bulkHot[e.id], bulkLast = now, now, nil, nil
     A.Search(e.id, commodity, nil, function() Searched(e) end, not commodity and AH.MakeItemKey(e.id) or nil)
 end
 

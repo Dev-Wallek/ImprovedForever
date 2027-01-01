@@ -1685,6 +1685,7 @@ end
 function A.SendBulk(itemKeys)
     if not A.Free() or SearchesInMinute() >= SEARCH_LIMIT then return false end
     AH.SearchForItemKeys(itemKeys, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } })
+    A.lastQuery = "browse"
     A.searchedAt[#A.searchedAt + 1] = GetTime()
     return true
 end

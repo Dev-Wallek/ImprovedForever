@@ -53,7 +53,6 @@ Dungeon-Begleiter (`dungeon.md`)
 Auktionshaus: Tempo (`auction-rebuild.md`)
 
 - S-260
-- S-266
 - S-216 to S-218
 
 Sammler: klären und sammeln (`collector.md`), läuft parallel in eigenem Repo

@@ -2774,6 +2774,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         -- (listings change: looked up again next visit)
         wipe(prefetched)
         wipe(versionCache)
+        IF.AuctionWatchlist.Closed()
         win:Hide()
         SyncNative()
     elseif not win:IsShown() then
