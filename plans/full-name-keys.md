@@ -22,7 +22,9 @@ Depends on: S-373
 
 ### S-375 Auktionshaus: eigener Verkäufername
 `OwnSeller` in `Auction.lua` vergleicht mit dem Vornamen. Offen ist, ob das Spiel bei Auktionen den Vornamen oder den vollen Namen als Verkäufer nennt: in den gespeicherten Daten (`owners` im letzten Vollscan) nachsehen, dann angleichen.
-- [ ] Form des Verkäufernamens steht hier, mit Fundstelle
-- [ ] Check: das Angebot eines Fremden mit gleichem Vornamen gilt nicht als eigenes, sofern das Spiel volle Namen nennt
+- [x] Form des Verkäufernamens steht hier, mit Fundstelle
+- [x] Check: das Angebot eines Fremden mit gleichem Vornamen gilt nicht als eigenes, sofern das Spiel volle Namen nennt
+
+Decided (01.01., Nutzer): keine Codeänderung. Im letzten Vollscan (`image.owners` in `ImprovedForever_Auction.lua` der SavedVariables) nennt das Spiel bei 327.896 von 327.900 Angeboten keinen Verkäufer, bei den 4 eigenen nur den Vornamen; der Vergleich mit `UnitName` ist also richtig.
 
 Depends on: S-373
