@@ -166,13 +166,19 @@ function GD.QuestFinisherNpc(questID)
     return FirstCreature(questID, "finishedBy")
 end
 
+-- A quest in the log whose objectives are all done (ready to hand in)
+local function Ready(questID)
+    local log = C_QuestLog
+    return log.IsComplete(questID) or (log.ReadyForTurnIn and log.ReadyForTurnIn(questID)) or false
+end
+
 -- The quests in the log that can be handed in: { { id, title } }
 function GD.ReadyQuests()
     local log, list = C_QuestLog, {}
     for i = 1, log and log.GetNumQuestLogEntries() or 0 do
         local info = log.GetInfo(i)
         local id = info and not info.isHeader and info.questID
-        if id and (log.IsComplete(id) or (log.ReadyForTurnIn and log.ReadyForTurnIn(id))) then
+        if id and Ready(id) then
             list[#list + 1] = { id = id, title = info.title or "?" }
         end
     end
@@ -236,22 +242,165 @@ local function InLog(questID)
     return log and log.IsOnQuest and log.IsOnQuest(questID) or false
 end
 
--- A quest the character can take now: open, not in the log, its level
--- reached and one of the quests before it done
-local function Available(questID)
-    if InLog(questID) or not GD.QuestOpen(questID) then return false end
-    local level = QuestField(questID, "requiredLevel")
-    if level and level > (UnitLevel("player") or 0) then return false end
-    -- (QuestieDB keeps a group apart from a single; one of either is enough)
-    local before = QuestField(questID, "preQuestSingle")
-    if not (type(before) == "table" and #before > 0) then before = QuestField(questID, "preQuestGroup") end
-    if type(before) == "table" and #before > 0 then
-        for _, id in ipairs(before) do
-            if Completed(id) then return true end
-        end
-        return false
+local function OneDone(list)
+    for _, id in ipairs(list) do
+        if Completed(id) then return true end
+    end
+    return false
+end
+
+local function AllDone(list)
+    for _, id in ipairs(list) do
+        if not Completed(id) then return false end
     end
     return true
+end
+
+-- The skill of a requiredSkill { skillID, value } is reached (a profession's
+-- rank; another skill the game does not report here counts as not reached)
+local function SkillFits(skill)
+    local ui = C_TradeSkillUI
+    local ok, info = pcall(ui and ui.GetProfessionInfoBySkillLineID, skill[1])
+    return ok and info ~= nil and (info.skillLevel or 0) >= (skill[2] or 0)
+end
+
+-- A faction's standing, nil when the game does not say
+local function Standing(faction)
+    local rep = C_Reputation
+    local ok, data = pcall(rep and rep.GetFactionDataByID, faction)
+    return ok and data and data.currentStanding or nil
+end
+
+-- Quests that are never listed as available (one in the log stays): repeatable,
+-- daily, weekly and monthly, and those of the holiday and event sorts
+local REPEAT_FLAGS = { 4096, 32768, 65536 }
+local HOLIDAY_SORTS = { [-22] = true, [-364] = true, [-366] = true, [-369] = true, [-370] = true,
+    [-374] = true, [-375] = true, [-376] = true }
+
+local function Repeats(questID)
+    if HasBit(QuestField(questID, "specialFlags") or 0, 1) then return true end
+    local flags = QuestField(questID, "questFlags") or 0
+    for _, bit in ipairs(REPEAT_FLAGS) do
+        if HasBit(flags, bit) then return true end
+    end
+    return HOLIDAY_SORTS[QuestField(questID, "zoneOrSort")] or false
+end
+
+-- A quest the character can take now: open, not in the log, not repeatable,
+-- its level and its requirements reached and the quests before it done
+-- (QuestieDB keeps a group apart from a single: all of the group, one of the single)
+local function Available(questID)
+    if InLog(questID) or not GD.QuestOpen(questID) or Repeats(questID) then return false end
+    local level = QuestField(questID, "requiredLevel")
+    if level and level > (UnitLevel("player") or 0) then return false end
+    local maxLevel = QuestField(questID, "requiredMaxLevel")
+    if maxLevel and maxLevel < (UnitLevel("player") or 0) then return false end
+    local skill = QuestField(questID, "requiredSkill")
+    if type(skill) == "table" and not SkillFits(skill) then return false end
+    local minRep = QuestField(questID, "requiredMinRep")
+    if type(minRep) == "table" then
+        local s = Standing(minRep[1])
+        if not s or s < (minRep[2] or 0) then return false end
+    end
+    local maxRep = QuestField(questID, "requiredMaxRep")
+    if type(maxRep) == "table" then
+        local s = Standing(maxRep[1])
+        if not s or s > (maxRep[2] or 0) then return false end
+    end
+    local single = QuestField(questID, "preQuestSingle")
+    if type(single) == "table" and #single > 0 and not OneDone(single) then return false end
+    local group = QuestField(questID, "preQuestGroup")
+    if type(group) == "table" and not AllDone(group) then return false end
+    return true
+end
+
+-- A quest left out: grey for the character's level (the trivial colour); a level
+-- unknown or not above 0 is never grey
+local function Grey(level)
+    if not (level and level > 0 and GetQuestDifficultyColor and QuestDifficultyColors) then return false end
+    return GetQuestDifficultyColor(level) == QuestDifficultyColors.trivial
+end
+
+-- A quest's experience from QuestieDB's QuestXP, nil when it has none (0 is none)
+local function Experience(questID)
+    local Q = GD.Q()
+    local ok, xp = pcall(function() return Q.Support.Get("QuestXP").db[questID][2] end)
+    return ok and xp and xp > 0 and xp or nil
+end
+
+-- A group quest: the game suggests a group of more than one, or tags it elite or group
+local function GroupQuest(questID)
+    local log = C_QuestLog
+    local ok, size = pcall(log.GetSuggestedGroupSize, questID)
+    if ok and (size or 0) > 1 then return true end
+    local tagged, tag = pcall(log.GetQuestTagInfo, questID)
+    return tagged and type(tag) == "table" and (tag.isElite or tag.tagID == 1) or false
+end
+
+-- The zone's dungeons and their alternative areas (ZoneDB's dungeons: entry[2] lists the alternatives), as a set
+local dungeonAreas
+local function DungeonAreas()
+    if dungeonAreas then return dungeonAreas end
+    dungeonAreas = {}
+    for area, entry in pairs(GD.ZoneTable("dungeons")) do
+        dungeonAreas[area] = true
+        for _, alt in ipairs(type(entry) == "table" and type(entry[2]) == "table" and entry[2] or {}) do
+            dungeonAreas[alt] = true
+        end
+    end
+    return dungeonAreas
+end
+
+-- The spots (map percent) an NPC or object has in the zone, added to out
+local function SpawnSpots(Q, kind, id, area, out)
+    local e = GD.Fields(Q[kind], id, { "spawns" })
+    for _, pt in ipairs(e and e.spawns and e.spawns[area] or {}) do
+        if pt[1] and pt[1] >= 0 then out[#out + 1] = { x = pt[1], y = pt[2] } end
+    end
+end
+
+-- The ids of a list of entries: an entry is an id, or { id, text }
+local function Ids(list)
+    local ids = {}
+    for _, e in ipairs(type(list) == "table" and list or {}) do
+        ids[#ids + 1] = type(e) == "table" and e[1] or e
+    end
+    return ids
+end
+
+-- Where a quest is in the zone, by its state: its starters (available), the
+-- NPCs and objects of its objectives (in the log), its finishers (ready)
+local function QuestSpots(Q, q, state, area)
+    local by = (state == "log" and q.objectives) or (state == "ready" and q.finishedBy) or q.startedBy
+    local spots = {}
+    for i, kind in ipairs({ "Npc", "Object" }) do
+        for _, id in ipairs(Ids(type(by) == "table" and by[i])) do SpawnSpots(Q, kind, id, area, spots) end
+    end
+    return spots
+end
+
+local QUEST_KEYS = { "name", "questLevel", "zoneOrSort", "startedBy", "finishedBy", "objectives" }
+
+-- The quests with a place in a zone (its area ID), by what the character can do with
+-- them: { normal, group, dungeon } lists of { id, name, state ("log", "ready" or
+-- "available"), level, xp (nil when unknown), spots = { { x, y } } }; nil without QuestieDB
+function GD.ZoneQuests(area)
+    local Q = GD.Q()
+    if not (Q and area) then return nil end
+    local out = { normal = {}, group = {}, dungeon = {} }
+    GD.Each("Quest", QUEST_KEYS, function(id, q)
+        if not q.name or Grey(q.questLevel) then return end
+        local state = "available"
+        if InLog(id) then state = Ready(id) and "ready" or "log" end
+        local spots = QuestSpots(Q, q, state, area)
+        if #spots == 0 or (state == "available" and not Available(id)) then return end
+        local list = out.normal
+        if DungeonAreas()[q.zoneOrSort] then list = out.dungeon
+        elseif GroupQuest(id) then list = out.group end
+        list[#list + 1] = { id = id, name = q.name, state = state, level = q.questLevel,
+            xp = Experience(id), spots = spots }
+    end)
+    return out
 end
 
 -- An NPC's ID by its name (a quest's objective gives only names): the first

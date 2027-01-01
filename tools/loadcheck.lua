@@ -7294,6 +7294,89 @@ local CHECKS = {
         if wiki then wiki.Q = wikiQ end
         if not ok then error(e, 0) end
     end },
+    -- (S-381: a zone's quests by state; grey, done, pre-quest, group, dungeon and missing XP rules)
+    { name = "a zone's quests by state", fn = function()
+        if BARE then return end
+        local lib = {
+            Npc = Entity({
+                [500] = { name = "Giver", spawns = { [10] = { { 40, 50 } } } },
+                [501] = { name = "Far", spawns = { [20] = { { 30, 30 } } } },
+                [502] = { name = "Finisher", spawns = { [10] = { { 60, 60 } } } },
+            }),
+            Object = Entity({}),
+            Quest = Entity({
+                [600] = { name = "Open", questLevel = 10, startedBy = { { 500 } }, finishedBy = { { 502 } } },
+                [601] = { name = "Grey", questLevel = 1, startedBy = { { 500 } } },
+                [602] = { name = "Done", questLevel = 10, startedBy = { { 500 } } },
+                [603] = { name = "After 600", questLevel = 10, startedBy = { { 500 } }, preQuestGroup = { 600 } },
+                [604] = { name = "Dungeon", questLevel = 10, startedBy = { { 500 } }, zoneOrSort = 34 },
+                [605] = { name = "Group", questLevel = 10, startedBy = { { 500 } } },
+                [606] = { name = "Repeat", questLevel = 10, startedBy = { { 500 } }, specialFlags = 1 },
+                [607] = { name = "No XP", questLevel = 10, startedBy = { { 500 } } },
+                [608] = { name = "In log", questLevel = 10, objectives = { { { 500, "Talk" } } } },
+                [609] = { name = "Ready", questLevel = 10, finishedBy = { { 502 } } },
+                [610] = { name = "Elsewhere", questLevel = 10, startedBy = { { 501 } } },
+            }),
+            Support = { Get = function(name)
+                if name == "QuestXP" then
+                    return { db = { [600] = { 0, 250 }, [602] = { 0, 90 }, [608] = { 0, 0 } } }
+                end
+                return { private = { areaIdToUiMapId = "return {}", dungeons = { [33] = { "Dungeon Hall", { 34 } } } } }
+            end },
+        }
+        local function Load()
+            local IF = { OnLogin = function() end, NpcData = { displays = {} } }
+            assert(loadfile(ROOT .. "ImprovedForever/GameData.lua"))("ImprovedForever", IF)
+            return IF.GameData
+        end
+        local log = C_QuestLog
+        local saved = {}
+        for _, k in ipairs({ "GetLogIndexForQuestID", "IsQuestFlaggedCompleted", "IsComplete",
+            "GetSuggestedGroupSize", "GetQuestTagInfo" }) do saved[k] = log[k] end
+        local getter, global = rawget(_G, "GetLibQuestieDB"), rawget(_G, "LibQuestieDB")
+        local savedColor, savedColors = rawget(_G, "GetQuestDifficultyColor"), rawget(_G, "QuestDifficultyColors")
+        local completed, inLog, ready = { [602] = true }, { [608] = true, [609] = true }, { [609] = true }
+        local trivial, standard = {}, {}
+        local ok, e = pcall(function()
+            log.GetLogIndexForQuestID = function(id) return inLog[id] and 1 or nil end
+            log.IsQuestFlaggedCompleted = function(id) return completed[id] or false end
+            log.IsComplete = function(id) return ready[id] or false end
+            log.GetSuggestedGroupSize = function(id) return id == 605 and 5 or 1 end
+            log.GetQuestTagInfo = function() return nil end
+            rawset(_G, "QuestDifficultyColors", { trivial = trivial, standard = standard })
+            rawset(_G, "GetQuestDifficultyColor", function(level) return level < 5 and trivial or standard end)
+            rawset(_G, "GetLibQuestieDB", function() return lib end)
+            local zone = Load().ZoneQuests(10)
+            local byId, n = {}, 0
+            for _, list in pairs(zone) do
+                for _, q in ipairs(list) do byId[q.id] = q; n = n + 1 end
+            end
+            assert(byId[601] == nil, "a grey quest listed")
+            assert(byId[602] == nil, "a done quest listed")
+            assert(byId[603] == nil, "a quest with a pre-quest not done listed")
+            assert(byId[606] == nil, "a repeatable quest listed as available")
+            assert(byId[610] == nil, "a quest with no place in the zone listed")
+            assert(#zone.dungeon == 1 and zone.dungeon[1].id == 604, "the dungeon quest apart")
+            assert(#zone.group == 1 and zone.group[1].id == 605, "the group quest apart")
+            for _, q in ipairs(zone.normal) do
+                assert(q.id ~= 604 and q.id ~= 605, "a group or dungeon quest in the normal list")
+            end
+            assert(byId[600].state == "available" and byId[608].state == "log" and byId[609].state == "ready",
+                "the states of the quests")
+            assert(byId[600].xp == 250, "a known experience")
+            assert(byId[607].xp == nil and byId[608].xp == nil, "a missing experience is not 0")
+            assert(#byId[600].spots == 1 and byId[600].spots[1].x == 40, "the spot of a quest's starter")
+            rawset(_G, "GetLibQuestieDB", function() return nil end)
+            rawset(_G, "LibQuestieDB", nil)
+            assert(Load().ZoneQuests(10) == nil, "zone quests without QuestieDB")
+        end)
+        for k, f in pairs(saved) do log[k] = f end
+        rawset(_G, "GetLibQuestieDB", getter)
+        rawset(_G, "LibQuestieDB", global)
+        rawset(_G, "GetQuestDifficultyColor", savedColor)
+        rawset(_G, "QuestDifficultyColors", savedColors)
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: a wheel this character lacks keeps its combo; deleting such a wheel clears it by the stored value)
     { name = "a hidden wheel's combo goes with its deletion", fn = function()
         local IF = rawget(_G, "ImprovedForever")
