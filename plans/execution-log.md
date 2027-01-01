@@ -194,3 +194,4 @@
 | ImprovedForever/plans/full-name-keys.md | S-373 | Kern und Geldbuch: Schlüssel aus dem vollen Namen | ✅ | 2027-01-01 |
 | ImprovedForever/plans/full-name-keys.md | S-374 | Loot: Schlüssel aus dem vollen Namen | ✅ | 2027-01-01 |
 | ImprovedForever/plans/hearthpad-fork.md | S-203 | Umfang der Umbenennung | ✅ | 2027-01-01 |
+| ImprovedForever/plans/learn.md | S-388 | Liste der Berufe | ✅ | 2027-01-01 |

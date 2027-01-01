@@ -2053,6 +2053,41 @@ local CHECKS = {
         assert(PR.CraftsToGrey(2329, 95) == 0 and PR.CraftsToGrey(-1, 5) == nil, "crafts to grey: grey, unknown")
         trivial[-1], trivial[-2] = nil, nil
     end },
+    -- (a profession's recipes not learned: trainer, recipe, later; each by its rank, the unknown ones last)
+    { name = "learn list", fn = function()
+        local GD = rawget(_G, "ImprovedForever").GameData
+        assert(GD and GD.LearnList, "no learn list")
+        local was = { Recipes = GD.Recipes, PlayerSkills = GD.PlayerSkills, Character = GD.Character,
+            Trainers = GD.Trainers, TrainerAsks = GD.TrainerAsks }
+        local trainerOf = { [1001] = true, [1003] = true, [1005] = true, [1006] = true }
+        local asks = { [1001] = 50, [1002] = 40, [1003] = 70, [1004] = 30, [1006] = 20 }
+        local me = { opened = { [165] = true }, learned = { [1006] = 165 } }
+        local ok, err = pcall(function()
+            GD.Recipes = function() return { rows = {
+                [1001] = { 165, 0, 1, 0 }, [1002] = { 165, 0, 1, 777 }, [1003] = { 165, 0, 1, 0 },
+                [1004] = { 165, 0, 1, 0 }, [1005] = { 165, 0, 1, 0 }, [1006] = { 165, 0, 1, 0 },
+                [1007] = { 171, 0, 1, 0 } } } end
+            GD.PlayerSkills = function() return { [165] = 60 } end
+            GD.Character = function() return me end
+            GD.Trainers = function(spell) return trainerOf[spell] and { 5 } or {} end
+            GD.TrainerAsks = function(spell) return asks[spell] end
+            local function spells(group)
+                local out = {}
+                for i, r in ipairs(group) do out[i] = r.spell end
+                return table.concat(out, ",")
+            end
+            local list = GD.LearnList(165)
+            assert(list.opened, "an opened profession has no groups")
+            assert(spells(list.trainer) == "1001", "trainer group: " .. spells(list.trainer))
+            assert(spells(list.recipe) == "1002,1004", "recipe group: " .. spells(list.recipe))
+            assert(spells(list.later) == "1003,1005", "later group: " .. spells(list.later))
+            me.opened = {}
+            assert(GD.LearnList(165).opened == false, "an unopened profession lists recipes")
+        end)
+        GD.Recipes, GD.PlayerSkills, GD.Character = was.Recipes, was.PlayerSkills, was.Character
+        GD.Trainers, GD.TrainerAsks = was.Trainers, was.TrainerAsks
+        if not ok then error(err, 0) end
+    end },
     -- (the card's auction line for an output with a stored price ends with its age)
     { name = "profession card auction price", fn = function()
         local IF = rawget(_G, "ImprovedForever")
@@ -6905,9 +6940,7 @@ local CHECKS = {
         -- (what stays: the portraits and the trainers' asks)
         assert(GD.Display(3) == 987, "portrait of NPC 3")
         assert(GD.TrainerAsks(2153) == 15, "skill a trainer asks")
-        if IF.Professions and IF.Professions.LearnRank then
-            assert(IF.Professions.LearnRank(2153) == 15, "LearnRank")
-        end
+        assert(IF.GameData.LearnRank(2153) == 15, "LearnRank")
     end },
     -- (S-198: GameData over a stand-in QuestieDB with its habits: 0 for a missing number, "" for a missing text)
     { name = "GameData over a library", fn = function()

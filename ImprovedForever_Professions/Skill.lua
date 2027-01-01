@@ -8,15 +8,6 @@ local PR = IF.Professions
 -- (Enum.TradeskillRelativeDifficulty)
 local DIFFICULTY = { [0] = "orange", [1] = "yellow", [2] = "green", [3] = "grey" }
 
--- The skill a recipe is learnt at: its trainer's, else its recipe item's
-function PR.LearnRank(spell)
-    local data = IF.RecipeData
-    local rank = IF.GameData.TrainerAsks(spell)
-    local row = data.recipes[spell]
-    if not rank and row and row[4] > 0 then rank = data.learnRank[row[4]] end
-    return rank
-end
-
 -- The table's colour and chance; nil for a recipe without a grey (unknown).
 -- A yellow above its grey (Spell 22434) is orange up to the grey.
 function PR.TableColor(spell, skill)

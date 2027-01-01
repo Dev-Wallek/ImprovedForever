@@ -544,6 +544,14 @@ function GD.TrainerAsks(spell)
     return data and data.trainerSkill and data.trainerSkill[spell], data and data.trainerLevel and data.trainerLevel[spell]
 end
 
+-- The skill a recipe is learnt at: its trainer's, else its recipe item's; nil: not known
+function GD.LearnRank(spell)
+    local rank = GD.TrainerAsks(spell)
+    local row = GD.Recipes().rows[spell]
+    if not rank and row and (row[4] or 0) > 0 then rank = IF.RecipeData.learnRank[row[4]] end
+    return rank
+end
+
 ---------------------------------------------------------------------------
 -- Recipes: the bundled index (RecipeData.lua), the ones seen in game on
 -- top (IF.db.recipesSeen); a row: { skillLine, makesItemID, makesCount,
@@ -813,14 +821,65 @@ function GD.RecordSkills(level)
     if not (realm and name) then return end
     local full = GD.FullName("player")
     local worn = ReadWorn()
-    db.charSkills[GD.Key(realm, full)] = {
+    local key = GD.Key(realm, full)
+    local old = db.charSkills[key] or {}
+    db.charSkills[key] = {
         realm = realm, faction = UnitFactionGroup("player"), name = name, full = full,
         skills = GD.PlayerSkills(), seen = now,
         class = select(2, UnitClass("player")), level = level or UnitLevel("player"),
         tree = IF.Upgrades and IF.Upgrades.MainTree(), worn = worn,
         weapons = ReadWeapons(), dual = CanDualWield and CanDualWield() or false,
         quests = GD.QuestItemNeeds(), smallestBag = SmallestBag(),
+        learned = old.learned, opened = old.opened,
     }
+end
+
+-- The recipes the game lists as learned in the player's own profession window
+-- (kept on the character, with the professions opened); linked or guild
+-- professions don't count
+function GD.RecordLearned()
+    local ui, me = C_TradeSkillUI, GD.Character()
+    if not (me and ui and ui.GetAllRecipeIDs and IF.Recipes.WindowUp()) then return end
+    if (ui.IsTradeSkillLinked and ui.IsTradeSkillLinked()) or (ui.IsTradeSkillGuild and ui.IsTradeSkillGuild()) then return end
+    local ok, ids = pcall(ui.GetAllRecipeIDs)
+    if not ok or type(ids) ~= "table" then return end
+    me.learned, me.opened = me.learned or {}, me.opened or {}
+    for _, id in ipairs(ids) do
+        local got, line, _, parent = pcall(ui.GetTradeSkillLineForRecipe, id)
+        local skill = got and GD.BaseSkill(line, parent)
+        local gotInfo, info = pcall(ui.GetRecipeInfo, id)
+        if skill then me.opened[skill] = true end
+        if skill and gotInfo and info and info.learned then me.learned[id] = skill end
+    end
+end
+
+-- A profession's recipes the character has not learned, in three groups:
+-- trainer (now, from a trainer), recipe (now, from a recipe item or of
+-- unknown source), later. Before its window was opened on this character:
+-- { opened = false }. A row: { spell, rank (nil: unknown), source ("trainer",
+-- "recipe", nil: unknown) }; each group by rank, unknown source and rank last
+function GD.LearnList(skill)
+    local me = GD.Character()
+    if not (me and me.opened and me.opened[skill]) then return { opened = false } end
+    local learned, have = me.learned or {}, GD.PlayerSkills()[skill]
+    local list = { opened = true, trainer = {}, recipe = {}, later = {} }
+    for spell, row in pairs(GD.Recipes().rows) do
+        if row[1] == skill and not learned[spell] then
+            local rank = GD.LearnRank(spell)
+            local source = (#GD.Trainers(spell, skill) > 0 and "trainer") or ((row[4] or 0) > 0 and "recipe") or nil
+            local group = "later"
+            if rank and have and have >= rank then group = source == "trainer" and "trainer" or "recipe" end
+            table.insert(list[group], { spell = spell, rank = rank, source = source })
+        end
+    end
+    local function before(a, b)
+        if (a.source == nil) ~= (b.source == nil) then return b.source == nil end
+        if (a.rank == nil) ~= (b.rank == nil) then return b.rank == nil end
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.spell < b.spell
+    end
+    for _, group in ipairs({ "trainer", "recipe", "later" }) do table.sort(list[group], before) end
+    return list
 end
 
 -- The other characters an item can be mailed to (same realm and
@@ -856,6 +915,7 @@ skillEvents:SetScript("OnEvent", function(_, event, level)
     end
     if SKILL_EVENTS[event] then skills = nil end
     GD.RecordSkills(event == "PLAYER_LEVEL_UP" and level or nil)
+    if event == "TRADE_SKILL_LIST_UPDATE" then GD.RecordLearned() end
 end)
 IF.OnLogin(GD.Rename)
 IF.OnLogin(GD.RecordSkills)

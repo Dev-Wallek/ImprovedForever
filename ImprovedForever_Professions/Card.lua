@@ -72,7 +72,7 @@ local function Thresholds(spell)
     local t = IF.RecipeData.trivial[spell]
     if not t or t[2] == 0 then return nil end
     local yellow, grey = math.min(t[1], t[2]), t[2]
-    return { PR.LearnRank(spell) or 1, yellow, math.floor((yellow + grey) / 2), grey }
+    return { IF.GameData.LearnRank(spell) or 1, yellow, math.floor((yellow + grey) / 2), grey }
 end
 
 local function DrawBar(spell, skill)
