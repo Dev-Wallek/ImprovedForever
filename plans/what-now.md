@@ -13,6 +13,18 @@ Ohne das Addon QuestieDB zeigt das Fenster nur einen Hinweis darauf.
 
 ### S-381 Auswahl der Quests
 Liefert die Quests der Zone mit Zustand (im Log, abgebbar, annehmbar), Ort und Erfahrung. Annehmbar heißt: Stufe, Klasse, Volk und Vorquests passen, und die Quest ist nicht erledigt. Die Prüfungen in `GameData.lua` werden benutzt, nicht nachgebaut.
+Decided: This step is logic only, in ImprovedForever/GameData.lua, without a window; S-383 draws it.
+Decided: A quest of the zone is one with a place there: an available quest by its starter, a quest in the log by its open objectives, a quest ready to hand in by its finisher. Places come from QuestieDB's spawns, each as zone area ID and map percent.
+Decided: Every quest has one state: in the log, ready to hand in, or available.
+Decided: All quests of preQuestGroup must be done; one done quest of preQuestSingle is enough; when a quest has both fields, both conditions hold. This is fixed in the existing Available check, so GD.QuestNpc follows it too.
+Decided: Available also needs requiredSkill, requiredMinRep, requiredMaxRep and requiredMaxLevel to fit, each only when the quest has it.
+Decided: Repeatable quests (specialFlags 1), daily, weekly and monthly quests (questFlags 4096, 32768, 65536) and quests whose zoneOrSort is one of QuestieDB's holiday or event sort keys are never listed as available; a quest already in the log stays listed.
+Decided: A quest is grey when GetQuestDifficultyColor(questLevel) is the colour QuestDifficultyColors.trivial; grey quests are left out, also those in the log. A quest whose level is unknown or not above 0 is never grey.
+Decided: A dungeon quest is one whose zoneOrSort is a dungeon or one of its alternative areas in QuestieDB's ZoneDB.private.dungeons.
+Decided: A group quest is one for which C_QuestLog.GetSuggestedGroupSize gives more than 1 or C_QuestLog.GetQuestTagInfo says isElite or tagID 1 (group); a quest the game says nothing about counts as a normal one.
+Decided: Group and dungeon quests come back in a list of their own, apart from the normal ones.
+Decided: Experience is QuestieDB's Support.Get("QuestXP").db[id][2]; a missing value is nil, never 0. Values known only from Classic get no mark.
+Decided: Without QuestieDB the function returns nil and raises no error.
 - [ ] Check: graue und erledigte Quests und solche mit offener Vorquest fehlen
 - [ ] Check: Gruppen- und Dungeonquests kommen getrennt zurück
 - [ ] Check: ein fehlender Erfahrungswert ist keine Null
@@ -21,6 +33,17 @@ Depends on: ImprovedForever/plans/data-sync.md S-376, ImprovedForever/plans/hear
 
 ### S-382 Runde
 Bündelt die Orte zu Stationen und ordnet sie, beginnend beim Spieler.
+Decided: This step is logic only, beside S-381's selection, without a window.
+Decided: Places up to 50 yards apart are one station, measured in world yards, not map percent; a place joins a station by its distance to the station's first place.
+Decided: A round has at most 10 stations.
+Decided: The round starts at the player's position and always looks at the distance from the last station.
+Decided: Among the stations that may come next, those up to 25 percent farther away than the nearest one count as a similar way; the one with the most experience of them comes first, at equal experience the nearer one.
+Decided: A station's experience is the sum of the known experience of its quests, each quest counted once per station.
+Decided: An available quest is a pick-up only: its objectives and its turn-in are not in the round until it is accepted.
+Decided: A turn-in never stands before its quest's objectives: a quest in the log with open objectives adds its objectives and, after all of them, its turn-in when the finisher is in the zone.
+Decided: An objective or finisher with several places takes the one nearest to the point the round has reached, and appears once.
+Decided: Only the normal quests are in the round; group and dungeon quests keep their own list.
+Decided: A test builds a round from 150 quests with 20 places each and fails above 50 ms; the measured time is not written into the plan by the builder but reported.
 - [ ] Check: zwei Quests am selben Ort sind eine Station
 - [ ] Check: bei ähnlichem Weg kommt die Station mit mehr Erfahrung zuerst
 - [ ] Check: eine Abgabe steht nie vor dem Ziel ihrer Quest
