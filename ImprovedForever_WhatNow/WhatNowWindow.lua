@@ -126,6 +126,7 @@ function view:Rows()
             for _, r in ipairs(self.gqrows) do rows[#rows + 1] = r end
         end
     end
+    if self.nextRow then rows[#rows + 1] = self.nextRow end
     return rows
 end
 
@@ -156,8 +157,10 @@ local function Read()
     local round = area and GD.ZoneRound(area)
     local map = round and ZM.UiMap(area)
     if not (map and zoneMap:Draw(map)) then return nil, NO_MAP end
-    if #round == 0 and #round.group == 0 and #round.dungeon == 0 then return nil, NO_QUESTS end
-    return round, nil, area
+    if round.count < 3 then round.next = GD.NextZone(area) end
+    local none = #round == 0 and #round.group == 0 and #round.dungeon == 0
+    if none and not round.next then return nil, NO_QUESTS end
+    return round, none and NO_QUESTS or nil, area
 end
 
 -- The numbers on the map: a station's place, centred
@@ -186,7 +189,7 @@ function view:Load()
     local wasGroup = self.open == "g"
     local round, message, area = Read()
     self.round, self.message = round, message
-    self.stationRows, self.groupRow, self.gqrows = {}, nil, {}
+    self.stationRows, self.groupRow, self.gqrows, self.nextRow = {}, nil, {}, nil
     win:SetTitle(round and ("What now? – " .. ZM.ZoneName(area)) or "What now?")
     if round then
         local best = 0
@@ -209,10 +212,16 @@ function view:Load()
         if extra > 0 then
             self.groupRow = { key = "g", open = "g", label = ("Group & dungeon (%d)"):format(extra), cells = {} }
         end
+        if round.next then
+            local nz = round.next
+            self.nextRow = { key = "n", open = "n", label = "Next: " .. ZM.ZoneName(nz.area),
+                cells = { nz.count .. " quests" }, spot = nz.spot }
+        end
         Marks()
         -- (the picked station stays picked while its quests are in the round)
         local held = not wasGroup and openQ and self:StationHolding(openQ)
-        self.open = (wasGroup and self.groupRow and "g") or (held and held.key) or (self.stationRows[1] or self.groupRow).key
+        self.open = (wasGroup and self.groupRow and "g") or (held and held.key)
+            or (self.stationRows[1] or self.groupRow or self.nextRow).key
         local row = pickQ and self.open .. "#" .. pickQ
         self.pick = row and self:Index(row) and row or self.open
     end
@@ -247,8 +256,19 @@ function view:Render()
     local round = self.round
     list:SetShown(round ~= nil)
     mapPanel:SetShown(round ~= nil)
-    note:SetShown(round == nil)
+    note:SetShown(self.message ~= nil)
     note:SetText(self.message or "")
+    -- (with a round, the message stands above the list; the list moves down for it)
+    local above = round and self.message and 24 or 0
+    list:SetPoint("TOPLEFT", win, "TOPLEFT", MARGIN, -(TOP + above))
+    list:SetHeight(LIST_H - above)
+    if round then
+        note:SetPoint("TOPLEFT", win, "TOPLEFT", MARGIN, -TOP)
+        note:SetWidth(SIDE_W)
+    else
+        note:SetPoint("TOPLEFT", win, "TOPLEFT", MARGIN + 18, -(TOP + 50))
+        note:SetWidth(W - 2 * (MARGIN + 18))
+    end
     if round then
         local rows = self:Rows()
         list:Render("", rows, self:Index(self.pick) or 1, focused)
@@ -291,11 +311,11 @@ local function Step(by)
     view:Select(rows[math.max(1, math.min(#rows, at + by))])
 end
 
--- The previous or next station (LB, RB); from the group row, the last station
+-- The previous or next station (LB, RB); from the group or next row, the last station
 local function Jump(by)
     local n = #view.stationRows
     if n == 0 then return end
-    local at = view.open == "g" and n + 1 or 1
+    local at = (view.open == "g" or view.open == "n") and n + 1 or 1
     for i, st in ipairs(view.stationRows) do
         if st.key == view.open then at = i end
     end

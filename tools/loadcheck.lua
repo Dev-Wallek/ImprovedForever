@@ -7218,6 +7218,7 @@ local CHECKS = {
             Set(_G, "C_MapExplorationInfo", { GetExploredMapTextures = function() return {} end })
             Set(ZM, "PlayerArea", function() return 12, 1429 end)
             Set(GD, "ZoneRound", function() return round end)
+            Set(GD, "NextZone", function() return nil end)
             -- (the rows: station 1 open first; the pad walks them, LB / RB jump between stations)
             round = { Station(1, 1), Station(2, 2), Station(3, 1) }
             round.group, round.dungeon, round.count = {}, {}, 4
@@ -7287,6 +7288,31 @@ local CHECKS = {
             round = { group = {}, dungeon = {}, count = 0 }
             W.Open()
             check(not W.list:IsShown() and V.message:find("no quests"), "no quests say nothing")
+            W.win:Hide()
+            -- (the next zone: a row last in the list under 3 quests, none from 3 on; A sets its waypoint)
+            local nextCalls = 0
+            Set(GD, "NextZone", function() nextCalls = nextCalls + 1 return { area = 13, count = 7, spot = { area = 13, x = 30, y = 40 } } end)
+            round = { Station(1, 1), Station(2, 1) }
+            round.group, round.dungeon, round.count = {}, {}, 2
+            W.Open()
+            check(V.nextRow and V.nextRow.spot.area == 13 and V.nextRow.cells[1] == "7 quests", "the next zone row is missing under 3 quests")
+            check(V:Rows()[#V:Rows()] == V.nextRow, "the next zone row is not the last row")
+            for _ = 1, 8 do V.Press("DOWN", true) end
+            check(V.pick == "n", "the next zone row cannot be picked")
+            local spot2
+            Set(ZM, "Waypoint", function(s) spot2 = s return true end)
+            V.Press("A", true)
+            check(spot2 and spot2.area == 13 and spot2.x == 30 and not W.win:IsShown(), "A on the next zone row did not set its waypoint and close")
+            round = { Station(1, 1), Station(2, 1), Station(3, 1) }
+            round.group, round.dungeon, round.count = {}, {}, 3
+            local before = nextCalls
+            W.Open()
+            check(V.nextRow == nil and nextCalls == before, "a zone with 3 quests offers a next zone")
+            W.win:Hide()
+            Set(GD, "NextZone", function() return { area = 13, count = 5, spot = { area = 13, x = 30, y = 40 } } end)
+            round = { group = {}, dungeon = {}, count = 0 }
+            W.Open()
+            check(W.list:IsShown() and W.note:IsShown() and V.message:find("no quests") and V.nextRow, "no quests do not stand above the next zone row")
             W.win:Hide()
             -- (two stations at one spot, as a hub's turn-in comes back: each its own row, the pad reaches the later one)
             local hub = Station(1, 1)

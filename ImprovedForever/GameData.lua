@@ -479,12 +479,12 @@ end
 ---------------------------------------------------------------------------
 local STATION_YARDS, ROUND_STATIONS, SIMILAR_WAY = 50, 10, 1.25
 
--- A point of the zone's map (fractions) in world yards, nil when the game has none
+-- A point of the zone's map (fractions) in world yards and its continent, nil when the game has none
 local function Yards(map, x, y)
-    local _, pos = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
+    local continent, pos = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
     if not pos then return nil end
     local wx, wy = pos:GetXY()
-    return { x = wx, y = wy }
+    return { x = wx, y = wy, continent = continent }
 end
 
 -- The player's place in world yards, nil when the game gives none
@@ -613,6 +613,60 @@ function GD.ZoneRound(area)
         at = chosen.center
     end
     return stations
+end
+
+---------------------------------------------------------------------------
+-- The next zone: the nearest one on the player's continent with enough quests
+---------------------------------------------------------------------------
+local NEXT_ZONE_QUESTS = 5
+
+-- The spots (area, map percent) where a quest's starters spawn, added to out
+local function StarterSpots(Q, q, out)
+    for i, kind in ipairs({ "Npc", "Object" }) do
+        for _, id in ipairs(Ids(type(q.startedBy) == "table" and q.startedBy[i] or nil)) do
+            local e = GD.Fields(Q[kind], id, { "spawns" })
+            for area, pts in pairs(e and e.spawns or {}) do
+                for _, pt in ipairs(pts) do
+                    if pt[1] and pt[1] >= 0 then out[#out + 1] = { area = area, x = pt[1], y = pt[2] } end
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- The nearest zone of the player's continent, other than the player's, with at least
+-- NEXT_ZONE_QUESTS normal quests the character can take now (counted by their starters'
+-- spawns; dungeon areas and zones without a world map left out): { area, count, spot }
+-- with the spot of its closest starter, nil when there is none
+function GD.NextZone(area)
+    local Q, at = GD.Q(), PlayerYards()
+    if not (Q and at) then return nil end
+    local maps, zones = GD.ZoneTable("areaIdToUiMapId"), {}
+    GD.Each("Quest", QUEST_KEYS, function(id, q)
+        if not q.name or Grey(q.questLevel) then return end
+        if DungeonAreas()[q.zoneOrSort] or GroupQuest(id) or not Available(id) then return end
+        local counted = {}
+        for _, s in ipairs(StarterSpots(Q, q, {})) do
+            local map = s.area ~= area and not DungeonAreas()[s.area] and maps[s.area]
+            local place = type(map) == "number" and map ~= 0 and Yards(map, s.x / 100, s.y / 100)
+            if place and place.continent == at.continent then
+                local z = zones[s.area] or { area = s.area, count = 0, d = math.huge }
+                zones[s.area] = z
+                if not counted[s.area] then
+                    counted[s.area] = true
+                    z.count = z.count + 1
+                end
+                local d = Apart(place, at)
+                if d < z.d then z.d, z.spot = d, { area = s.area, x = s.x, y = s.y } end
+            end
+        end
+    end)
+    local best
+    for _, z in pairs(zones) do
+        if z.count >= NEXT_ZONE_QUESTS and (not best or z.d < best.d) then best = z end
+    end
+    return best and { area = best.area, count = best.count, spot = best.spot } or nil
 end
 
 -- An NPC's ID by its name (a quest's objective gives only names): the first
