@@ -13,6 +13,23 @@ Ziel: die gewählten Änderungen aus MarkGs Repo übernehmen, dann den Fork verl
 - Nicht übernommen: 5a40f25 (gefährliche Zerstören-Liste), 22d2b32 (Quest Tracker).
 - QuestieDB ist ein eigenes, optionales Addon. Porträts kommen aus Begegnungen im Spiel und einem eigenen, optionalen Daten-Addon unter GPLv3.
 
+## Aufgaben des Nutzers
+
+Alles andere in diesem Plan macht Claude. Einzelheiten stehen beim jeweiligen Schritt.
+
+Jetzt möglich:
+
+1. **S-200 Porträt-Sonde** (Test 307): `/tp probe portrait`, zehn NPCs je mit Maus darüber, anwählen, ansprechen; linkes und rechtes Porträt vergleichen; `/tp probe portrait` (aus), `/reload`, Bescheid geben.
+2. **S-280 QuestieDB prüfen** (Tests 253, 254): Spiel neu starten, Wiki und Karte ansehen, spürbare Hänger notieren, Bescheid geben.
+3. **S-203 Umfang der Umbenennung**: Empfehlung bestätigen oder ändern.
+
+Später, Claude meldet sich, wenn es so weit ist:
+
+4. **S-201 Repo für das Daten-Addon**: auf GitHub ein leeres öffentliches Repo anlegen, pushen, den Ordner in den AddOns-Ordner verlinken.
+5. **S-204 Neue Ordner verlinken**: auf PC und Deck die alten Links im AddOns-Ordner durch die neuen ersetzen.
+6. **S-205 Einstellungen mitnehmen**: Spiel schließen, `WTF` sichern, das Werkzeug auf PC und Deck ausführen.
+7. **S-208 Öffentliches Repo**: nach Claudes Prüfung der Historie auf GitHub ein leeres Repo anlegen und pushen.
+
 ## Phase 1: Änderungen von MarkG
 
 Nichts davon ist im Spiel getestet; die übernommenen Commits behalten ihren Autor.
@@ -22,7 +39,7 @@ Nichts davon ist im Spiel getestet; die übernommenen Commits behalten ihren Aut
 Vor dem Umbenennen, damit weniger umzubenennen ist.
 
 ### S-280 QuestieDB installieren
-Wichtig: ohne QuestieDB fehlen seit S-198 Drops, Händler und Quests in Wiki und Junk-Bewertung. Der Nutzer installiert QuestieDB und verlinkt es in den AddOns-Ordner.
+Wichtig: ohne QuestieDB fehlen seit S-198 Drops, Händler und Quests in Wiki und Junk-Bewertung. Der Nutzer legt QuestieDB direkt in den AddOns-Ordner; es wird nicht verändert und gehört deshalb in kein Repo.
 - [ ] QuestieDB steht im AddOns-Ordner und lädt im Spiel ohne Fehler
 - [ ] Tests 253 und 254 bestanden
 

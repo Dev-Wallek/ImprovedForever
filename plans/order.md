@@ -2,6 +2,11 @@
 
 Schritte, die hier fehlen, kommen danach. `controller-addons.md` ruht ohne Priorität.
 
+Zuerst, im Spiel (`hearthpad-fork.md`)
+
+- S-200
+- S-280
+
 Charaktere am vollen Namen erkennen (`full-name-keys.md`)
 
 - S-373 to S-375
@@ -25,8 +30,8 @@ Debug-Auslesen (`debug-live.md`)
 
 Abtrennen als Hearthpad Forever (`hearthpad-fork.md`)
 
-- S-280
-- S-199 to S-209
+- S-199
+- S-201 to S-209
 
 Spieldaten aktuell halten (`data-sync.md`)
 
