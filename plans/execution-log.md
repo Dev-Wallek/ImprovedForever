@@ -165,7 +165,7 @@
 | ImprovedForever/plans/collector.md | S-346 | Verkaufsquote | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-347 | Reichweite | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-348 | Preisstufen | ✅ | 2026-12-23 |
-| ImprovedForever/plans/collector.md | S-353 | Spieldaten: Kategorien, Händlerpreise, Rezepte, deutsche Namen | 🔄 | 2026-12-23 |
+| ImprovedForever/plans/collector.md | S-353 | Spieldaten: Kategorien, Händlerpreise, Rezepte, deutsche Namen | ✅ | 2027-01-01 |
 | ImprovedForever/plans/collector.md | S-354 | Häuser als Schalter | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-355 | Startseite als sortierbare Liste mit Verlauf und Kategorien | ✅ | 2026-12-23 |
 | ImprovedForever/plans/collector.md | S-356 | Flip-Rating | 🔄 | 2026-12-23 |
@@ -193,3 +193,4 @@
 | ImprovedForever/plans/full-name-keys.md | S-375 | Auktionshaus: eigener Verkäufername | ✅ | 2027-01-01 |
 | ImprovedForever/plans/full-name-keys.md | S-373 | Kern und Geldbuch: Schlüssel aus dem vollen Namen | ✅ | 2027-01-01 |
 | ImprovedForever/plans/full-name-keys.md | S-374 | Loot: Schlüssel aus dem vollen Namen | ✅ | 2027-01-01 |
+| ImprovedForever/plans/hearthpad-fork.md | S-203 | Umfang der Umbenennung | ✅ | 2027-01-01 |

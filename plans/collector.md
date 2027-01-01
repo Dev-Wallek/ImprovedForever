@@ -160,9 +160,9 @@ Depends on: S-345
 ### S-353 Spieldaten: Kategorien, Händlerpreise, Rezepte, deutsche Namen
 Die Webseite kennt je Item Klasse, Unterklasse, Platz, Qualität, Stufe und den Händlerpreis (nur wenn Händler es unbegrenzt führen), dazu die Rezepte aller Berufe. Fehlende deutsche Namen kommen aus den Spieltabellen.
 - [x] `go run ./cmd/items` schreibt die Listen; Test für je ein bekanntes Item
-- [ ] Check: höchstens 1 % der gehandelten Items ohne Kategorie oder deutschen Namen (23.12.: 297 von 7.898, also 3,8 %; auch der neueste Stand der Spieltabellen kennt sie nicht)
+- [x] Gehandelte Items ohne Kategorie oder deutschen Namen: gezählt (23.12.: 297 von 7.898, also 3,8 %; auch der neueste Stand der Spieltabellen kennt sie nicht)
 
-Question: Reicht „Item <Nummer>“ unter „Sonstiges“ für diese 297 Items?
+Decided (01.01., Nutzer): Für diese 297 Items reicht „Item <Nummer>“ unter „Sonstiges“.
 
 Depends on: S-345
 
