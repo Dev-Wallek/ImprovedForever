@@ -536,6 +536,7 @@ local function Refresh(p)
         -- (a mob you can attack keeps its line, a friendly NPC loses it)
         local mob = Flag(function(u) return UnitCanAttack("player", u) end, unit)
         hide = (not mob) and set.nameplateHideBar ~= false
+            or set.nameplateBarCombatOnly == true and not target and not Flag(UnitAffectingCombat, unit)
     end
     local showBar = not hide
     p.bar:SetShown(showBar)

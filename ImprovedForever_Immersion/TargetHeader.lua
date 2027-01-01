@@ -131,6 +131,33 @@ local function Mark(unit)
         mark:SetPoint("LEFT", name, "CENTER", width / 2 + 12, 0)
     end
 end
+
+-- The PvP flag, left of the name: the faction's badge (a free-for-all's own) while the unit is flagged
+local PVP_SIZE = 20
+local pvp = look:CreateTexture(nil, "OVERLAY", nil, 7)
+pvp:SetSize(PVP_SIZE, PVP_SIZE)
+pvp:SetTexCoord(0, 0.59375, 0, 0.59375)
+pvp:Hide()
+local function Pvp(unit)
+    local on = IN.Settings().pvpFlag ~= false and Flag(UnitIsPVP, unit)
+    local tex
+    if on then
+        if Flag(UnitIsPVPFreeForAll, unit) then tex = "FFA"
+        else
+            local ok, faction = pcall(UnitFactionGroup, unit)
+            if ok and not Secret(faction) and (faction == "Alliance" or faction == "Horde") then
+                tex = faction
+            end
+        end
+    end
+    pvp:SetShown(tex ~= nil)
+    if not tex then return end
+    pvp:SetTexture("Interface\\TargetingFrame\\UI-PVP-" .. tex)
+    local w, scale = name:GetStringWidth(), name.GetTextScale and name:GetTextScale() or 1
+    if Secret(w) or Secret(scale) then return end
+    pvp:ClearAllPoints()
+    pvp:SetPoint("RIGHT", name, "CENTER", -((w or 0) * scale) / 2 - 4, 0)
+end
 -- /if marktest: all eight markers each beside a name, as on the header, for 12 seconds (again: gone)
 local markDemo
 IF.AddCommand("marktest", function()
@@ -481,7 +508,7 @@ local function Refresh(button)
     local r, g, b = NameplateColor(unit)
     for _, h in ipairs(halves) do h.bar:SetStatusBarColor(r, g, b) end
     Level(unit)
-    if demo then mark:Hide() else Mark(unit) end
+    if demo then mark:Hide() pvp:Hide() else Mark(unit) Pvp(unit) end
     local quests = QuestText(unit)
     quest:SetText(quests ~= "" and quests or Extras(unit))
     SetPortraitTexture(tile.icon, unit)

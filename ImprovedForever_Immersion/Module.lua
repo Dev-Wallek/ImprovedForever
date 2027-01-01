@@ -92,9 +92,11 @@ local DEFAULTS = {
     nameplateGroupColors = true, -- your party / raid's nameplates in a green of their own (Nameplates.lua: TEAM)
     nameplateHidePlayerNames = false, -- no name, guild and level on other players' nameplates, a hairline for their health (not your group's, nor who can attack you)
     nameplateHideBarPlayers = false, -- the health line of those other players' nameplates hidden
+    nameplateBarCombatOnly = false, -- a mob's health line only while it fights (or is your target)
     nameplateQuestMark = true, -- a "!" before the name of a mob that is part of a quest of yours
     nameplateHideFarNames = true, -- the game's own tiny names over units too far for a plate hidden (so no mix of its and our look)
     dialogX = 0, dialogY = 0, -- the NPC subtitle's place (px right, px up)
+    pvpFlag = true, -- the PvP badge left of the target's name while it is flagged
     targetAuras = true, -- the target's debuffs (yours) and buffs as small icons under its header (TargetAuras.lua)
     castX = 0, castY = 0, -- the cast bar's place (px right, px up)
     gcd = false,        -- the global cooldown's swipe on the gamepad bar's tiles
