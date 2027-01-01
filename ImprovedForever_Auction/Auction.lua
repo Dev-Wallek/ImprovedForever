@@ -1044,14 +1044,18 @@ local function Deals()
     return d.made
 end
 
--- Some still being made; A.OnDeals(fn): fn called once they all are
+-- Some still being made; A.OnDeals(fn): fn called every DEALS_TOLD s meanwhile, and once they all are
 function A.DealsPending() return dealWork:IsShown() end
-local dealsDone
-function A.OnDeals(fn) dealsDone = fn end
+local DEALS_TOLD = 0.5
+local dealsTold, toldAt
+function A.OnDeals(fn) dealsTold = fn end
 dealWork:SetScript("OnUpdate", IF.Prof("Auction.Deals", function()
-    local d = DealState()
+    local d, now = DealState(), GetTime()
     if d.queue then WorkDeals(d) else dealWork:Hide() end
-    if not dealWork:IsShown() and dealsDone then dealsDone() end
+    toldAt = toldAt or now
+    if dealWork:IsShown() and now - toldAt < DEALS_TOLD then return end
+    toldAt = dealWork:IsShown() and now or nil
+    if dealsTold then dealsTold() end
 end))
 
 -- An item's prices changed: its deals made again when next wanted
@@ -1059,6 +1063,21 @@ local function Stale(itemID)
     local d = deals[A.House()]
     if not d then return end
     if d.queue then d.queue[itemID] = true else d.made[itemID] = nil end
+end
+
+-- An item's vendor price came in: its deals made with it (many come at once: together, a moment later)
+local PRICED_AFTER = 0.3
+local pricedSoon
+local function Priced(itemID)
+    local d = deals[A.House()]
+    if not (d and d.unknown[itemID]) then return end
+    Stale(itemID)
+    if pricedSoon or not d.queue then return end
+    pricedSoon = true
+    C_Timer.After(PRICED_AFTER, function()
+        pricedSoon = false
+        if A.open then dealWork:Show() end
+    end)
 end
 
 -- One item's bargain, of gear that version's (nil: none)
@@ -2164,7 +2183,7 @@ for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "REPLICAT
     "GET_ITEM_INFO_RECEIVED" }) do
     pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event, arg)
+events:SetScript("OnEvent", function(_, event, arg, success)
     if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED" then
         queued = true
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT" or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
@@ -2207,7 +2226,7 @@ events:SetScript("OnEvent", function(_, event, arg)
     elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
         Send()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
-        local d = deals[A.House()]
-        if d and d.unknown[arg] then Stale(arg) end
+        -- (one the server doesn't know would be asked for again and again)
+        if success then Priced(arg) end
     end
 end)

@@ -1151,9 +1151,11 @@ function BY.RemakeOurs(swept)
     local had = {}
     for _, r in ipairs(BY.allResults or {}) do had[BY.RowKey(r)] = true end
     local made = ours.list()
-    -- (some still to be made: again once they are, A.OnDeals)
-    if A.DealsPending() then return end
-    BY.searching = false
+    -- (some still to be made: again as they are, A.OnDeals; a list just opened shows those there are)
+    local pending = A.DealsPending()
+    if pending and not BY.filling then return end
+    BY.filling = pending
+    BY.searching = pending and #made == 0
     if BY.sweeping or BY.Hovering() then
         local up, kept = {}, {}
         for _, r in ipairs(made) do up[BY.RowKey(r)] = r end
@@ -1228,26 +1230,22 @@ end
 
 local function SendQuery()
     if not A.IsOpen() then return end
-    if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
-        BY.queryWaiting = true
-        return
-    end
     -- (an item in front, or another tab, has the house: held till it moves on)
     if A.focused() or BY.tab ~= "buy" then
         BY.queryWaiting, BY.searching = true, false
         return
     end
-    BY.queryWaiting = false
-    local ours = OursShown()
-    if ours then
-        -- (the server's filters don't narrow these lists: FilterResults applies them)
-        BY.allResults = ours.list()
-        BY.searching = A.DealsPending()
-        if BY.searching then BY.allResults = {} end
-        BY.FilterResults()
-        BY.Render()
+    -- (ours ask the server nothing: made while it is busy, with the full scan for one;
+    -- its filters don't narrow them, FilterResults applies them)
+    if OursShown() then
+        BY.queryWaiting, BY.filling, BY.allResults = false, true, {}
+        return BY.RemakeOurs()
+    end
+    if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
+        BY.queryWaiting = true
         return
     end
+    BY.queryWaiting = false
     -- (a category's browse instead: the house's left unfinished, browsed again next time)
     if BY.sweeping or BY.sweepMore then BY.swept = false end
     BY.sweeping, BY.sweepMore = false, false
@@ -1284,7 +1282,7 @@ end
 function BY.Query(keep)
     -- (a list asked for: the item's screen gives the house up)
     if not keep then BY.detailFocus = false end
-    BY.queryWaiting = false
+    BY.queryWaiting, BY.filling = false, false
     if not keep and Item() and Item().deal then DT().Close(true) end
     if not keep then BY.results, BY.allResults, BY.index, BY.top = {}, {}, 1, 1 end
     BY.searching = true
@@ -2075,7 +2073,7 @@ local function RenderResults()
     local path = (main and main.name or "") .. (sub and (" › " .. sub.name) or "") .. (subsub and (" › " .. subsub.name) or "")
     RenderChips()
     if Searching() then path = "Search |cffd8ccb0\"" .. ShortSearch(BY.search) .. "\"|r in all categories" end
-    local count = n .. " found"
+    local count = n .. (BY.filling and " found so far" or " found")
     if hidden then
         count = n .. " of " .. total .. (AH.HasFullBrowseResults and not AH.HasFullBrowseResults() and "+" or "") .. " shown (filters)"
     end
@@ -2645,7 +2643,7 @@ win:SetScript("OnUpdate", function()
             BY.sweepMore, BY.backAt = false, now
             AH.RequestMoreBrowseResults()
             A.lastQuery = "browse"
-        elseif not BY.sweeping and not BY.searching and OursShown() and not A.Scanning() then
+        elseif not BY.sweeping and not BY.searching and not BY.filling and OursShown() and not A.Scanning() then
             BY.Sweep()
         end
     end
@@ -2747,6 +2745,8 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "AUCTION_HOUSE_SHOW" then
         BY.results = {}
+        -- (closed while searching: nothing of that visit is still to come)
+        BY.searching, BY.queryWaiting, BY.filling = false, false, false
         BY.swept, BY.sweeping, BY.sweepMore, BY.passFrom, BY.answerAt = false, false, false, nil, nil
         -- (after the game's own window has settled, and its own first query)
         C_Timer.After(0.4, function()

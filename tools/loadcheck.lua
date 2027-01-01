@@ -3028,6 +3028,87 @@ local CHECKS = {
         BY.window:SetShown(shown)
         if not ok then error(err, 0) end
     end },
+    -- (our lists come without the server: while it is busy, after a visit closed while searching, and row by row)
+    { name = "auction our lists never wait", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local BY, A = IF and IF.AuctionBuy, IF and IF.Auction
+        if not (BY and BY.window) then return end
+        local AH, CI = C_AuctionHouse, C_Item
+        local saved = { AH.IsThrottledMessageSystemReady, AH.MakeItemKey, CI.GetItemInfo, C_Timer.After, A.IsOpen, A.focused,
+            A.ScanWait, GetTime, debugprofilestop }
+        local cats, main, sub, search, tab = rawget(_G, "AuctionCategories"), BY.main, BY.sub, BY.search, BY.tab
+        local shown, timers, now, clock, sell = BY.window:IsShown(), {}, 5000, 0, 100
+        local work
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts and f.__scripts.OnUpdate
+            for i = 1, fn and 9 or 0 do
+                local n, v = debug.getupvalue(fn, i)
+                if n == "toldAt" then work = f end
+                if type(v) == "function" and debug.getinfo(v).source:find("Auction.lua", 1, true) then
+                    for j = 1, 9 do if debug.getupvalue(v, j) == "toldAt" then work = f end end
+                end
+            end
+        end
+        assert(work, "no frame making the deals")
+        AH.IsThrottledMessageSystemReady = function() return false end
+        AH.MakeItemKey = function(id) return { itemID = id } end
+        CI.GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, 1, nil, nil, sell end
+        C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+        A.IsOpen, A.focused, A.ScanWait = function() return true end, function() return nil end, function() return 900 end
+        GetTime = function() return now end
+        rawset(_G, "AuctionCategories", { { name = "Weapons" } })
+        local function Timers() local list = timers timers = {} for _, fn in ipairs(list) do fn() end end
+        local function Open(image)
+            fire("AUCTION_HOUSE_CLOSED")
+            A.Store().image = image
+            BY.searching = true             -- (as a visit closed while searching leaves it)
+            fire("AUCTION_HOUSE_SHOW")
+            BY.main, BY.sub, BY.search, BY.tab = 3, 1, "", "buy"
+            BY.window:Show()
+            assert(not BY.searching, "still searching from the visit before")
+            BY.Query()
+            Timers()
+        end
+        local items = { [-3] = "0,1,0,50,3", [-4] = "0,1,0,60,3", [-5] = "0,1,0,70,3" }
+        local ok, err = pcall(function()
+            Open({ at = 1, owners = {}, items = items })
+            local all = #BY.allResults      -- (other checks' items too)
+            assert(not BY.searching and all >= 3, "the list waits for the busy server: " .. all)
+            -- (a slice makes one item)
+            debugprofilestop = function() clock = clock + 10 return clock end
+            Open({ at = 2, owners = {}, items = items })
+            local n = #BY.allResults
+            assert(BY.filling and n < all, "made at once: " .. n)
+            local grew
+            for _ = 1, 99 do
+                now = now + 1
+                if work:IsShown() then work.__scripts.OnUpdate(work, 1) end
+                grew = grew or BY.filling and not BY.searching and #BY.allResults > 0
+            end
+            assert(grew, "the rows made not shown meanwhile")
+            assert(not BY.filling and #BY.allResults == all, "the rest not shown: " .. #BY.allResults)
+            -- (the vendor prices come in later)
+            debugprofilestop, sell = saved[9], nil
+            Open({ at = 3, owners = {}, items = items })
+            assert(#BY.allResults == 0, "a deal without a vendor price")
+            sell = 100
+            for id in pairs(items) do fire("GET_ITEM_INFO_RECEIVED", id, true) end
+            Timers()
+            assert(work:IsShown(), "the items priced later wait for the next visit")
+            work.__scripts.OnUpdate(work, 1)
+            assert(#BY.allResults >= 3, "the items priced later not shown: " .. #BY.allResults)
+        end)
+        fire("AUCTION_HOUSE_CLOSED")
+        debugprofilestop = saved[9]
+        AH.IsThrottledMessageSystemReady, AH.MakeItemKey, CI.GetItemInfo, C_Timer.After, A.IsOpen, A.focused, A.ScanWait, GetTime =
+            unpack(saved, 1, 8)
+        rawset(_G, "AuctionCategories", cats)
+        BY.main, BY.sub, BY.search, BY.tab = main, sub, search, tab
+        BY.searching, BY.filling, BY.queryWaiting, BY.allResults, BY.results = false, false, false, {}, {}
+        A.Store().image = nil
+        BY.window:SetShown(shown)
+        if not ok then error(err, 0) end
+    end },
     -- (the house's browse under way: our list's rows kept where they are, the gone
     -- ones out, new ones at the end; in their order once it is through)
     { name = "auction list still while browsing", fn = function()
