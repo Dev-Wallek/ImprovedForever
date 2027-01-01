@@ -559,11 +559,6 @@ local function Station(steps, center, open)
     return members, xp
 end
 
--- The round from the player's place: the next station is, among those that may come
--- next (a pick-up or objective, or a turn-in whose objectives are all placed), one of
--- the stations up to SIMILAR_WAY farther than the nearest one; the most experience,
--- at equal experience the nearer. Nil without QuestieDB, the zone's map or the player's place.
--- The zone's group and dungeon quests and the count of its normal ones come with the stations.
 -- The name of the area the game gives for a spot (map percent), nil when it gives none
 local function AreaName(spot, map)
     local ids = C_MapExplorationInfo.GetExploredAreaIDsAtPosition(map, CreateVector2D(spot.x / 100, spot.y / 100))
@@ -571,6 +566,11 @@ local function AreaName(spot, map)
     return id and C_Map.GetAreaInfo(id) or nil
 end
 
+-- The round from the player's place: the next station is, among those that may come
+-- next (a pick-up or objective, or a turn-in whose objectives are all placed), one of
+-- the stations up to SIMILAR_WAY farther than the nearest one; the most experience,
+-- at equal experience the nearer. Nil without QuestieDB, the zone's map or the player's place.
+-- The zone's group and dungeon quests and the count of its normal ones come with the stations.
 function GD.ZoneRound(area)
     local zone = GD.ZoneQuests(area)
     local map = GD.ZoneTable("areaIdToUiMapId")[area]
