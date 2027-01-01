@@ -7303,7 +7303,8 @@ local CHECKS = {
                 [501] = { name = "Far", spawns = { [20] = { { 30, 30 } } } },
                 [502] = { name = "Finisher", spawns = { [10] = { { 60, 60 } } } },
             }),
-            Object = Entity({}),
+            Object = Entity({ [700] = { name = "Chest", spawns = { [10] = { { 25, 35 } } } } }),
+            Item = Entity({ [3001] = { name = "Tusk", npcDrops = { 500, 501 } }, [3002] = { name = "Ore", objectDrops = { 700 } } }),
             Quest = Entity({
                 [600] = { name = "Open", questLevel = 10, startedBy = { { 500 } }, finishedBy = { { 502 } } },
                 [601] = { name = "Grey", questLevel = 1, startedBy = { { 500 } } },
@@ -7317,7 +7318,11 @@ local CHECKS = {
                 [609] = { name = "Ready", questLevel = 10, finishedBy = { { 502 } } },
                 [610] = { name = "Elsewhere", questLevel = 10, startedBy = { { 501 } } },
                 [611] = { name = "Hallow", questLevel = 10, startedBy = { { 500 } }, zoneOrSort = -21 },
-                [612] = { name = "Credit", questLevel = 10, objectives = { [5] = { { 500, "Credit" } } } },
+                [612] = { name = "Credit", questLevel = 10, objectives = { [5] = { { { 501, 500 }, 501, "Credit" } } } },
+                [615] = { name = "Collect", questLevel = 10, objectives = { {}, {}, { { 3001 }, { 3002 } } } },
+                [616] = { name = "Explore", questLevel = 10, triggerEnd = { "There", { [10] = { { 70, 20 } } } } },
+                [617] = { name = "Overtaken", questLevel = 10, startedBy = { { 500 } }, nextQuestInChain = 602 },
+                [618] = { name = "Tailors", questLevel = 10, startedBy = { { 500 } }, requiredSkill = { 197, 50 } },
                 [613] = { name = "Boars", questLevel = 10, objectives = { { { 500, "Boar" }, { 502, "Wolf" } } } },
                 [614] = { name = "Speak", questLevel = 10, finishedBy = { { 502 } } },
             }),
@@ -7339,7 +7344,8 @@ local CHECKS = {
             "GetSuggestedGroupSize", "GetQuestTagInfo", "GetQuestObjectives" }) do saved[k] = log[k] end
         local getter, global = rawget(_G, "GetLibQuestieDB"), rawget(_G, "LibQuestieDB")
         local savedColor, savedColors = rawget(_G, "GetQuestDifficultyColor"), rawget(_G, "QuestDifficultyColors")
-        local completed, inLog, ready = { [602] = true }, { [608] = true, [609] = true, [612] = true, [613] = true, [614] = true }, { [609] = true }
+        local completed, inLog, ready = { [602] = true }, { [608] = true, [609] = true, [612] = true, [613] = true, [614] = true,
+            [615] = true, [616] = true }, { [609] = true }
         local trivial, standard = {}, {}
         local savedBoards = rawget(_G, "GetNumQuestLeaderBoards")
         local ok, e = pcall(function()
@@ -7371,6 +7377,11 @@ local CHECKS = {
             assert(byId[611] == nil, "a holiday quest listed as available")
             assert(byId[612] and byId[612].state == "log", "a kill credit gives no place")
             assert(#byId[613].spots == 1 and byId[613].spots[1].x == 60, "a finished objective gives a place")
+            assert(byId[615] and #byId[615].steps == 2 and byId[615].steps[1].spots[1].x == 40
+                and byId[615].steps[2].spots[1].x == 25, "an item's drops give no place")
+            assert(byId[616] and byId[616].spots[1].x == 70, "a place to reach gives no place")
+            assert(byId[617] == nil, "a quest whose next one is done listed")
+            assert(byId[618] == nil, "a quest of a profession not learned listed")
             assert(#zone.dungeon == 1 and zone.dungeon[1].id == 604, "the dungeon quest apart")
             assert(#zone.group == 1 and zone.group[1].id == 605, "the group quest apart")
             for _, q in ipairs(zone.normal) do
@@ -7402,7 +7413,7 @@ local CHECKS = {
         -- (the map's percent is 10 yards; the player stands at the map's origin)
         local function Zone(quests, npcs, xp)
             return {
-                Npc = Entity(npcs), Object = Entity({}), Quest = Entity(quests),
+                Npc = Entity(npcs), Object = Entity({}), Item = Entity({}), Quest = Entity(quests),
                 Support = { Get = function(name)
                     if name == "QuestXP" then return { db = xp } end
                     if name == "ZoneDB" then

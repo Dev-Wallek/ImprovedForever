@@ -258,12 +258,19 @@ local function AllDone(list)
     return true
 end
 
--- The skill of a requiredSkill { skillID, value } is reached (a profession's
--- rank; another skill the game does not report here counts as not reached)
+-- The skill of a requiredSkill { profession, value } is reached
 local function SkillFits(skill)
-    local ui = C_TradeSkillUI
-    local ok, info = pcall(ui and ui.GetProfessionInfoBySkillLineID, skill[1])
-    return ok and info ~= nil and (info.skillLevel or 0) >= (skill[2] or 0)
+    return (GD.PlayerSkills()[skill[1]] or 0) >= math.max(skill[2] or 0, 1)
+end
+
+-- A later quest (the next in the chain, the one a breadcrumb leads to) is taken or done:
+-- the NPC offers this one no more
+local function Overtaken(questID)
+    for _, key in ipairs({ "nextQuestInChain", "breadcrumbForQuestId" }) do
+        local later = QuestField(questID, key)
+        if later and (InLog(later) or Completed(later)) then return true end
+    end
+    return false
 end
 
 -- A faction's standing, nil when the game does not say
@@ -293,7 +300,7 @@ end
 -- its level and its requirements reached and the quests before it done
 -- (QuestieDB keeps a group apart from a single: all of the group, one of the single)
 local function Available(questID)
-    if InLog(questID) or not GD.QuestOpen(questID) or Repeats(questID) then return false end
+    if InLog(questID) or not GD.QuestOpen(questID) or Repeats(questID) or Overtaken(questID) then return false end
     local level = QuestField(questID, "requiredLevel")
     if level and level > (UnitLevel("player") or 0) then return false end
     local maxLevel = QuestField(questID, "requiredMaxLevel")
@@ -371,27 +378,17 @@ local function Ids(list)
     return ids
 end
 
--- The game's objective types of a quest's NPCs, objects and items
-local GAME_TYPE = { Npc = "monster", Object = "object", Item = "item" }
-
--- Whether the n-th objective of a kind (QuestieDB's order) is finished in the log
+-- Whether the n-th objective of one of the game's types (QuestieDB's order) is finished in the log
 local function Finished(questID, kind, n)
     local ok, list = pcall(C_QuestLog.GetQuestObjectives, questID)
     local count = 0
     for _, objective in ipairs(ok and list or {}) do
-        if objective.type == GAME_TYPE[kind] then
+        if objective.type == kind then
             count = count + 1
             if count == n then return objective.finished == true end
         end
     end
     return false
-end
-
--- The spots (map percent) of one NPC or object entry of a quest, as a new list
-local function EntrySpots(Q, kind, id, area)
-    local spots = {}
-    SpawnSpots(Q, kind, id, area, spots)
-    return spots
 end
 
 -- The spots of a quest's starters or finishers: lists[1] the NPCs, lists[2] the objects
@@ -404,8 +401,8 @@ local function ListSpots(Q, lists, area)
 end
 
 -- Where a quest is in the zone, as its steps in order, each { kind, spots }: its pick-up
--- (available), or its open objectives (each its own NPCs and objects, and the NPCs it gives
--- kill credit for) and its turn-in (ready, or in the log with an objective here).
+-- (available), or its open objectives (the NPCs to kill, the objects, what drops the items,
+-- the place to reach) and its turn-in (ready, or in the log with an objective here).
 -- Steps without a spot in the zone are left out
 local function QuestSteps(Q, questID, q, state, area)
     local steps = {}
@@ -420,18 +417,26 @@ local function QuestSteps(Q, questID, q, state, area)
         local objectives = type(q.objectives) == "table" and q.objectives or {}
         -- (an open objective without a place here keeps the turn-in out)
         local unplaced = false
-        local function open(kind, id)
-            local spots = EntrySpots(Q, kind, id, area)
+        local function open(kind, n, npcs, objects, spots)
+            if Finished(questID, kind, n) then return end
+            spots = spots or ListSpots(Q, { npcs, objects }, area)
             if #spots > 0 then add("objective", spots) else unplaced = true end
         end
-        for i, kind in ipairs({ "Npc", "Object" }) do
-            for n, id in ipairs(Ids(objectives[i])) do
-                if not Finished(questID, kind, n) then open(kind, id) end
-            end
+        local npcs = Ids(objectives[1])
+        for n, id in ipairs(npcs) do open("monster", n, { id }) end
+        for n, id in ipairs(Ids(objectives[2])) do open("object", n, nil, { id }) end
+        for n, id in ipairs(Ids(objectives[3])) do
+            local from = GD.Fields(Q.Item, id, { "npcDrops", "objectDrops" }) or {}
+            open("item", n, from.npcDrops, from.objectDrops)
         end
-        for _, id in ipairs(Ids(objectives[5])) do open("Npc", id) end
-        for n in ipairs(Ids(objectives[3])) do
-            if not Finished(questID, "Item", n) then unplaced = true end
+        -- (a kill credit: { the NPCs that count, ... }; the game lists it after the NPCs)
+        for n, ids in ipairs(Ids(objectives[5])) do open("monster", #npcs + n, ids) end
+        -- (a place to reach: { text, { [area] = spots } })
+        local places = type(q.triggerEnd) == "table" and q.triggerEnd[2]
+        if places then
+            local spots = {}
+            for _, pt in ipairs(places[area] or {}) do spots[#spots + 1] = { x = pt[1], y = pt[2] } end
+            open("event", 1, nil, nil, spots)
         end
         -- (the turn-in only with an objective in the zone, and after all open ones)
         if #steps > 0 and not unplaced then add("turnin", ListSpots(Q, q.finishedBy, area)) end
@@ -439,7 +444,7 @@ local function QuestSteps(Q, questID, q, state, area)
     return steps
 end
 
-local QUEST_KEYS = { "name", "questLevel", "zoneOrSort", "startedBy", "finishedBy", "objectives" }
+local QUEST_KEYS = { "name", "questLevel", "zoneOrSort", "startedBy", "finishedBy", "objectives", "triggerEnd" }
 
 -- The quests with a place in a zone (its area ID), by what the character can do with
 -- them: { normal, group, dungeon } lists of { id, name, state ("log", "ready" or
