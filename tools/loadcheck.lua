@@ -2128,6 +2128,12 @@ local CHECKS = {
                 and not A.BargainLimit(-9), "29% under is a bargain")
             assert(#Known("0,1,0,20,3;0,1,0,100,3", { 100, 100, 1 }, 10, 1000) == 0, "two days known")
             assert(#Known("0,1,0,20,3;0,1,0,100,3", { 100, 100, 100, 1 }, 4, 400) == 0, "four seen sold")
+            -- (its lowest known: the listings read only when it can be a bargain)
+            for low, found in pairs({ [50] = 1, [64] = 0 }) do
+                Known(up, { 110, 100, 130, 1 }, 10, 900)
+                prices.image = { at = at, owners = {}, items = prices.image.items, lows = { [-9] = low } }
+                assert(#A.Bargains() == found, "by its lowest, " .. low)
+            end
             -- (its lowest browsed since: made again)
             Known(up, { 110, 100, 130, 1 }, 10, 900)
             A.BrowseHouse({ { itemKey = { itemID = -9 }, minPrice = 80, totalQuantity = 1 } })
@@ -2444,6 +2450,7 @@ local CHECKS = {
             assert(image.items[-5] == bob .. ",1,100,120,2;" .. ann .. ",5,400,500,3;" .. bob .. ",1,50,0,0",
                 "item -5: " .. tostring(image.items[-5]))
             assert(image.items[-4] == "0,2,10,30,1", "no seller given: " .. tostring(image.items[-4]))
+            assert(image.lows[-5] == 100 and image.lows[-4] == 15, "the lowest of an item not kept")
         end)
         -- (sales from two scans an hour apart, item -3)
         local clock = time

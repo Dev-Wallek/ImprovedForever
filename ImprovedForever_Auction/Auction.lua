@@ -120,7 +120,7 @@ end
 -- The store: realms[realm].houses[house] holds a house's prices:
 -- items[itemID][day] = "lowest:quantity", the day's last whole view of it;
 -- seenAt[itemID]: the time() its lowest price was last seen; scannedAt, myPrices, sold, watched (Sales);
--- image: the last full scan, { at, owners = { name }, items = { [itemID] =
+-- image: the last full scan, { at, lows = { [itemID] = its lowest, the player's own too }, owners = { name }, items = { [itemID] =
 -- "owner,count,minBid,buyout,band[,age];..." } } (owner: its index in owners, 0
 -- none given; band: GetReplicateItemTimeLeft's, "" none; age: minutes the
 -- auction has been seen up, only when it was in the scan before, within 24 h;
@@ -920,9 +920,10 @@ end
 -- again, the house's cut off. limit: the dearest unit taken. version: gear's, by its own prices and sales alone.
 -- sell: a vendor's pay (nil: not known yet)
 local AFTER_MOST = 5            -- the prices after a bargain kept for its row's scale
+local function FarUnder(price, ref, share) return price * 100 <= ref * (100 - share) end
 local function Bargain(itemID, prices, count, share, sell, version)
     if not prices[1] then return nil end
-    local function Under(price, ref) return price * 100 <= ref * (100 - share) end
+    local function Under(price, ref) return FarUnder(price, ref, share) end
     local sold, soldUnits = SoldFor(itemID, version)
     if not sold or not Under(prices[1], sold) then return nil end
     local usual = UsualLow(itemID, version)
@@ -978,22 +979,39 @@ local function DealState()
     return d
 end
 
+-- No listing of the item is cheaper (0: not known, math.huge: none up), without reading its listings
+local function LowestAtLeast(itemID)
+    if searched[A.House()][itemID] then return 0 end
+    local image, browsed = Store().image, Browsed()[itemID]
+    if browsed then return browsed end
+    if Store().browsedAll then return math.huge end
+    return image and image.lows and (image.lows[itemID] or math.huge) or 0
+end
+
+-- (the listings are read, the slow part, only of what its lowest price can make a deal)
 local function MakeDeal(d, itemID)
     if d.queue then d.queue[itemID] = nil end
     d.made[itemID] = false
-    local prices, count = Listings(itemID, d.own)
-    if not prices[1] then return end
     local _, _, _, _, _, _, _, stack, _, _, sell = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(itemID)
     d.unknown[itemID] = not sell or nil
+    local low = LowestAtLeast(itemID)
+    local function MayPay(version)
+        local sold = SoldFor(itemID, version)
+        if not sold or not FarUnder(low, sold, d.share) then return false end
+        local usual = UsualLow(itemID, version)
+        return usual and FarUnder(low, usual, d.share)
+    end
     local bargains, below, versions = {}, nil, Versions(itemID)
+    local prices, count = {}, {}
+    if sell and low < sell or not versions and MayPay() then prices, count = Listings(itemID, d.own) end
     if not versions then bargains[1] = Bargain(itemID, prices, count, d.share, sell) end
     for version in pairs(versions or {}) do
-        if version ~= UNKNOWN then
+        if version ~= UNKNOWN and MayPay(version) then
             local own, units = Listings(itemID, d.own, version)
             bargains[#bargains + 1] = Bargain(itemID, own, units, d.share, sell, version)
         end
     end
-    if sell and prices[1] < sell then
+    if sell and prices[1] and prices[1] < sell then
         below = {}
         for i, price in ipairs(prices) do
             if price >= sell then break end
@@ -1396,9 +1414,11 @@ end
 
 local function FinishScan()
     reader:Hide()
-    local items = 0
+    local items, lowest = 0, {}
     for itemID, list in pairs(scan.byItem or {}) do
-        A.Record(itemID, Summarize(list))
+        local low, total = Summarize(list)
+        A.Record(itemID, low, total)
+        lowest[itemID] = math.ceil(low)
         items = items + 1
     end
     local image, prices = {}, Store()
@@ -1417,12 +1437,13 @@ local function FinishScan()
     prices.scannedAt = time()
     -- (an empty scan is the server's failure, not an empty house)
     if scan.read > 0 then
-        local new = { at = scan.at, owners = scan.owners, items = image }
+        local new = { at = scan.at, owners = scan.owners, items = image, lows = lowest }
         -- ponytail: every item compared in this one frame, in chunks like the reading if it stutters
         CompareScans(prices, new)
         prices.image = new
         wipe(searched[A.House()])
         prices.browsed, prices.browsedAll = nil, nil
+        Deals()
     end
     IF.Print("auction scan done: " .. (scan.read or 0) .. " auctions, " .. items .. " items priced"
         .. (scan.unknown > 0 and ", " .. scan.unknown .. " pieces of gear without their stats" or "") .. ".")
@@ -2157,6 +2178,8 @@ events:SetScript("OnEvent", function(_, event, arg)
             -- (once the frame has settled)
             C_Timer.After(1, function() A.Scan(true) end)
         end
+        -- (made in the background, ready when a list is opened)
+        Deals()
         Changed()
     elseif event == "AUCTION_HOUSE_CLOSED" then
         A.open = false
