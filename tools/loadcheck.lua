@@ -7388,6 +7388,104 @@ local CHECKS = {
         rawset(_G, "QuestDifficultyColors", savedColors)
         if not ok then error(e, 0) end
     end },
+    -- (S-382: a round from the player: stations by distance and experience, a turn-in after its objectives, 150 quests in time)
+    { name = "a round: stations, similar ways, turn-ins and time", fn = function()
+        if BARE then return end
+        local function Vec2(x, y) return { x = x, y = y, GetXY = function(self) return self.x, self.y end } end
+        -- (the map's percent is 10 yards; the player stands at the map's origin)
+        local function Zone(quests, npcs, xp)
+            return {
+                Npc = Entity(npcs), Object = Entity({}), Quest = Entity(quests),
+                Support = { Get = function(name)
+                    if name == "QuestXP" then return { db = xp } end
+                    if name == "ZoneDB" then
+                        return { private = { areaIdToUiMapId = "return { [10] = 5 }", dungeons = {} } }
+                    end
+                end },
+            }
+        end
+        local function Load()
+            local IF = { OnLogin = function() end, NpcData = { displays = {} } }
+            assert(loadfile(ROOT .. "ImprovedForever/GameData.lua"))("ImprovedForever", IF)
+            return IF.GameData
+        end
+        local log, map = C_QuestLog, C_Map
+        local saved = {}
+        for _, k in ipairs({ "GetLogIndexForQuestID", "IsQuestFlaggedCompleted", "IsComplete", "ReadyForTurnIn",
+            "GetSuggestedGroupSize", "GetQuestTagInfo", "GetQuestObjectives" }) do saved[k] = log[k] end
+        local savedMap = { map.GetWorldPosFromMapPos, map.GetBestMapForUnit, map.GetPlayerMapPosition }
+        local getter = rawget(_G, "GetLibQuestieDB")
+        local savedColor, savedColors = rawget(_G, "GetQuestDifficultyColor"), rawget(_G, "QuestDifficultyColors")
+        local savedVector = rawget(_G, "CreateVector2D")
+        local ok, e = pcall(function()
+            rawset(_G, "CreateVector2D", Vec2)
+            map.GetWorldPosFromMapPos = function(_, p) return 1, Vec2(p.x * 1000, p.y * 1000) end
+            map.GetBestMapForUnit = function() return 5 end
+            map.GetPlayerMapPosition = function() return Vec2(0, 0) end
+            log.IsQuestFlaggedCompleted = function() return false end
+            log.IsComplete = function() return false end
+            log.ReadyForTurnIn = function() return false end
+            log.GetSuggestedGroupSize = function() return 1 end
+            log.GetQuestTagInfo = function() return nil end
+            local standard = {}
+            rawset(_G, "QuestDifficultyColors", { trivial = {}, standard = standard })
+            rawset(_G, "GetQuestDifficultyColor", function() return standard end)
+            -- the game of a zone: its data, the quests in the log and their objectives done
+            local function Game(lib, logged, objectives)
+                log.GetLogIndexForQuestID = function(id) return logged[id] and 1 or nil end
+                log.GetQuestObjectives = function(id) return objectives[id] or {} end
+                rawset(_G, "GetLibQuestieDB", function() return lib end)
+                return Load()
+            end
+            local npcs = {
+                [800] = { name = "A", spawns = { [10] = { { 10, 0 } } } },
+                [801] = { name = "B", spawns = { [10] = { { 0, 11 } } } },
+                [802] = { name = "C", spawns = { [10] = { { 0, 20 } } } },
+                [803] = { name = "D", spawns = { [10] = { { 10.3, 0 } } } },
+            }
+            local quests = {
+                [710] = { name = "Near", questLevel = 10, startedBy = { { 800 } } },
+                [711] = { name = "Similar", questLevel = 10, startedBy = { { 801 } } },
+                [712] = { name = "Far", questLevel = 10, startedBy = { { 802 } } },
+                [713] = { name = "Same place", questLevel = 10, startedBy = { { 803 } } },
+            }
+            local xp = { [710] = { 0, 10 }, [711] = { 0, 200 }, [712] = { 0, 999 }, [713] = { 0, 5 } }
+            local rounds = Game(Zone(quests, npcs, xp), {}, {}).ZoneRound(10)
+            assert(#rounds == 3, "stations of the round: " .. #rounds)
+            assert(rounds[1].steps[1].quest == 711 and rounds[1].xp == 200,
+                "a similar way with more experience does not come first")
+            assert(#rounds[3].steps == 2 and rounds[3].xp == 15, "two quests at one place are not one station")
+            -- a turn-in stands after its objectives, though it is nearer the player
+            local turnin = Game(Zone({ [720] = { name = "Kill and hand in", questLevel = 10,
+                objectives = { { { 804, "Kill" } } }, finishedBy = { { 805 } } } }, {
+                [804] = { name = "Kill", spawns = { [10] = { { 10, 0 } } } },
+                [805] = { name = "Finish", spawns = { [10] = { { 4, 0 } } } },
+            }, {}), { [720] = true }, {}).ZoneRound(10)
+            assert(#turnin == 2 and turnin[1].steps[1].kind == "objective" and turnin[2].steps[1].kind == "turnin",
+                "a turn-in stands before its objectives")
+            -- 150 quests of 20 places each: ten stations at most, and in time
+            local bigQuests, bigNpcs = {}, {}
+            for i = 0, 149 do
+                local pts = {}
+                for j = 1, 20 do pts[j] = { 1 + (i % 15) * 6 + j * 0.05, 1 + math.floor(i / 15) * 6 + j * 0.05 } end
+                bigNpcs[1000 + i] = { name = "N" .. i, spawns = { [10] = pts } }
+                bigQuests[900 + i] = { name = "Q" .. i, questLevel = 10, startedBy = { { 1000 + i } } }
+            end
+            local big = Game(Zone(bigQuests, bigNpcs, {}), {}, {})
+            local began = os.clock()
+            local rounds20 = big.ZoneRound(10)
+            local ms = (os.clock() - began) * 1000
+            assert(#rounds20 == 10, "stations of a round: " .. #rounds20)
+            assert(ms <= 50, ("a round of 150 quests took %.1f ms"):format(ms))
+        end)
+        for k, f in pairs(saved) do log[k] = f end
+        map.GetWorldPosFromMapPos, map.GetBestMapForUnit, map.GetPlayerMapPosition = savedMap[1], savedMap[2], savedMap[3]
+        rawset(_G, "GetLibQuestieDB", getter)
+        rawset(_G, "GetQuestDifficultyColor", savedColor)
+        rawset(_G, "QuestDifficultyColors", savedColors)
+        rawset(_G, "CreateVector2D", savedVector)
+        if not ok then error(e, 0) end
+    end },
     -- (S-191: a wheel this character lacks keeps its combo; deleting such a wheel clears it by the stored value)
     { name = "a hidden wheel's combo goes with its deletion", fn = function()
         local IF = rawget(_G, "ImprovedForever")

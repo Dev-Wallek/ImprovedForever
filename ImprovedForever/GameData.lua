@@ -385,33 +385,55 @@ local function Finished(questID, kind, n)
     return false
 end
 
--- Where a quest is in the zone, by its state: its starters (available), its open
--- objectives' NPCs and objects and the NPCs it gives kill credit for (in the log),
--- its finishers (ready)
-local function QuestSpots(Q, questID, q, state, area)
+-- The spots (map percent) of one NPC or object entry of a quest, as a new list
+local function EntrySpots(Q, kind, id, area)
     local spots = {}
-    if state == "log" then
+    SpawnSpots(Q, kind, id, area, spots)
+    return spots
+end
+
+-- The spots of a quest's starters or finishers: lists[1] the NPCs, lists[2] the objects
+local function ListSpots(Q, lists, area)
+    local spots = {}
+    for i, kind in ipairs({ "Npc", "Object" }) do
+        for _, id in ipairs(Ids(type(lists) == "table" and lists[i] or nil)) do SpawnSpots(Q, kind, id, area, spots) end
+    end
+    return spots
+end
+
+-- Where a quest is in the zone, as its steps in order, each { kind, spots }: its pick-up
+-- (available), or its open objectives (each its own NPCs and objects, and the NPCs it gives
+-- kill credit for) and its turn-in (ready, or in the log with an objective here).
+-- Steps without a spot in the zone are left out
+local function QuestSteps(Q, questID, q, state, area)
+    local steps = {}
+    local function add(kind, spots)
+        if #spots > 0 then steps[#steps + 1] = { kind = kind, spots = spots } end
+    end
+    if state == "available" then
+        add("pick", ListSpots(Q, q.startedBy, area))
+    elseif state == "ready" then
+        add("turnin", ListSpots(Q, q.finishedBy, area))
+    else
         local objectives = type(q.objectives) == "table" and q.objectives or {}
         for i, kind in ipairs({ "Npc", "Object" }) do
             for n, id in ipairs(Ids(objectives[i])) do
-                if not Finished(questID, kind, n) then SpawnSpots(Q, kind, id, area, spots) end
+                if not Finished(questID, kind, n) then add("objective", EntrySpots(Q, kind, id, area)) end
             end
         end
-        for _, id in ipairs(Ids(objectives[5])) do SpawnSpots(Q, "Npc", id, area, spots) end
-        return spots
+        for _, id in ipairs(Ids(objectives[5])) do add("objective", EntrySpots(Q, "Npc", id, area)) end
+        -- (the turn-in only with an objective in the zone)
+        if #steps > 0 then add("turnin", ListSpots(Q, q.finishedBy, area)) end
     end
-    local by = state == "ready" and q.finishedBy or q.startedBy
-    for i, kind in ipairs({ "Npc", "Object" }) do
-        for _, id in ipairs(Ids(type(by) == "table" and by[i])) do SpawnSpots(Q, kind, id, area, spots) end
-    end
-    return spots
+    return steps
 end
 
 local QUEST_KEYS = { "name", "questLevel", "zoneOrSort", "startedBy", "finishedBy", "objectives" }
 
 -- The quests with a place in a zone (its area ID), by what the character can do with
 -- them: { normal, group, dungeon } lists of { id, name, state ("log", "ready" or
--- "available"), level, xp (nil when unknown), spots = { { x, y } } }; nil without QuestieDB
+-- "available"), level, xp (nil when unknown), steps (QuestSteps), spots = { { x, y } } (all
+-- of the steps' spots); nil without QuestieDB
 function GD.ZoneQuests(area)
     local Q = GD.Q()
     if not (Q and area) then return nil end
@@ -420,15 +442,146 @@ function GD.ZoneQuests(area)
         if not q.name or Grey(q.questLevel) then return end
         local state = "available"
         if InLog(id) then state = Ready(id) and "ready" or "log" end
-        local spots = QuestSpots(Q, id, q, state, area)
-        if #spots == 0 or (state == "available" and not Available(id)) then return end
+        local steps = QuestSteps(Q, id, q, state, area)
+        if #steps == 0 or (state == "available" and not Available(id)) then return end
+        local spots = {}
+        for _, step in ipairs(steps) do
+            for _, spot in ipairs(step.spots) do spots[#spots + 1] = spot end
+        end
         local list = out.normal
         if DungeonAreas()[q.zoneOrSort] then list = out.dungeon
         elseif GroupQuest(id) then list = out.group end
         list[#list + 1] = { id = id, name = q.name, state = state, level = q.questLevel,
-            xp = Experience(id), spots = spots }
+            xp = Experience(id), steps = steps, spots = spots }
     end)
     return out
+end
+
+---------------------------------------------------------------------------
+-- The round: stations from the player's place on, each a place or places
+-- STATION_YARDS apart, in world yards
+---------------------------------------------------------------------------
+local STATION_YARDS, ROUND_STATIONS, SIMILAR_WAY = 50, 10, 1.25
+
+-- A point of the zone's map (fractions) in world yards, nil when the game has none
+local function Yards(map, x, y)
+    local _, pos = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
+    if not pos then return nil end
+    local wx, wy = pos:GetXY()
+    return { x = wx, y = wy }
+end
+
+-- The player's place in world yards, nil when the game gives none
+local function PlayerYards()
+    local map = C_Map.GetBestMapForUnit("player")
+    local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return nil end
+    local x, y = pos:GetXY()
+    return Yards(map, x, y)
+end
+
+local function Apart(a, b)
+    return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+end
+
+-- The place of a step nearest to a point, and how far it is
+local function Nearest(places, from)
+    local best, bestD = nil, math.huge
+    for _, p in ipairs(places) do
+        local d = Apart(p, from)
+        if d < bestD then best, bestD = p, d end
+    end
+    return best, bestD
+end
+
+-- The round's steps of the normal quests: { quest, name, xp, kind, places } in world yards,
+-- a step without a place left out
+local function RoundSteps(normal, map)
+    local steps = {}
+    for _, q in ipairs(normal) do
+        for _, step in ipairs(q.steps) do
+            local places = {}
+            for _, spot in ipairs(step.spots) do
+                places[#places + 1] = Yards(map, spot.x / 100, spot.y / 100)
+            end
+            if #places > 0 then
+                steps[#steps + 1] = { quest = q.id, name = q.name, xp = q.xp, kind = step.kind, places = places }
+            end
+        end
+    end
+    return steps
+end
+
+-- The steps a station at center takes, and its experience (each quest once): the steps
+-- with a place STATION_YARDS from it, a turn-in only when its quest's objectives are done
+-- or in the station too. open: the objectives of each quest not done yet
+local function Station(steps, center, open)
+    local members, inStation, seen, xp = {}, {}, {}, 0
+    for _, s in ipairs(steps) do
+        if not s.done and s.kind ~= "turnin" and Apart(s.best, center) <= STATION_YARDS then
+            members[#members + 1] = s
+            if s.kind == "objective" then inStation[s.quest] = (inStation[s.quest] or 0) + 1 end
+        end
+    end
+    for _, s in ipairs(steps) do
+        if not s.done and s.kind == "turnin" and Apart(s.best, center) <= STATION_YARDS
+                and (open[s.quest] == 0 or inStation[s.quest] == open[s.quest]) then
+            members[#members + 1] = s
+        end
+    end
+    for _, s in ipairs(members) do
+        if not seen[s.quest] then
+            seen[s.quest] = true
+            xp = xp + (s.xp or 0)
+        end
+    end
+    return members, xp
+end
+
+-- The round from the player's place: the next station is, among those that may come
+-- next (a pick-up or objective, or a turn-in whose objectives are all placed), one of
+-- the stations up to SIMILAR_WAY farther than the nearest one; the most experience,
+-- at equal experience the nearer. Nil without QuestieDB, the zone's map or the player's place
+function GD.ZoneRound(area)
+    local zone = GD.ZoneQuests(area)
+    local map = GD.ZoneTable("areaIdToUiMapId")[area]
+    local at = PlayerYards()
+    if not (zone and at and type(map) == "number" and map ~= 0) then return nil end
+    local steps = RoundSteps(zone.normal, map)
+    local open = {}
+    for _, s in ipairs(steps) do
+        open[s.quest] = open[s.quest] or 0
+        if s.kind == "objective" then open[s.quest] = open[s.quest] + 1 end
+    end
+    local stations = {}
+    while #stations < ROUND_STATIONS do
+        local nearest = math.huge
+        for _, s in ipairs(steps) do
+            if not s.done then
+                s.best, s.d = Nearest(s.places, at)
+                if (s.kind ~= "turnin" or open[s.quest] == 0) and s.d < nearest then nearest = s.d end
+            end
+        end
+        if nearest == math.huge then break end
+        local chosen
+        for _, s in ipairs(steps) do
+            if not s.done and (s.kind ~= "turnin" or open[s.quest] == 0) and s.d <= nearest * SIMILAR_WAY then
+                local members, xp = Station(steps, s.best, open)
+                if not chosen or xp > chosen.xp or (xp == chosen.xp and s.d < chosen.d) then
+                    chosen = { center = s.best, members = members, xp = xp, d = s.d }
+                end
+            end
+        end
+        local station = { x = chosen.center.x, y = chosen.center.y, xp = chosen.xp, steps = {} }
+        for _, s in ipairs(chosen.members) do
+            s.done = true
+            if s.kind == "objective" then open[s.quest] = open[s.quest] - 1 end
+            station.steps[#station.steps + 1] = { quest = s.quest, name = s.name, kind = s.kind }
+        end
+        stations[#stations + 1] = station
+        at = chosen.center
+    end
+    return stations
 end
 
 -- An NPC's ID by its name (a quest's objective gives only names): the first
