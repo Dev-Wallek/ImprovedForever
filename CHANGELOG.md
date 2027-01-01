@@ -1,5 +1,9 @@
 # Changelog
 
+## Core 0.22.0
+
+- New: a campfire kit or any other spell that waits for a place on the ground is placed with {A} while its circle is up, out of combat; {B} cancels.
+
 ## Auction 0.11.0
 
 - Bargains: only what is listed well under what the item sells for: the lowest of its usual low, the average it sold for and the next offer. Items with too few days or sales known are left out.

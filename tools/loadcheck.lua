@@ -7263,6 +7263,67 @@ local CHECKS = {
         rawset(_G, "SetOverrideBindingClick", set)
         if not ok then error(err, 0) end
     end },
+    { name = "a ground spell is placed with A, only while it waits for a place", fn = function()
+        local IF = rawget(_G, "ImprovedForever")
+        local watch
+        for _, f in ipairs(frames) do
+            local fn = f.__scripts and f.__scripts.OnUpdate
+            if fn and debug.getinfo(fn).source:find("/Place.lua", 1, true) then watch = f end
+        end
+        assert(watch, "no watch")
+        local names = { "SpellIsTargeting", "SpellCanTargetItem", "SpellCanTargetItemID", "IsKeyDown", "InCombatLockdown",
+            "SetOverrideBinding", "ClearOverrideBindings" }
+        local saved = {}
+        for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+        local targeting, item, held, combat, bound = false, false, false, false, nil
+        rawset(_G, "SpellIsTargeting", function() return targeting end)
+        rawset(_G, "SpellCanTargetItem", function() return item end)
+        rawset(_G, "SpellCanTargetItemID", function() return false end)
+        rawset(_G, "IsKeyDown", function(key) return key == "PAD1" and held end)
+        rawset(_G, "InCombatLockdown", function() return combat end)
+        rawset(_G, "SetOverrideBinding", function(_, _, key, action)
+            assert(not combat, "bound in combat")
+            bound = key .. " " .. action
+        end)
+        rawset(_G, "ClearOverrideBindings", function()
+            assert(not combat, "cleared in combat")
+            bound = nil
+        end)
+        local update, event = watch.__scripts.OnUpdate, watch.__scripts.OnEvent
+        local overrides = IF.db.padOverrides
+        local ok, err = pcall(function()
+            targeting, item = true, true
+            update(watch)
+            assert(not bound, "taken while an item is asked for")
+            item, held = false, true
+            update(watch)
+            assert(not bound, "taken while held")
+            held = false
+            update(watch)
+            assert(bound == "PAD1 CAMERAORSELECTORMOVE", "not taken: " .. tostring(bound))
+            targeting, held = false, true
+            update(watch)
+            assert(bound, "let go before the release")
+            held = false
+            update(watch)
+            assert(not bound, "kept after the placing")
+            targeting = true
+            update(watch)
+            event(watch, "PLAYER_REGEN_DISABLED")
+            assert(not bound, "kept into the fight")
+            combat = true
+            update(watch)
+            assert(not bound, "taken in combat")
+            combat, IF.db.padOverrides = false, false
+            update(watch)
+            assert(not bound, "taken with the controller's buttons off")
+        end)
+        IF.db.padOverrides = overrides
+        targeting, held, combat = false, false, false
+        update(watch)
+        for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+        if not ok then error(err, 0) end
+    end },
     -- (a trigger or shoulder whose release the game missed: its page and targeting turned back, once, and only then)
     { name = "release: nothing of the game's stays held", fn = function()
         local names = { "GamepadMainActionBarFrame", "GamepadMode", "IsKeyDown", "HasAction", "C_ActionBar", "C_CVar", "InCombatLockdown",
