@@ -189,3 +189,4 @@
 | ImprovedForever/plans/auction-rebuild.md | S-368 | Erwarteter Gewinn mit Verkaufschance in Bargains | ✅ | 2026-12-31 |
 | ImprovedForever/plans/auction-rebuild.md | S-369 | Test 332 eingetragen, Lauf im Spiel offen | 🟡 | 2026-12-31 |
 | ImprovedForever/plans/auction-rebuild.md | S-370 | Hinweise gegen Ladenhüter | ✅ | 2026-12-31 |
+| ImprovedForever/plans/data-sync.md | S-376 | Woher kommen die Questdaten? | ✅ | 2027-01-01 |

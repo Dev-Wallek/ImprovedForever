@@ -16,7 +16,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 - Bug: Postfenster öffnen, einmal blockiert (23.12., 13:35), danach 5-mal `SetPreferredGamepadInteractTarget` verboten, Addon `ImprovedForever`. Quelle offen; ForeverTestPad schreibt beim nächsten Mal von selbst Aufrufkette und betroffene Felder ins Log (Test 321). Dann beheben.
 - Bug (21.12. gemeldet, hoch): im Immersion-Modus liest Spoken die Quest erst nach dem Dialog statt währenddessen; Verdacht: Spoken_Quests' 10-Hz-Watcher greift nicht mehr, die Seite wird erst beim Annehmen aus ihrem Schnappschuss gelesen. Nur bei Quests, Gespräche werden während des Dialogs gelesen (Nutzer, 21.12.): Gespräche liest Spoken direkt aus dem Ereignis, Quests über den Watcher. Nach Test 297 Ursache beheben.
 - Bug Geldbuch: ein Verkaufsbrief über mehrere eigene Auktionen derselben Ware findet keine davon. Am 24.12. kamen 6264 Kupfer (543 + 240 Rauer Stein zu 8) ohne Item an, am 30.12. galten beide Auktionen als abgelaufen. `Match` in `LedgerSources.lua` nimmt nur Auktionen, die mindestens so viele Stück haben wie der Brief.
-- Bug: zwei eigene Charaktere mit gleichem Vornamen teilen sich einen Eintrag, weil `GD.Key` (`GameData.lua`) nur den Vornamen nimmt. Betroffen sind `charSkills` (Twinks) und die Charaktere im Geldbuch, in beiden vermischen sich ihre Daten. Ziel: Schlüssel aus dem vollen Namen (`GD.FullName`), dazu `GD.Character`, `Ours` in `LedgerSources.lua` und `BG.Gear` in `ImprovedForever_Bags/Record.lua` anpassen; vorher klären, ob die alten Einträge umbenannt oder verworfen werden.
+- Bug: zwei eigene Charaktere mit gleichem Vornamen teilen sich einen Eintrag: eigener Plan `full-name-keys.md` (S-373 bis S-375).
 - Auktionshaus: S-307 wartet auf `collector.md` S-254 (`auction-rebuild.md`).
 - Schaden erhalten und Heilung (`damage-taken-healing.md`): gebaut, Tests 280, 310–312; S-325 wartet auf Test 295 (Schild, zwei Gegner), danach die Sonde entfernen.
 
@@ -29,7 +29,7 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 ## Als Nächstes (Belegung und Verkauf)
 
 - Belegung (`bindings-overhaul.md`): S-104 Peek map auf L3, wartet auf deine Sonde (Test 117, jetzt auf der neuen Aktion; Verdacht: Autorun auf L3 läuft bei Kombis mit); S-105 gebaut bis auf die L3-Ursache; S-114 (Autorun) und S-116 (getippte Peek map, Select) gebaut, warten auf Tests 123–124; S-106 gebaut (doppelte Belegungen ziehen auf ihre Aktionen um), im Spiel zu prüfen; als Nächstes S-107.
-- Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. Sonde S-117 wartet auf Test 125, dann S-118. S-121: Generator gebaut, die Daten erzeugst du (wago.tools ist aus der Sandbox gesperrt), dann committe und merge ich; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
+- Rückmeldungen (`feedback-nov.md`): gebaut, warten auf Tests 97, 98, 107, 131, 178: S-119/S-128 Leiste, S-120 Berufskarte, S-123/S-124 Suche, S-125 Liste „Group“. Sonde S-117 wartet auf Test 125, dann S-118. S-121 erledigt; S-122 gebaut (Test 187). S-126 ist Test 132. S-130 Auswahl-Ringe über der Pad-Leiste gebaut (Test 133).
 ## Zurückgestellt ohne Priorität (Addons-Modul, `controller-addons.md`, seit 21.12.)
 
 - S-28 Tab "Addons" im ImprovedForever-Fenster, Ausführen, Hintergrund bei neuen Fenstern (im Test: `ForeverTestPad/tests/tests.md` 23–33)
@@ -119,4 +119,6 @@ Alles, was außer den Tests im Spiel (`ForeverTestPad/tests/tests.md`) offen ist
 
 ## Später
 
+- Farm-Empfehlung: was lohnt sich wo (Wunsch vom 01.01.). Voraussetzung ist der Sammler mit Daten-Addon (`collector.md` S-254, S-256): was sich verkauft und zu welchem Preis, kommt von dort; wo es die Ware gibt, aus den Weltdaten; Gold je Stunde aus dem Loot-Modul nur als Ergänzung. Dropchancen fehlen in den Daten.
+- Ausrüstungs-Sets: speichern und mit dem Pad über ein Rad wechseln (Wunsch vom 01.01., ohne Termin). Baut auf dem Rad zum Schmuckwechsel auf; im Kampf lassen sich nur Waffen wechseln.
 - ImprovedForever auf Deutsch: eigener Plan `locale-de.md` (S-127), nach den anderen Plänen. Dort mitbedenken: Platz für längere deutsche Texte in Menüs und Legenden; kleinere Vorstufe wäre nur die Navigator-Legende über Spieltexte.

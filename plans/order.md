@@ -2,6 +2,10 @@
 
 Schritte, die hier fehlen, kommen danach. `controller-addons.md` ruht ohne Priorität.
 
+Charaktere am vollen Namen erkennen (`full-name-keys.md`)
+
+- S-373 to S-375
+
 Rückmeldungen Dezember (`feedback-dez.md`)
 
 - S-363 to S-365
@@ -21,7 +25,31 @@ Debug-Auslesen (`debug-live.md`)
 
 Abtrennen als Hearthpad Forever (`hearthpad-fork.md`)
 
+- S-280
 - S-199 to S-209
+
+Spieldaten aktuell halten (`data-sync.md`)
+
+- S-376 to S-378
+- S-380
+- S-379
+- S-401
+
+„What now?“ (`what-now.md`)
+
+- S-381 to S-385
+
+„Learn“ (`learn.md`)
+
+- S-386 to S-391
+
+Wochenansicht im Tagebuch (`diary-week.md`)
+
+- S-392 to S-394
+
+Dungeon-Begleiter (`dungeon.md`)
+
+- S-395 to S-400
 
 Auktionshaus: Tempo (`auction-rebuild.md`)
 
