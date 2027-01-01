@@ -7319,6 +7319,7 @@ local CHECKS = {
                 [611] = { name = "Hallow", questLevel = 10, startedBy = { { 500 } }, zoneOrSort = -21 },
                 [612] = { name = "Credit", questLevel = 10, objectives = { [5] = { { 500, "Credit" } } } },
                 [613] = { name = "Boars", questLevel = 10, objectives = { { { 500, "Boar" }, { 502, "Wolf" } } } },
+                [614] = { name = "Speak", questLevel = 10, finishedBy = { { 502 } } },
             }),
             Support = { Get = function(name)
                 if name == "QuestXP" then
@@ -7338,10 +7339,13 @@ local CHECKS = {
             "GetSuggestedGroupSize", "GetQuestTagInfo", "GetQuestObjectives" }) do saved[k] = log[k] end
         local getter, global = rawget(_G, "GetLibQuestieDB"), rawget(_G, "LibQuestieDB")
         local savedColor, savedColors = rawget(_G, "GetQuestDifficultyColor"), rawget(_G, "QuestDifficultyColors")
-        local completed, inLog, ready = { [602] = true }, { [608] = true, [609] = true, [612] = true, [613] = true }, { [609] = true }
+        local completed, inLog, ready = { [602] = true }, { [608] = true, [609] = true, [612] = true, [613] = true, [614] = true }, { [609] = true }
         local trivial, standard = {}, {}
+        local savedBoards = rawget(_G, "GetNumQuestLeaderBoards")
         local ok, e = pcall(function()
-            log.GetLogIndexForQuestID = function(id) return inLog[id] and 1 or nil end
+            log.GetLogIndexForQuestID = function(id) return inLog[id] and id or nil end
+            -- (614 has no objective; the others have one)
+            rawset(_G, "GetNumQuestLeaderBoards", function(index) return index == 614 and 0 or 1 end)
             log.IsQuestFlaggedCompleted = function(id) return completed[id] or false end
             log.IsComplete = function(id) return ready[id] or false end
             log.GetSuggestedGroupSize = function(id) return id == 605 and 5 or 1 end
@@ -7374,6 +7378,8 @@ local CHECKS = {
             end
             assert(byId[600].state == "available" and byId[608].state == "log" and byId[609].state == "ready",
                 "the states of the quests")
+            assert(byId[614] and byId[614].state == "ready" and byId[614].steps[1].kind == "turnin",
+                "a logged quest with no objective is not ready to hand in")
             assert(byId[600].xp == 250, "a known experience")
             assert(byId[607].xp == nil and byId[608].xp == nil, "a missing experience is not 0")
             assert(#byId[600].spots == 1 and byId[600].spots[1].x == 40, "the spot of a quest's starter")
@@ -7382,6 +7388,7 @@ local CHECKS = {
             assert(Load().ZoneQuests(10) == nil, "zone quests without QuestieDB")
         end)
         for k, f in pairs(saved) do log[k] = f end
+        rawset(_G, "GetNumQuestLeaderBoards", savedBoards)
         rawset(_G, "GetLibQuestieDB", getter)
         rawset(_G, "LibQuestieDB", global)
         rawset(_G, "GetQuestDifficultyColor", savedColor)
@@ -7416,9 +7423,10 @@ local CHECKS = {
         local savedMap = { map.GetWorldPosFromMapPos, map.GetBestMapForUnit, map.GetPlayerMapPosition }
         local getter = rawget(_G, "GetLibQuestieDB")
         local savedColor, savedColors = rawget(_G, "GetQuestDifficultyColor"), rawget(_G, "QuestDifficultyColors")
-        local savedVector = rawget(_G, "CreateVector2D")
+        local savedVector, savedBoards = rawget(_G, "CreateVector2D"), rawget(_G, "GetNumQuestLeaderBoards")
         local ok, e = pcall(function()
             rawset(_G, "CreateVector2D", Vec2)
+            rawset(_G, "GetNumQuestLeaderBoards", function() return 1 end)
             map.GetWorldPosFromMapPos = function(_, p) return 1, Vec2(p.x * 1000, p.y * 1000) end
             map.GetBestMapForUnit = function() return 5 end
             map.GetPlayerMapPosition = function() return Vec2(0, 0) end
@@ -7463,6 +7471,14 @@ local CHECKS = {
             }, {}), { [720] = true }, {}).ZoneRound(10)
             assert(#turnin == 2 and turnin[1].steps[1].kind == "objective" and turnin[2].steps[1].kind == "turnin",
                 "a turn-in stands before its objectives")
+            -- an open objective with no place here (an item) keeps the turn-in out of the round
+            local unplaced = Game(Zone({ [721] = { name = "Kill and collect", questLevel = 10,
+                objectives = { { { 804, "Kill" } }, {}, { { 3001, "Tusk" } } }, finishedBy = { { 805 } } } }, {
+                [804] = { name = "Kill", spawns = { [10] = { { 10, 0 } } } },
+                [805] = { name = "Finish", spawns = { [10] = { { 4, 0 } } } },
+            }, {}), { [721] = true }, {}).ZoneRound(10)
+            assert(#unplaced == 1 and #unplaced[1].steps == 1 and unplaced[1].steps[1].kind == "objective",
+                "a turn-in stands before an open objective with no place")
             -- 150 quests of 20 places each: ten stations at most, and in time
             local bigQuests, bigNpcs = {}, {}
             for i = 0, 149 do
@@ -7484,6 +7500,7 @@ local CHECKS = {
         rawset(_G, "GetQuestDifficultyColor", savedColor)
         rawset(_G, "QuestDifficultyColors", savedColors)
         rawset(_G, "CreateVector2D", savedVector)
+        rawset(_G, "GetNumQuestLeaderBoards", savedBoards)
         if not ok then error(e, 0) end
     end },
     -- (S-191: a wheel this character lacks keeps its combo; deleting such a wheel clears it by the stored value)

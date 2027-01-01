@@ -166,10 +166,12 @@ function GD.QuestFinisherNpc(questID)
     return FirstCreature(questID, "finishedBy")
 end
 
--- A quest in the log whose objectives are all done (ready to hand in)
+-- A quest in the log whose objectives are all done (ready to hand in), or that has none
 local function Ready(questID)
     local log = C_QuestLog
-    return log.IsComplete(questID) or (log.ReadyForTurnIn and log.ReadyForTurnIn(questID)) or false
+    if log.IsComplete(questID) or (log.ReadyForTurnIn and log.ReadyForTurnIn(questID)) then return true end
+    local index = log.GetLogIndexForQuestID(questID)
+    return index ~= nil and GetNumQuestLeaderBoards(index) == 0
 end
 
 -- The quests in the log that can be handed in: { { id, title } }
@@ -369,8 +371,8 @@ local function Ids(list)
     return ids
 end
 
--- The game's objective types of a quest's NPCs and objects
-local GAME_TYPE = { Npc = "monster", Object = "object" }
+-- The game's objective types of a quest's NPCs, objects and items
+local GAME_TYPE = { Npc = "monster", Object = "object", Item = "item" }
 
 -- Whether the n-th objective of a kind (QuestieDB's order) is finished in the log
 local function Finished(questID, kind, n)
@@ -416,14 +418,23 @@ local function QuestSteps(Q, questID, q, state, area)
         add("turnin", ListSpots(Q, q.finishedBy, area))
     else
         local objectives = type(q.objectives) == "table" and q.objectives or {}
+        -- (an open objective without a place here keeps the turn-in out)
+        local unplaced = false
+        local function open(kind, id)
+            local spots = EntrySpots(Q, kind, id, area)
+            if #spots > 0 then add("objective", spots) else unplaced = true end
+        end
         for i, kind in ipairs({ "Npc", "Object" }) do
             for n, id in ipairs(Ids(objectives[i])) do
-                if not Finished(questID, kind, n) then add("objective", EntrySpots(Q, kind, id, area)) end
+                if not Finished(questID, kind, n) then open(kind, id) end
             end
         end
-        for _, id in ipairs(Ids(objectives[5])) do add("objective", EntrySpots(Q, "Npc", id, area)) end
-        -- (the turn-in only with an objective in the zone)
-        if #steps > 0 then add("turnin", ListSpots(Q, q.finishedBy, area)) end
+        for _, id in ipairs(Ids(objectives[5])) do open("Npc", id) end
+        for n in ipairs(Ids(objectives[3])) do
+            if not Finished(questID, "Item", n) then unplaced = true end
+        end
+        -- (the turn-in only with an objective in the zone, and after all open ones)
+        if #steps > 0 and not unplaced then add("turnin", ListSpots(Q, q.finishedBy, area)) end
     end
     return steps
 end

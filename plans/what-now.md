@@ -44,9 +44,9 @@ Decided: A turn-in never stands before its quest's objectives: a quest in the lo
 Decided: An objective or finisher with several places takes the one nearest to the point the round has reached, and appears once.
 Decided: Only the normal quests are in the round; group and dungeon quests keep their own list.
 Decided: A test builds a round from 150 quests with 20 places each and fails above 50 ms; the measured time is not written into the plan by the builder but reported.
-- [ ] Check: zwei Quests am selben Ort sind eine Station
-- [ ] Check: bei ähnlichem Weg kommt die Station mit mehr Erfahrung zuerst
-- [ ] Check: eine Abgabe steht nie vor dem Ziel ihrer Quest
+- [x] Check: zwei Quests am selben Ort sind eine Station
+- [x] Check: bei ähnlichem Weg kommt die Station mit mehr Erfahrung zuerst
+- [x] Check: eine Abgabe steht nie vor dem Ziel ihrer Quest
 - [ ] Rechenzeit in der vollsten Zone steht hier
 
 Depends on: S-381
