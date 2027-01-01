@@ -7329,6 +7329,9 @@ local CHECKS = {
             for _ = 1, 4 do V.Press("DOWN", true) end
             check(V.open == V.stationRows[3].key and V.open ~= V.stationRows[1].key, "the later station at the same spot is not reached")
             check(V.pick == V.open, "the later station is not picked")
+            local m1, m2, m3 = V.stationRows[1].mark, V.stationRows[2].mark, V.stationRows[3].mark
+            check(m1 == m3 and m1 ~= m2, "stations at one spot do not share their mark on the map")
+            check(m1.text:GetText() == "1·3" and m2.text:GetText() == "2", "the shared mark does not name both stations: " .. tostring(m1.text:GetText()))
             W.win:Hide()
             -- (the round's centres move on a reload: the picked station and quest stay picked)
             round = { Station(1, 1), Station(2, 1) }

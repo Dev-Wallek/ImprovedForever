@@ -163,23 +163,33 @@ local function Read()
     return round, none and NO_QUESTS or nil, area
 end
 
--- The numbers on the map: a station's place, centred
+-- The numbers on the map, centred on the place: stations at one spot share a mark ("1·3")
 local function Marks()
     local artH = zoneMap.art:GetHeight()
+    local n, bySpot = 0, {}
     for i, st in ipairs(view.stationRows) do
-        local m = view.marks[i]
-        if not m then
-            m = CreateFrame("Frame", nil, zoneMap.art)
-            m:SetSize(24, 24)
-            m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-            m.text:SetPoint("CENTER")
-            view.marks[i] = m
+        local key = SpotKey(st.spot)
+        local m = bySpot[key]
+        if m then
+            m.text:SetText(m.text:GetText() .. "·" .. i)
+        else
+            n = n + 1
+            m = view.marks[n]
+            if not m then
+                m = CreateFrame("Frame", nil, zoneMap.art)
+                m:SetSize(24, 24)
+                m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+                m.text:SetPoint("CENTER")
+                view.marks[n] = m
+            end
+            bySpot[key] = m
+            m:SetPoint("CENTER", zoneMap.art, "TOPLEFT", st.spot.x / 100 * MAP_W, -st.spot.y / 100 * artH)
+            m.text:SetText(tostring(i))
+            m:Show()
         end
-        m:SetPoint("CENTER", zoneMap.art, "TOPLEFT", st.spot.x / 100 * MAP_W, -st.spot.y / 100 * artH)
-        m.text:SetText(tostring(i))
-        m:Show()
+        st.mark = m
     end
-    for i = #view.stationRows + 1, #view.marks do view.marks[i]:Hide() end
+    for i = n + 1, #view.marks do view.marks[i]:Hide() end
 end
 
 function view:Load()
@@ -274,10 +284,12 @@ function view:Render()
     if round then
         local rows = self:Rows()
         list:Render("", rows, self:Index(self.pick) or 1, focused)
-        for i, st in ipairs(self.stationRows) do
-            local lit = st.key == self.open
-            self.marks[i].text:SetTextColor(lit and 1 or 0.85, lit and 0.82 or 0.85, lit and 0 or 0.85)
+        local lit
+        for _, st in ipairs(self.stationRows) do
+            st.mark.text:SetTextColor(0.85, 0.85, 0.85)
+            if st.key == self.open then lit = st.mark end
         end
+        if lit then lit.text:SetTextColor(1, 0.82, 0) end
     end
     -- (with the mouse its buttons, whichever window has the pad)
     if focused or not pad_ then
