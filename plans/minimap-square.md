@@ -11,8 +11,8 @@ Regel und Ausnahme: `CLAUDE.md` verbietet, Eigenschaften von Spiel-Frames zu set
 
 Umgesetzt (Branch `feat/minimap-square` auf `docs/taint-exceptions`, in `test/all`). Forevers Quellcode geprüft: kein Gamepad- oder Fenster-Manager-Code liest die Maske; das Radialmenü öffnet nur das Tracking-Menü.
 
-- [ ] An: Karte eckig, keine runden Reste am Rand, Addon-Knöpfe (Titan, BagSync) liegen am eckigen Rand (Test 92)
-- [ ] Aus ohne `/reload`: wieder rund wie vorher (Test 92)
+- [x] An: Karte eckig, keine runden Reste am Rand, Addon-Knöpfe (Titan, BagSync) liegen am eckigen Rand (Test 92)
+- [x] Aus ohne `/reload`: wieder rund wie vorher (Test 92)
 - [ ] Taint-Log (Test 93)
 - [x] `docs/taint.md` nennt die Ausnahme; Ergebnis des Taint-Logs fehlt noch
 - [x] `luajit -bl`, Globals-Suche (`GetMinimapShape` ist die eine gewollte globale Funktion), `luajit tools/loadcheck.lua each`
@@ -22,6 +22,6 @@ Depends on: none
 
 ### Offen
 
-- [ ] „Minikarte drehen“ an: die Karte wird rund wie die des Spiels, aus: wieder eckig, wenn „Square minimap“ an ist (`MM.IsSquare`, in `feat/minimap-square-frame` `9c565da`, Test 92)
-- [ ] Rahmen: eigener eckiger Rahmen im Stil des runden (gleiche Metallfarbe und Kante, Ecken verziert), als Textur unter `ImprovedForever/textures`, an Größe der Karte gebunden. Gebaut in `feat/minimap-square-frame` (auf `feat/minimap-square`), in `test/all`: erster Entwurf (eigene Bronze-Textur) vom Nutzer abgelehnt; jetzt aus Forevers eigener Ring-Textur zur Laufzeit (`UI-HUD-Minimap-Frame-Circle`: je Kante ein Viertel des Rings abgerollt, Kerben inklusive; Ecken auf Gehrung per Masken `ic_minimap_miter_*` aus `tools/make_minimap_frame.py`; Nordpfeil aus `UI-HUD-Minimap-Frame-Pointer`, aus bei „Minikarte drehen“); Risiko: Masken und 8-Wert-`SetTexCoord` erst im Spiel geprüft; offen: Aussehen im Spiel vom Nutzer abgenommen (Test 92)
-- [ ] Offen aus dem Review: die runde Maske der Hybrid-Minikarte (`Blizzard_HybridMinimap`) bleibt rund; definiert ein anderes Addon `GetMinimapShape` zuerst, gilt dessen Antwort (Test 92 prüft dann falsch)
+- [x] „Minikarte drehen“ an: die Karte wird rund wie die des Spiels, aus: wieder eckig, wenn „Square minimap“ an ist (`MM.IsSquare`, in `feat/minimap-square-frame` `9c565da`, Test 92)
+- [x] Rahmen: eigener eckiger Rahmen im Stil des runden (gleiche Metallfarbe und Kante, Ecken verziert), als Textur unter `ImprovedForever/textures`, an Größe der Karte gebunden. Gebaut in `feat/minimap-square-frame` (auf `feat/minimap-square`), in `test/all`: erster Entwurf (eigene Bronze-Textur) vom Nutzer abgelehnt; jetzt aus Forevers eigener Ring-Textur zur Laufzeit (`UI-HUD-Minimap-Frame-Circle`: je Kante ein Viertel des Rings abgerollt, Kerben inklusive; Ecken auf Gehrung per Masken `ic_minimap_miter_*` aus `tools/make_minimap_frame.py`; Nordpfeil aus `UI-HUD-Minimap-Frame-Pointer`, aus bei „Minikarte drehen“); Masken, 8-Wert-`SetTexCoord` und Aussehen im Spiel geprüft (Test 92)
+- [ ] Offen aus dem Review: die runde Maske der Hybrid-Minikarte (`Blizzard_HybridMinimap`) bleibt rund; definiert ein anderes Addon `GetMinimapShape` zuerst, gilt dessen Antwort
