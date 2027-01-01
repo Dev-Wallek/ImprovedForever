@@ -8313,6 +8313,62 @@ local CHECKS = {
         _G.GetRaidTargetIndex, _G.SetRaidTargetIconTexture = raidIndex, raidSet
         if not ok then error(e, 0) end
     end },
+    -- (other players' names hidden: not the group's, not those who can attack you, not an NPC's)
+    { name = "nameplate other players' names", fn = function()
+        local IN = rawget(_G, "ImprovedForever") and ImprovedForever.Interface
+        if not (IN and IN.Nameplates and IN.Settings) then return end
+        local events
+        for _, f in ipairs(frames) do
+            if f.__events.NAME_PLATE_UNIT_ADDED then events = f end
+        end
+        local active = events and Up(events.__scripts.OnEvent, "active", 3)
+        if not active then return end
+        local settings = IN.Settings()
+        local keys = { "UnitIsPlayer", "UnitInParty", "UnitInRaid", "UnitCanAttack", "C_NamePlate" }
+        local saved, names, bars = {}, settings.nameplateHidePlayerNames, settings.nameplateHideBarPlayers
+        for _, k in ipairs(keys) do saved[k] = rawget(_G, k) end
+        local player, party, hostile
+        local function look(isPlayer, inParty, canAttack)
+            player, party, hostile = isPlayer, inParty, canAttack
+            fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+            fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+            local p = active.nameplate1 and active.nameplate1.ours
+            assert(p, "no plate of ours")
+            return p, p.name.__shown and true or false, p.bar.__shown and true or false
+        end
+        local ok, e = pcall(function()
+            _G.UnitIsPlayer = function() return player end
+            _G.UnitInParty = function() return party end
+            _G.UnitInRaid = function() return nil end
+            _G.UnitCanAttack = function(a) return a ~= "player" and hostile end
+            _G.C_NamePlate = { GetNamePlateForUnit = function() return Frame() end }
+            settings.nameplateHidePlayerNames, settings.nameplateHideBarPlayers = true, false
+            local p, name, bar = look(true, false, false)
+            assert(not name and bar and not p.badge.__shown and p.height == 2, "a stranger: a thin line alone")
+            settings.nameplateHideBarPlayers = true
+            p, name, bar = look(true, false, false)
+            assert(not name and not bar and p.bare, "a stranger with the line off: nothing")
+            p, name, bar = look(true, true, false)
+            assert(name and bar and p.height > 2 and not p.bare, "the group keeps name and line")
+            p, name, bar = look(true, false, true)
+            assert(name and bar, "a player who can attack you keeps name and line")
+            p, name = look(false, false, false)
+            assert(name, "an NPC keeps its name")
+            -- (joining the group: the next pass brings both back on the same plate)
+            look(true, false, false)
+            party = true
+            fire("PLAYER_TARGET_CHANGED")
+            p = active.nameplate1.ours
+            assert(p.name.__shown and p.bar.__shown and not p.bare, "a stranger who joins gets name and line")
+            settings.nameplateHidePlayerNames = false
+            p, name, bar = look(true, false, false)
+            assert(name and not bar, "the setting off: the name alone, as the line's setting says")
+        end)
+        fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+        settings.nameplateHidePlayerNames, settings.nameplateHideBarPlayers = names, bars
+        for _, k in ipairs(keys) do _G[k] = saved[k] end
+        if not ok then error(e, 0) end
+    end },
     -- (spell text events come in bursts at login: the presses are built again once)
     { name = "actions: spell text events gathered into one rebuild", fn = function()
         local IF = rawget(_G, "ImprovedForever")

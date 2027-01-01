@@ -19,6 +19,7 @@ local TH = IN.TargetHeader
 local Try, Flag, Secret = UF.Try, UF.Flag, UF.Secret
 
 local W, LINE_H, BADGE = 110, 4, 20
+local STRANGER_H = 2                 -- (the line of a player whose name is hidden)
 local TRACK = { 0, 0, 0, 0.55 }
 local NAME_SIZE = 17
 local TITLE_SIZE = 12
@@ -431,6 +432,12 @@ local function Teammate(unit)
     return Flag(function(u) return UnitInParty(u) == true or (UnitInRaid(u) or nil) ~= nil end, unit)
 end
 
+-- A player who is neither with you nor able to attack you (on a PvP realm or
+-- flagged, the other faction's can: theirs are drawn in full)
+local function Stranger(unit)
+    return Flag(UnitIsPlayer, unit) and not Teammate(unit) and not Flag(UnitCanAttack, unit, "player")
+end
+
 -- (team colours on: your party and raid's plates in this green, name and
 -- line, kept bright off target too, so the team stands out)
 local TEAM = { 0.2, 1, 0.6 }
@@ -494,9 +501,20 @@ local function Threat(p, unit, showBar)
     if r then p.holder:SetColorTexture(r, g, b, 1) end
 end
 
+local CastStart
+
 local function Refresh(p)
     local unit = p.unit
     if not unit then return end
+    local set = IN.Settings()
+    local stranger = Stranger(unit)
+    local nameless = stranger and set.nameplateHidePlayerNames == true
+    local height = nameless and STRANGER_H or LineH()
+    if p.height ~= height then
+        p.height = height
+        p:SetHeight(height)
+    end
+    p.name:SetShown(not nameless)
     StyleName(p)
     local target = Flag(IsTarget, unit)
     Try(p.name.SetText, p.name, IN.DisplayName(unit))
@@ -512,9 +530,8 @@ local function Refresh(p)
         p.name:SetTextColor(r, g, b)
     end
     -- (the health line off, for NPCs and players apart: the name alone)
-    local set = IN.Settings()
     local hide
-    if Flag(UnitIsPlayer, unit) then hide = set.nameplateHideBarPlayers == true
+    if Flag(UnitIsPlayer, unit) then hide = stranger and set.nameplateHideBarPlayers == true
     else
         -- (a mob you can attack keeps its line, a friendly NPC loses it)
         local mob = Flag(function(u) return UnitCanAttack("player", u) end, unit)
@@ -523,10 +540,10 @@ local function Refresh(p)
     local showBar = not hide
     p.bar:SetShown(showBar)
     p.track:SetShown(showBar)
-    p.badge:SetShown(showBar)
+    p.badge:SetShown(showBar and not nameless)
     -- (the job under the name, as the game's: the guild line of an NPC)
     if p.titleUnit ~= unit then p.titleUnit, p.titleText = unit, Title(unit) end
-    local title = p.titleText
+    local title = not nameless and p.titleText or nil
     local hasTitle = title ~= nil
     p.title:SetText(title or "")
     p.title:SetShown(hasTitle)
@@ -559,14 +576,14 @@ local function Refresh(p)
         p.bar:SetMinMaxValues(0, 1)
         p.bar:SetValue(0)
     end
-    p.numbers:SetShown(target and set.nameplateNumbers and UF.ValueText(p.numbers, value, max))
+    p.numbers:SetShown(target and not nameless and set.nameplateNumbers and UF.ValueText(p.numbers, value, max))
     local r, g, b = TH.NameplateColor(unit, Flag(UnitIsPlayer, unit) and not ClassColors(unit, true))
     local team = Team(unit)
     if team then r, g, b = TEAM[1], TEAM[2], TEAM[3] end
     if not (target or team) then r, g, b = Mute(r, g, b) end
     p.bar:SetStatusBarColor(r, g, b)
     Threat(p, unit, showBar)
-    if showBar then
+    if showBar and not nameless then
         Level(p, unit)
     else
         p.skull:Hide()
@@ -576,6 +593,13 @@ local function Refresh(p)
     p.goalAlpha = target and 1 or OTHER_ALPHA
     p.goalScale = target and 1 or OTHER_SCALE
     p:SetFrameLevel(target and 20 or 10)
+    -- (neither name nor line: no debuffs and no cast either)
+    local bare = nameless and hide
+    if p.bare ~= bare then
+        p.bare = bare
+        Auras(p, not bare and unit or nil)
+        CastStart(p)
+    end
     -- (a cast's end missed: gone with it)
     if p.castKind and not Casting(unit) then p.castKind = nil end
     if not p.alpha then
@@ -607,9 +631,9 @@ local function CastStop(p)
     ShowCast(p, false)
 end
 
-local function CastStart(p)
+function CastStart(p)
     local unit = p.unit
-    if not (unit and CastOn()) then return CastStop(p) end
+    if p.bare or not (unit and CastOn()) then return CastStop(p) end
     local kind, text, texture, startMs, endMs, notInterruptible = Casting(unit)
     if not kind then
         -- (an interrupted one stays red its moment)
@@ -718,13 +742,12 @@ local function Add(unit)
     p.seen, p.size = 1, 1
     p.titleUnit = nil
     p.alpha = nil
+    p.bare = nil
     HideGame(game, true)
     p:ClearAllPoints()
     p:SetPoint("CENTER", game, "CENTER", 0, -PLATE_DROP)
     QuestMark(p, unit)
     Refresh(p)
-    Auras(p, unit)
-    CastStart(p)
 end
 
 -- (an error said once, then no more)
@@ -739,12 +762,10 @@ local function Safe(fn, ...)
     end
 end
 
--- (the lines' thickness again, on the plates in use and the ones kept)
+-- (the lines' thickness again, on the plates in use: a kept one gets it as it's used)
 function N.ApplyLine()
-    local h = LineH()
-    for _, p in ipairs(pool) do p:SetHeight(h) end
     for _, a in pairs(active) do
-        if a.ours then a.ours:SetHeight(h) end
+        if a.ours then Safe(Refresh, a.ours) end
     end
 end
 

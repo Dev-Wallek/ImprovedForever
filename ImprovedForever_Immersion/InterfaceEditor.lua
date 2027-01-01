@@ -190,9 +190,15 @@ local ITEMS = {
             .. "Needs the nameplates on.",
     }, Toggle("nameplateHideBar", "Hide friendly NPC health bar", function() IN.Nameplates.Apply() end)),
     Item({
+        key = "nameplateHidePlayerNames", group = "top", section = "Nameplates", label = "Hide other players' names",
+        tip = "Other players' nameplates without name, guild and level, their health as a very thin line. Your party "
+            .. "and raid keep theirs, and so do players who can attack you (PvP). Needs the nameplates on.",
+    }, Toggle("nameplateHidePlayerNames", "Hide other players' names", function() IN.Nameplates.Apply() end)),
+    Item({
         key = "nameplateHideBarPlayers", group = "top", section = "Nameplates", label = "Hide player nameplate health bar",
-        tip = "The same for other players' nameplates: the name alone, without the health line and the "
-            .. "level circle. Needs the nameplates on.",
+        tip = "The same for other players' nameplates. With \"Hide other players' names\" on, nothing of them is "
+            .. "left. Your party and raid keep their line, and so do players who can attack you (PvP). Needs the "
+            .. "nameplates on.",
     }, Toggle("nameplateHideBarPlayers", "Hide player nameplate health bar", function() IN.Nameplates.Apply() end)),
     Item({
         key = "nameplateQuestMark", group = "top", section = "Nameplates", label = "Quest mark",

@@ -90,7 +90,8 @@ local DEFAULTS = {
     nameplateNameSize = 17, -- and its size
     nameplateHideBar = true, -- the friendly NPCs' nameplate health line and level badge hidden: the name alone
     nameplateGroupColors = true, -- your party / raid's nameplates in a green of their own (Nameplates.lua: TEAM)
-    nameplateHideBarPlayers = false, -- the same for other players' nameplates
+    nameplateHidePlayerNames = false, -- no name, guild and level on other players' nameplates, a hairline for their health (not your group's, nor who can attack you)
+    nameplateHideBarPlayers = false, -- the health line of those other players' nameplates hidden
     nameplateQuestMark = true, -- a "!" before the name of a mob that is part of a quest of yours
     nameplateHideFarNames = true, -- the game's own tiny names over units too far for a plate hidden (so no mix of its and our look)
     dialogX = 0, dialogY = 0, -- the NPC subtitle's place (px right, px up)

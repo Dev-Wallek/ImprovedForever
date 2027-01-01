@@ -1,5 +1,10 @@
 # Changelog
 
+## Immersion 0.17.0
+
+- New: nameplates: "Hide other players' names" (off by default): no name, guild and level over other players, their health as a very thin line. Your party and raid keep theirs, and so do players who can attack you (PvP).
+- Changed: "Hide player nameplate health bar" no longer hides the line of your party and raid, nor of players who can attack you.
+
 ## Core 0.22.0
 
 - New: a campfire kit or any other spell that waits for a place on the ground is placed with {A} while its circle is up, out of combat; {B} cancels.
