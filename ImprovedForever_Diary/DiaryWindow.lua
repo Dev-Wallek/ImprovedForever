@@ -37,7 +37,7 @@ local TAGS = {
 local CATS = {
     { label = "Gold", field = "earned", mod = "Finances", color = { 1, 0.82, 0 }, text = Money },
     { label = "Loot", field = "loot", mod = "Loot", color = { 0.64, 0.21, 0.93 }, text = Money },
-    { label = "Damage", field = "damage", mod = "Damage", color = { 1, 0.3, 0.3 },
+    { label = "Damage/s", field = "damage", mod = "Damage", color = { 1, 0.3, 0.3 },
         text = function(v) return ("%d per second"):format(math.floor(v + 0.5)) end },
 }
 

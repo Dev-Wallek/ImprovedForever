@@ -196,3 +196,4 @@
 | ImprovedForever/plans/hearthpad-fork.md | S-203 | Umfang der Umbenennung | ✅ | 2027-01-01 |
 | ImprovedForever/plans/learn.md | S-388 | Liste der Berufe | ✅ | 2027-01-01 |
 | ImprovedForever/plans/diary-week.md | S-392 | Zahlen einer Woche | ✅ | 2027-01-01 |
+| ImprovedForever/plans/diary-week.md | S-393 | Ansicht im Fenster | ✅ | 2027-01-01 |
