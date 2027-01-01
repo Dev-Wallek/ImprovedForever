@@ -239,7 +239,10 @@ end
 -- The week of the view's weeks back, read once until the week or the characters change
 function view:Numbers()
     if not self.numbers then
-        self.numbers = IF.Week.Numbers(time() - self.ago * 7 * 86400, self.all)
+        -- (by calendar day at noon: a week with a clock change is not 7 * 24 hours)
+        local d = date("*t")
+        local t = time({ year = d.year, month = d.month, day = d.day - self.ago * 7, hour = 12 })
+        self.numbers = IF.Week.Numbers(t, self.all)
     end
     return self.numbers
 end
@@ -389,7 +392,7 @@ function view:Render()
                 { glyph = "DPAD_LR", text = "Day" },
                 { { "PADLSHOULDER", "PADRSHOULDER" }, { "LB", "RB" }, "Week" },
                 { "PAD1", "A", "Open" },
-                { "PAD3", "X", "All characters" },
+                { "PAD3", "X", self.all and "This character" or "All characters" },
             }
         else
             defs = {
